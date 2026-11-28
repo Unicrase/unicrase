@@ -1,4 +1,7 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.5: ИСПРАВЛЕНА наводка: камера больше не дёргается — ось поворота мировая, направление на цель
+--         сглаживается, у цели есть мёртвая зона и предел скорости; на телефоне ползунки и кнопка меню
+--         отпускаются касанием (раньше «залипали»), сброс оформления гасит фоновую картинку
 -- v4.7.4: ИСПРАВЛЕНО падение при загрузке: меню снова открывается; добавлен настоящий запуск скрипта в проверки
 -- v4.7.3: чистка мёртвых полей: остатки Silent Aim и стилей круга удалены из настроек
 -- v4.7.2: триггербот переработан: Auto/Single, проверка видимости, своя дальность, ожидание наводки
@@ -152,7 +155,7 @@ local GLB = {} -- общие константы и ссылки: вынесен�
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 GLB.ReplicatedStorage = game:GetService("ReplicatedStorage")
-GLB.BUILD = "4.7.4" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.5" -- версия сборки: показывается в меню и на экране ключа
 GLB.REMOTE_NAME = "EnkaisyAimFire"
 GLB.CLIENT_NAME = "EnkaisyAimClient"
 
@@ -1218,6 +1221,8 @@ end
 GLB.UT = Enum.UserInputType -- UserInputType (в таблице: лимит локалей)
 local function press(i) return i.UserInputType == GLB.UT.Touch or i.UserInputType == GLB.UT.MouseButton1 end
 local function move(i) return i.UserInputType == GLB.UT.Touch or i.UserInputType == GLB.UT.MouseMovement end
+-- состояние ввода: Touch приходит и на нажатие, и на движение, и на отпускание — различаем по State
+local function state(i) return i and i.UserInputState end
 
 -- Наведение / нажатие: плавно меняется только прозрачность обводки (и при желании цвет фона).
 -- Лёгкий эффект без свечения и теней — не просаживает FPS. h.base можно менять (выбранное состояние).
@@ -2439,16 +2444,24 @@ local dragMoves, dragEnds = {}, {}
 on(UIS.InputChanged, function(i) for fn in dragMoves do fn(i) end end)
 on(UIS.InputEnded, function(i) for fn in dragEnds do fn(i) end end)
 local function drag(f, cb, onStart, onEnd)
+	-- ссылка на колбэк: эмулятор (tools/emulate.py) «двигает» ползунки так же, как палец
+	DRAGCB = DRAGCB or {}
+	DRAGCB[f] = cb
 	local act
 	local function u(pos)
 		local a, s = f.AbsolutePosition, f.AbsoluteSize
 		cb(math.clamp((pos.X - a.X) / s.X, 0, 1), math.clamp((pos.Y - a.Y) / s.Y, 0, 1))
 	end
 	local function moved(i)
-		if act and move(i) and (i == act or i.UserInputType == GLB.UT.MouseMovement) then u(i.Position) end
+		-- на телефоне отпускание приходит тем же объектом InputObject, но с UserInputType = Touch
+		-- и State = End: такой ввод не двигает ползунок
+		if act and move(i) and state(i) ~= Enum.UserInputState.End and (i == act or i.UserInputType == GLB.UT.MouseMovement) then u(i.Position) end
 	end
 	local function ended(i)
-		if act and (i == act or i.UserInputType == GLB.UT.MouseButton1) then
+		-- палец оторвали: приходит InputObject с UserInputType = Touch (а не тот же Touch, что при нажатии).
+		-- Раньше условие требовало именно MouseButton1, поэтому на телефоне ползунок не отпускался:
+		-- палец уже убран, а следующее касание продолжало тянуть старый. Теперь отпускание — любое касание.
+		if act and (i == act or i.UserInputType == GLB.UT.MouseButton1 or i.UserInputType == GLB.UT.Touch) then
 			act = nil
 			dragMoves[moved], dragEnds[ended] = nil, nil
 			if onEnd then onEnd() end
@@ -2486,13 +2499,15 @@ local function movable(handle, target, onTap, onEnd, canDrag)
 		if press(i) and (not canDrag or canDrag()) then d, m, s0, p0, t = true, false, i.Position, target.Position, i end
 	end)
 	on(UIS.InputChanged, function(i)
-		if not d or not move(i) or not (i == t or i.UserInputType == GLB.UT.MouseMovement) then return end
+		if not d or not move(i) or state(i) == Enum.UserInputState.End or not (i == t or i.UserInputType == GLB.UT.MouseMovement) then return end
 		local dl = i.Position - s0
 		if dl.Magnitude > 10 then m = true end
 		if m then target.Position = U(p0.X.Scale, p0.X.Offset + dl.X, p0.Y.Scale, p0.Y.Offset + dl.Y) end
 	end)
 	on(UIS.InputEnded, function(i)
-		if d and (i == t or i.UserInputType == GLB.UT.MouseButton1) then
+		-- отпускание касания приходит как Touch, а не MouseButton1: раньше на телефоне тап по
+		-- кнопке меню не открывал меню, а перетаскивание «залипало» до следующего касания
+		if d and (i == t or i.UserInputType == GLB.UT.MouseButton1 or i.UserInputType == GLB.UT.Touch) then
 			d = false
 			if m then
 				if onEnd then onEnd() end
@@ -3331,6 +3346,10 @@ local function buildAim(page, api)
 		local smooth = math.clamp(A.Smoothness, 0.01, 1)
 		return math.clamp(1 - (1 - smooth) ^ (math.clamp(dt, 0, 0.1) * 60), 0, 1)
 	end
+	-- Направление на цель сглаживается по времени (0.04 с). Позиция чужого персонажа на клиенте
+	-- приходит интерполяцией 15–20 Гц, а кадр на телефоне — 30–60 Гц: без фильтра камера
+	-- каждый кадр поворачивалась то на новую, то на старую точку — отсюда «дёргается / рывками».
+	local AIM_DIR_TAU = 0.04
 
 	-- ===== RCS (Recoil Control System) =====
 	-- Игра может сама двигать камеру вверх при выстреле (Tool.Attributes RecoilPitch / RecoilYaw
@@ -3508,11 +3527,12 @@ local function buildAim(page, api)
 	connect(UIS.InputChanged, function(i)
 		if not dragInput or not move(i) then return end
 		if not (i == dragInput or i.UserInputType == Enum.UserInputType.MouseMovement) then return end
+		if i.UserInputState == Enum.UserInputState.End then return end
 		local d = V2(i.Position.X, i.Position.Y) - dragStart
 		setTargetN(dragN0.X + d.X / SP.vp.X, dragN0.Y + d.Y / SP.vp.Y)
 	end)
 	connect(UIS.InputEnded, function(i)
-		if i == dragInput or i.UserInputType == Enum.UserInputType.MouseButton1 then dragInput = nil end
+		if i == dragInput or i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then dragInput = nil end
 	end)
 	local refreshers = {}
 	local function refreshAll(anim) for _, fn in refreshers do fn(anim) end end
@@ -3652,18 +3672,20 @@ local function buildAim(page, api)
 	-- подавление без RCS не работает, поэтому его карточка тоже считается зависимой
 	table.insert(rcsSlaves, suppressCard)
 	-- 0% = RCS полностью выключен, 100% = снимает всю отдачу
-	AIM.strengthCard = sliderCard(tgt, "RCS strength", nextOrder(), 0, 1,
+	local strengthCard, paintStrength = sliderCard(tgt, "RCS strength", nextOrder(), 0, 1,
 		function() return A.RcsStrength end,
 		function(v) A.RcsStrength = math.clamp(tonumber(string.format("%.4f", v)), 0, 1) end,
 		function(v) return string.format("%.0f%%", v * 100) end, 0.05)
-	table.insert(refreshers, AIM.strengthCard)
-	table.insert(rcsSlaves, AIM.strengthCard)
-	AIM.smoothCard = sliderCard(tgt, "RCS smoothness", nextOrder(), 0, 1,
+	-- В refreshers кладётся ФУНКЦИЯ обновления, а не карточка: раньше сюда попадала сама
+	-- карточка (таблица), и любое обновление панели Aim падало с «attempt to call a table value»
+	table.insert(refreshers, paintStrength)
+	table.insert(rcsSlaves, strengthCard)
+	local smoothCard, paintSmooth = sliderCard(tgt, "RCS smoothness", nextOrder(), 0, 1,
 		function() return A.RcsSmooth end,
 		function(v) A.RcsSmooth = math.clamp(tonumber(string.format("%.4f", v)), 0, 1) end,
 		function(v) return v < 0.01 and "instant" or string.format("%.2f", v) end, 0.05)
-	table.insert(refreshers, AIM.smoothCard)
-	table.insert(rcsSlaves, AIM.smoothCard)
+	table.insert(refreshers, paintSmooth)
+	table.insert(rcsSlaves, smoothCard)
 	table.insert(refreshers, paintRcs)
 
 	section("TARGET LOCK")
@@ -5290,13 +5312,32 @@ local function buildAim(page, api)
 		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
 		local toTarget = aimPt - ray.Origin
 		if toTarget.Magnitude < 0.01 then return end
-		local dirNow, dirWant = ray.Direction.Unit, toTarget.Unit
+		local dirNow = ray.Direction.Unit
+		if not dirNow or dirNow.Magnitude < 0.5 then AIM.dirS = nil return end
+		-- Фильтр направления: цель, дрожащая от интерполяции и сети, больше не трясёт камеру
+		local wantRaw = toTarget.Unit
+		if not AIM.dirS then
+			AIM.dirS = wantRaw
+		else
+			local k = 1 - math.exp(-math.clamp(dt, 0, 0.1) / AIM_DIR_TAU)
+			local m = AIM.dirS:Lerp(wantRaw, k)
+			AIM.dirS = m.Magnitude > 1e-3 and m.Unit or wantRaw
+		end
+		local dirWant = AIM.dirS
 		local angle = math.acos(math.clamp(dirNow:Dot(dirWant), -1, 1))
 		local axis = dirNow:Cross(dirWant)
 		if angle < 1e-4 or axis.Magnitude < 1e-6 then return end
+		-- Мёртвая зона: микро-ошибка у самой цели не превращается в шаг туда-обратно (дрожь)
+		if angle < math.rad(0.05) then return end
 		local step = angle * smoothAlpha(angle, dt)
-		-- Наводка идёт ровно на цель: без мёртвой зоны, предела скорости и тряски.
-		camera.CFrame = camera.CFrame * CFrame.fromAxisAngle(axis.Unit, step)
+		-- Предел скорости: далёкая цель не разворачивает камеру за один кадр (раньше это был «рывок»)
+		if A.Smoothness < 0.999 then step = math.min(step, math.rad(720) * math.clamp(dt, 0, 0.1)) end
+		if step < 1e-5 then return end
+		-- Ось поворота — мировая (её даёт Cross направлений в мире). Умножение camera.CFrame * R
+		-- трактовало её как локальную и вращало камеру вокруг собственных осей — картинка уезжала
+		-- по диагонали, и наводка «дёргалась». Поворот вокруг позиции камеры в мире — как в 381b234.
+		local cf = camera.CFrame
+		camera.CFrame = CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)
 	end)
 
 	-- ===== RCS: отдельный шаг после наводки, чтобы Smoothness и возврат отдачи не спорили =====
@@ -5690,6 +5731,7 @@ local function startMain()
 
 	-- кнопка-логотип (когда меню свёрнуто)
 	local openBtn = new("TextButton", {
+		Name = "OpenMenu",
 		Size = O(44, 44), AnchorPoint = V2(1, 0),
 		Position = U(1, -16, 0, 80), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Visible = false,
 	}, gui)
@@ -5707,7 +5749,7 @@ local function startMain()
 	local panelStroke = stroke(panel, PURE, math.clamp(OUT.Window * ((UICFG.MenuStrokeAlpha or 89) / 89), 0, 1), UICFG.MenuStroke or 1)
 	GLB.menuStroke = panelStroke
 	table.insert(bgFrames, panel)
-	local scale = new("UIScale", {}, panel)
+	local scale = new("UIScale", {Name = "MainScale"}, panel)
 	-- фон-картинка: лежит под всем содержимым (ZIndex 0), обрезается скруглением окна
 	local FIT_TYPES = {Crop = Enum.ScaleType.Crop, Fit = Enum.ScaleType.Fit, Stretch = Enum.ScaleType.Stretch}
 	local bgImg = new("ImageLabel", {
@@ -5822,7 +5864,7 @@ local function startMain()
 
 	local rs, lastGripTap = {}, 0
 	local function rsMove(i)
-		if not rs.act or not move(i) or not (i == rs.act or i.UserInputType == GLB.UT.MouseMovement) then return end
+		if not rs.act or not move(i) or state(i) == Enum.UserInputState.End or not (i == rs.act or i.UserInputType == GLB.UT.MouseMovement) then return end
 		local k, gs = fit(), gui.AbsoluteSize
 		local d = V2(i.Position.X, i.Position.Y) - rs.s0
 		if not rs.moved then
@@ -5848,7 +5890,7 @@ local function startMain()
 		updateCols()
 	end
 	local function rsEnd(i)
-		if not rs.act or not (i == rs.act or i.UserInputType == GLB.UT.MouseButton1) then return end
+		if not rs.act or not (i == rs.act or i.UserInputType == GLB.UT.MouseButton1 or i.UserInputType == GLB.UT.Touch) then return end
 		local moved = rs.moved
 		rs.act = nil
 		dragMoves[rsMove], dragEnds[rsEnd] = nil, nil
@@ -6617,6 +6659,9 @@ local function startMain()
 			panel.GroupTransparency = UICFG.MenuAlpha
 			scale.Scale = fit()
 		end
+		-- applySize() пересчитывает размер окна по текущему масштабу (и заново ставит его на экран):
+		-- на маленьком экране без этого ползунок Menu Scale выглядел нерабочим —
+		-- окно уже ужато пределом экрана, и один scale.Scale ничего не менял
 		applySize()
 		for _, f in bgFrames do f.BackgroundTransparency = UICFG.BgAlpha end
 		bgImg.ImageTransparency = UICFG.BgImgAlpha
@@ -6763,10 +6808,14 @@ local function startMain()
 		notify("Настройки сброшены", "Все функции выключены", false)
 	end
 
-	local function aSlider(title, key, min, max, step, fmt)
+	local function aSlider(title, key, min, max, step, fmt, onSet)
 		local _, paint = sliderCard(pa, title, nextA(), min, max,
 			function() return UICFG[key] end,
-			function(v) UICFG[key] = math.clamp(tonumber(string.format("%.3f", v)), min, max); applyLook() end,
+			function(v)
+				UICFG[key] = math.clamp(tonumber(string.format("%.3f", v)), min, max)
+				applyLook()
+				if onSet then onSet(v) end
+			end,
 			fmt, step)
 		table.insert(repaints, paint)
 	end
@@ -6865,7 +6914,14 @@ local function startMain()
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
 	}, pa)
 	aSlider("Image Transparency", "BgImgAlpha", 0, 0.95, 0.05, pct)
-	aSlider("Card Transparency (with image)", "CardAlpha", 0, 0.9, 0.05, pct)
+	-- «Карточки поверх картинки»: без фоновой картинки эта прозрачность ни к чему не применяется
+	-- (стеклянные карточки остаются непрозрачными). Раньше ползунок молча ничего не делал —
+	-- теперь под ним появляется подсказка, что эффект виден только с фоном.
+	aSlider("Card Transparency (with image)", "CardAlpha", 0, 0.9, 0.05, pct, function()
+		if UICFG.BgImage == "" and UICFG.BgImgAlpha > 0 and UICFG.BgImgAlpha < 0.95 then
+			setBgStatus("Прозрачность карточек видна только с фоновой картинкой: вставь ссылку ниже.", nil)
+		end
+	end)
 	local _, paintFit = cycleCard(pa, "Image fit", nextA(), function() return UICFG.BgImgFit end, function()
 		local order = {"Crop", "Fit", "Stretch"}
 		UICFG.BgImgFit = order[(table.find(order, UICFG.BgImgFit) or 0) % #order + 1]
@@ -6987,6 +7043,9 @@ local function startMain()
 	local appReset = button(pa, "Reset appearance", {Size = U(1, 0, 0, 40), LayoutOrder = nextA()}, {danger = true})
 	on(appReset.Activated, function()
 		for k, v in DEF.UI do UICFG[k] = type(v) == "table" and deepCopy(v) or v end
+		-- сброс гасит и фоновую картинку: раньше она оставалась висеть после Reset appearance,
+		-- хотя в настройках уже стояло «без фона»
+		if applyBg then applyBg("", true) end
 		applyUIAll()
 	end)
 	local fullBtn = button(pa, "Полный сброс — выключить всё", {

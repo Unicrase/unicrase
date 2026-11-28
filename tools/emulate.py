@@ -134,8 +134,47 @@ Color3.fromHex = function(hex)
     local b = tonumber(h:sub(5, 6), 16) or 0
     return setmetatable(mk("Color3", {R = r / 255, G = g / 255, B = b / 255}), c3mt)
 end
-Vector2 = { new = function(x, y) return mk("Vector2", {X = x or 0, Y = y or 0}) end }
-Vector3 = { new = function(x, y, z) return mk("Vector3", {X = x or 0, Y = y or 0, Z = z or 0}) end }
+local v2mt
+v2mt = {
+    __index = function(t, k)
+        if k == "Magnitude" then return math.sqrt((t.X or 0) ^ 2 + (t.Y or 0) ^ 2) end
+        if k == "Unit" then
+            local m = math.sqrt((t.X or 0) ^ 2 + (t.Y or 0) ^ 2)
+            if m == 0 then return setmetatable(mk("Vector2", {X = 0, Y = 0}), v2mt) end
+            return setmetatable(mk("Vector2", {X = t.X / m, Y = t.Y / m}), v2mt)
+        end
+        return nil
+    end,
+    __add = function(a, b) return setmetatable(mk("Vector2", {X = (a.X or 0) + (b.X or 0), Y = (a.Y or 0) + (b.Y or 0)}), v2mt) end,
+    __sub = function(a, b) return setmetatable(mk("Vector2", {X = (a.X or 0) - (b.X or 0), Y = (a.Y or 0) - (b.Y or 0)}), v2mt) end,
+    __mul = function(a, s) return setmetatable(mk("Vector2", {X = (a.X or 0) * (s or 0), Y = (a.Y or 0) * (s or 0)}), v2mt) end,
+    __div = function(a, s)
+        if type(s) == "table" then return setmetatable(mk("Vector2", {X = (a.X or 0) / (s.X or 1), Y = (a.Y or 0) / (s.Y or 1)}), v2mt) end
+        return setmetatable(mk("Vector2", {X = (a.X or 0) / (s or 1), Y = (a.Y or 0) / (s or 1)}), v2mt)
+    end,
+}
+Vector2 = { new = function(x, y) return setmetatable(mk("Vector2", {X = x or 0, Y = y or 0}), v2mt) end }
+local v3mt
+v3mt = {
+    __add = function(a, b) return setmetatable(mk("Vector3", {X = (a.X or 0) + (b.X or 0), Y = (a.Y or 0) + (b.Y or 0), Z = (a.Z or 0) + (b.Z or 0)}), v3mt) end,
+    __sub = function(a, b) return setmetatable(mk("Vector3", {X = (a.X or 0) - (b.X or 0), Y = (a.Y or 0) - (b.Y or 0), Z = (a.Z or 0) - (b.Z or 0)}), v3mt) end,
+    __mul = function(a, b)
+        if type(b) == "number" then return setmetatable(mk("Vector3", {X = (a.X or 0) * b, Y = (a.Y or 0) * b, Z = (a.Z or 0) * b}), v3mt) end
+        if type(a) == "number" then return setmetatable(mk("Vector3", {X = (b.X or 0) * a, Y = (b.Y or 0) * a, Z = (b.Z or 0) * a}), v3mt) end
+        return setmetatable(mk("Vector3", {X = 0, Y = 0, Z = 0}), v3mt)
+    end,
+    __index = function(t, k)
+        if k == "Unit" then
+            local m = math.sqrt((t.X or 0) ^ 2 + (t.Y or 0) ^ 2 + (t.Z or 0) ^ 2)
+            if m == 0 then return mk("Vector3", {X = 0, Y = 0, Z = 1}) end
+            return setmetatable(mk("Vector3", {X = t.X / m, Y = t.Y / m, Z = t.Z / m}), getmetatable(t))
+        elseif k == "Magnitude" then
+            return math.sqrt((t.X or 0) ^ 2 + (t.Y or 0) ^ 2 + (t.Z or 0) ^ 2)
+        end
+        return nil
+    end,
+}
+Vector3 = { new = function(x, y, z) return setmetatable(mk("Vector3", {X = x or 0, Y = y or 0, Z = z or 0}), v3mt) end }
 CFrame = { new = function() return mk("CFrame", {}) end, Angle = function() return mk("CFrame", {}) end }
 Rect = { new = function() return mk("Rect", {}) end }
 NumberRange = { new = function(a, b) return mk("NumberRange", {Min = a, Max = b or a}) end }
@@ -157,6 +196,7 @@ end }
 
 -- ============================ инстансы ============================
 local created, parents = {}, {}
+CREATED = created -- глобальная ссылка для стресс-теста интерфейса
 local function newInstance(cls)
     local o
     o = {
@@ -241,7 +281,7 @@ local function newInstance(cls)
             elseif k == "ViewportPointToRay" or k == "ScreenPointToRay" then
                 return function(self) return mk("Ray", {Origin = Vector3.new(0,0,0), Direction = Vector3.new(0,0,1)}) end
             elseif k == "WorldToViewportPoint" or k == "WorldToScreenPoint" then
-                return function(self) return 0, 0, true end
+                return function(self) return Vector3.new(400, 300, 1), true end
             elseif k == "Raycast" then
                 return function(self) return nil end
             elseif k == "GetGuiInset" then
@@ -264,9 +304,39 @@ local function newInstance(cls)
                 return function(self) return 1 end
             end
             -- свойства по умолчанию
-            if k == "AbsoluteSize" then return Vector2.new(800, 600) end
-            if k == "AbsolutePosition" then return Vector2.new(0, 0) end
-            if k == "ViewportSize" then return Vector2.new(1600, 900) end
+            if k == "AbsolutePosition" then
+                -- как в игре: позиция в долях/пикселях минус AnchorPoint от собственного размера
+                local pos = rawget(t, "Position")
+                local size, ap = rawget(t, "AbsoluteSize"), rawget(t, "AnchorPoint")
+                local sx = size and (size.X or 0) or 0
+                local sy = size and (size.Y or 0) or 0
+                local ax = ap and (ap.X or 0) or 0
+                local ay = ap and (ap.Y or 0) or 0
+                local bx, by = SCREEN.X / 2, SCREEN.Y / 2
+                if type(pos) == "table" and type(pos.X) == "table" then
+                    bx = (pos.X.Offset or 0) + (pos.X.Scale or 0) * SCREEN.X
+                    by = (pos.Y.Offset or 0) + (pos.Y.Scale or 0) * SCREEN.Y
+                end
+                return Vector2.new(bx - sx * ax, by - sy * ay)
+            end
+            if k == "AbsoluteSize" then
+                -- приближение как в игре: offset-размер + доля родителя (родителем считаем экран)
+                local sz = rawget(t, "Size")
+                if type(sz) == "table" and type(sz.X) == "table" then
+                    local w = (sz.X.Offset or 0) + (sz.X.Scale or 0) * SCREEN.X
+                    local h = (sz.Y.Offset or 0) + (sz.Y.Scale or 0) * SCREEN.Y
+                    if w > 0.5 or h > 0.5 then return Vector2.new(w, h) end
+                end
+                -- без явного размера элемент занимает весь родитель; у ScreenGui родителя нет — экран
+                local par = rawget(t, "Parent")
+                if par then
+                    local ps = par.AbsoluteSize
+                    return Vector2.new(ps.X, ps.Y)
+                end
+                return SCREEN
+            end
+            if k == "ViewportSize" then return SCREEN end
+            if k == "CanvasPosition" then return rawget(t, "CanvasPosition") or Vector2.new(0, 0) end
             if k == "Text" then return "" end
             if k == "Position" then return UDim2.new(0,0,0,0) end
             if k == "Size" then return UDim2.new(0,0,0,0) end
@@ -295,6 +365,7 @@ local function newInstance(cls)
             if k == "Scale" then return 1 end
             if k == "Offset" then return 0 end
             if k == "Color" then return color(1,1,1) end
+            if type(k) == "string" and k:sub(-6) == "Color3" then return color(1,1,1) end
             if k == "Team" then return nil end
             if k == "UserId" then return 1 end
             if k == "DisplayName" then return "Player" end
@@ -408,7 +479,8 @@ svc("UserInputService").MouseEnabled = false
 svc("UserInputService").KeyboardEnabled = false
 svc("UserInputService").GetMouseLocation = function() return Vector2.new(0, 0) end
 svc("Workspace").CurrentCamera = newInstance("Camera")
-svc("Workspace").CurrentCamera.ViewportSize = Vector2.new(1600, 900)
+svc("Workspace").CurrentCamera.ViewportSize = Vector2.new(800, 600)
+SCREEN = Vector2.new(800, 600) -- AbsoluteSize у GUI должен совпадать с ViewportSize, как в игре
 svc("Lighting").ClockTime = 14
 svc("Stats").Network = {ServerStatsItem = {["Data Ping"] = newInstance("StatsItem")}}
 
@@ -443,6 +515,10 @@ end
 S = function(a, b) return mk("UDim2", {X = {Scale = a or 0, Offset = 0}, Y = {Scale = b or 0, Offset = 0}}) end
 O = function(a, b) return mk("UDim2", {X = {Scale = 0, Offset = a or 0}, Y = {Scale = 0, Offset = b or 0}}) end
 V2 = function(a, b) return mk("Vector2", {X = a or 0, Y = b or 0}) end
+-- drag: в игре это перетаскивание ползунка; здесь сохраняем колбэки, чтобы «двигать» их из теста
+function drag(o, change, begin, finish)
+    o.change, o.begin, o.finish = change, begin, finish
+end
 tick = function() return os.clock() end
 time = function() return os.clock() end
 print = function(...)
@@ -553,28 +629,39 @@ def _is_call(expr):
     return False
 
 
+INLINE_FOR = _reg.compile(r"^(?P<pre>[^\n]*?)(?P<kw>\bfor\s+[\w\s,]+?\s+in\s+)(?P<seq>[\w.:]+)(?P<do>\s+do\s+)(?P<body>[^\n]+?)(?P<end>\s+end\b)", _reg.M)
+
+
+def split_inline_for(text):
+    """`for k in t do f(k) end` в одну строку Luau понимает, а Lua 5.5 — нет (видит вызов таблицы).
+    Разворачиваем в несколько строк, чтобы эмулятор не врал про ошибки интерфейса."""
+    def repl(m):
+        rest = m.group(0)[m.end():]
+        return "%s%s%s%s\n    %s\nend%s" % (m.group("pre"), m.group("kw"), m.group("seq"), m.group("do"),
+                                            m.group("body").strip(), rest)
+    return INLINE_FOR.sub(repl, text)
+
+
+GEN_FOR = _reg.compile(r"^(?P<pre>[^\n]*?)(?P<kw>\bfor\s+)(?P<vars>[\w\s,]+?)\s+in\s+(?P<expr>.+?)\s+do\b(?P<tail>.*)$", _reg.M)
+
+
 def normalize_generic_for(text):
     """Luau понимает `for k in t do` как обход таблицы (generalized iteration), в том числе
-    для литералов-таблиц. Lua 5.5 так не умеет — оборачиваем правую часть в pairs()."""
-    out = []
-    for line in text.split("\n"):
-        m = _reg.match(r"^(?P<ind>\s*)for\s+(?P<vars>[\w,][\w\s,]*?)\s+in\s+(?P<expr>.+?)\s+do\b(?P<tail>.*)$", line)
-        if not m:
-            out.append(line)
-            continue
+    для литералов и выражений. Lua 5.5 так не умеет — оборачиваем правую часть в pairs()."""
+    def repl(m):
         expr = m.group("expr").strip()
-        # Luau обходит ЛЮБУЮ таблицу, даже возвращённую вызовом (Players:GetPlayers()).
-        # Не трогаем только настоящие итераторы.
+        # литерал-таблица: pairs({...}) — всегда безопасно
         if expr.startswith("{"):
-            out.append("%sfor %s in pairs(%s) do%s" % (m.group("ind"), m.group("vars"), expr, m.group("tail")))
-            continue
+            return "%s%s%s in pairs(%s) do%s" % (m.group("pre"), m.group("kw"), m.group("vars").strip(), expr, m.group("tail"))
+        # настоящие итераторы не трогаем
         if _reg.match(r"^(pairs|ipairs|next|string\.gmatch|[\w.]+:?gmatch)\s*\(", expr):
-            out.append(line)
-        elif _reg.search(r"[\w\)]\s*\(", expr) and not _is_call(expr):
-            out.append(line)  # сложное выражение с вызовом внутри — оставляем как есть
-        else:
-            out.append("%sfor %s in pairs(%s) do%s" % (m.group("ind"), m.group("vars"), expr, m.group("tail")))
-    return "\n".join(out)
+            return m.group(0)
+        # сложное выражение с вызовом внутри — оставляем как есть
+        if _reg.search(r"[\w\)]\s*\(", expr) and not _is_call(expr):
+            return m.group(0)
+        return "%s%s%s in pairs(%s) do%s" % (m.group("pre"), m.group("kw"), m.group("vars").strip(), expr, m.group("tail"))
+
+    return GEN_FOR.sub(repl, text)
 
 
 def main():
@@ -626,6 +713,7 @@ def main():
             _forvars.pop()
         _fix.append(_l)
     norm = "\n".join(_fix)
+    norm = split_inline_for(norm)
     norm = normalize_generic_for(norm)
     # эмулятор не знает правильного ключа: подменяем только проверку хэша, чтобы прогнать всё меню
     norm = norm.replace('if hashKey((box.Text:gsub("%s", ""))) == KEY_HASH then', 'if true then')
@@ -717,8 +805,139 @@ end""")
             print("ОШИБКА включения функций:", err_all)
         res2 = frames(30)
         print("кадровый цикл (всё включено):", "OK" if res2 == 0 else res2)
-    except Exception as e:  # noqa: BLE001
+
+        # 6) Appearance: каждый ползунок прогоняем его же колбэком (как палец по полосе)
+        #    и проверяем, что значение реально куда-то применилось, а не потерялось.
+        appear = L.eval("""
+function()
+    local out, bad = {}, {}
+    local function findTab(name)
+        for _, o in ipairs(CREATED) do
+            if o.Text == name and FIRE[o] and FIRE[o].Activated then return o end
+        end
+    end
+    local tab = findTab("Appearance")
+    if tab then pcall(FIRE[tab].Activated) end
+    -- меню должно быть открыто: applyLook применяет прозрачность окна только в открытом состоянии
+    local op = nil
+    for _, o in ipairs(CREATED) do if o.Name == "OpenMenu" then op = o end end
+    if op and FIRE[op] and FIRE[op].InputBegan and FIRE[op].InputEnded then
+        local touch = {UserInputType = Enum.UserInputType.Touch, UserInputState = Enum.UserInputState.Begin,
+            Position = {X = 10, Y = 10, Magnitude = 0}}
+        pcall(FIRE[op].InputBegan, touch)
+        touch.UserInputState = Enum.UserInputState.End
+        pcall(FIRE[op].InputEnded, touch)
+    end
+    for owner, evs in pairs(FIRE) do
+        if evs.Activated and owner.Text == "Appearance" then pcall(evs.Activated) end
+    end
+    local function slider(label)
+        for _, o in ipairs(CREATED) do
+            if o.Name == "SliderHit" and DRAGCB and DRAGCB[o] then
+                local l, p, d = nil, o.Parent, 0
+                while p and d < 3 and not l do
+                    for _, c in ipairs(p.children or {}) do
+                        if c.Text and c.Text ~= "" and c ~= o then l = tostring(c.Text) break end
+                    end
+                    p, d = p.Parent, d + 1
+                end
+                if l == label then return o end
+            end
+        end
+    end
+    local function check(label, read)
+        local o = slider(label)
+        if not o then table.insert(bad, label .. ": ползунок не найден") return end
+        local function set(x) local ok, e = pcall(DRAGCB[o], x, 0.5)
+            if not ok then table.insert(bad, label .. ": " .. tostring(e)) end end
+        set(0); local lo = read()
+        set(1); local hi = read()
+        if lo == nil or hi == nil then table.insert(bad, label .. ": значение не читается")
+        elseif lo == hi then table.insert(bad, label .. ": не влияет (" .. tostring(lo) .. ")")
+        else table.insert(out, label .. " " .. tostring(lo) .. " -> " .. tostring(hi)) end
+    end
+    -- окно ищем по имени, а не по ссылке из скрипта: эмулятор не должен требовать правок в нём
+    local panel
+    for _, o in ipairs(CREATED) do if o.Name == "MainWindow" then panel = o end end
+    local function childOf(name, cls)
+        for _, c in ipairs(panel and panel.children or {}) do if c.Name == name and (not cls or c.ClassName == cls) then return c end end
+    end
+    local panelScale = childOf("MainScale", "UIScale") or childOf(nil, "UIScale")
+    local bgImg = childOf("BgImage", "ImageLabel")
+    local floatScale
+    for o, _ in pairs(DRAGCB or {}) do end
+    check("Menu Scale (zoom)", function() return panelScale and panelScale.Scale end)
+    check("Menu Transparency", function() return panel and panel.GroupTransparency end)
+    check("Background Transparency", function() return panel and panel.BackgroundTransparency end)
+    check("Image Transparency", function() return bgImg and bgImg.ImageTransparency end)
+    if #bad > 0 then
+        local dbg = {}
+        for _, c in ipairs(panel and panel.children or {}) do table.insert(dbg, tostring(c.Name)) end
+        table.insert(bad, "дети окна: " .. table.concat(dbg, ","))
+        return false, table.concat(bad, " // ")
+    end
+    return true, table.concat(out, " // ")
+end""")
+        ok_app, app_info = appear()
+        print("Appearance-ползунки:", "OK" if ok_app else "ОШИБКА")
+        if not ok_app:
+            print("  ", app_info)
+        else:
+            print("  ", app_info)
+        # 5) прокликиваем интерфейс: все кнопки, все ползунки, все поля ввода
+        stress = L.eval("""
+function()
+    local bad, n = {}, 0
+    local seen = {}
+    local all = CREATED
+    if type(all) ~= "table" then return 0, "created недоступен" end
+    for _, o in ipairs(all) do
+        if o.change and not seen[o] then
+            seen[o] = true
+            for _, v in ipairs({0, 0.25, 0.5, 0.75, 1}) do
+                n = n + 1
+                local ok, e = pcall(o.change, v, v)
+                if not ok then table.insert(bad, (o.Name or "?") .. " slider: " .. tostring(e)) end
+                if o.finish then pcall(o.finish) end
+            end
+        end
+    end
+    for owner, evs in pairs(FIRE) do
+        for kind, fn in pairs(evs) do
+            if kind == "Activated" or kind == "MouseButton1Click" then
+                n = n + 1
+                local ok, e = pcall(fn)
+                if not ok then table.insert(bad, (owner.Name or "?") .. " click: " .. tostring(e)) end
+            end
+        end
+    end
+    return n, table.concat(bad, " // ")
+end""")
+        cnt, errs = stress()
+        print("нажатий/сдвигов:", cnt)
+        if errs and errs != "":
+            print("ОШИБКИ ИНТЕРФЕЙСА:")
+            print(errs)
+        else:
+            print("интерфейс: OK")
+        # 7) кадры после кликов: если самих кадровых обработчиков не осталось (стресс-тест
+        #    прожал «Выгрузить» во всех диалогах), это не ошибка — но тогда нечего проверять.
+        alive = L.eval("""
+function()
+    local ns, nf = 0, 0
+    for _, fn in pairs(RENDER_STEPS) do ns = ns + 1 end
+    for _, evs in pairs(FIRE) do if evs.RenderStepped then nf = nf + 1 end end
+    if ns + nf == 0 then return "0" end
+    return "1"
+end""")()
+        if alive in (0, "0", None):
+            print("кадровый цикл после кликов: пропущен (стресс-тест нажал «Выгрузить» — кадры сняты)")
+        else:
+            res3 = frames(20)
+            print("кадровый цикл после кликов:", "OK" if res3 == 0 else "ОШИБКА: " + str(res3))
+    except BaseException as e:  # noqa: BLE001
         print("RUNTIME ERROR:", str(e)[:2000])
+        traceback.print_exc()
     print("--- printed output ---")
     for line in log[:40]:
         print("  ", line)

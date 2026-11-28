@@ -56,7 +56,26 @@ class SmoothnessStillWorks(unittest.TestCase):
 
     def test_aim_uses_it(self):
         step = TEXT[TEXT.index("local step = angle * smoothAlpha(angle, dt)"):]
-        self.assertIn("CFrame.fromAxisAngle", step[:400], "поворот камеры должен применяться сразу")
+        self.assertIn("CFrame.fromAxisAngle", step[:900], "поворот камеры должен применяться сразу")
+
+    def test_turn_is_world_axis(self):
+        """Ось поворота даёт Cross направлений в мире — вращать её надо тоже в мире.
+
+        camera.CFrame * CFrame.fromAxisAngle(axis, step) считает мировую ось локальной и
+        уводит картинку в сторону (наводка дёргается). Поворот идёт вокруг позиции камеры.
+        """
+        step = TEXT[TEXT.index("local step = angle * smoothAlpha(angle, dt)"):]
+        turn = step[:step.index("end)")]
+        self.assertIn("CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)", turn)
+        self.assertNotIn("camera.CFrame * CFrame.fromAxisAngle", turn)
+
+    def test_no_shake_near_target(self):
+        """Мёртвая зона и предел скорости: нет дрожи у цели и рывка на далёкую цель."""
+        block = TEXT[TEXT.index("local dirWant = AIM.dirS"):]
+        block = block[:block.index("end)")]
+        self.assertIn("math.rad(0.05)", block, "нужна мёртвая зона у цели")
+        self.assertIn("math.rad(720)", block, "нужен предел скорости поворота")
+        self.assertIn("AIM_DIR_TAU", TEXT, "нужно сглаживание направления на цель")
 
 
 if __name__ == "__main__":
