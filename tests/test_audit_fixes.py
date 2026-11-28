@@ -83,3 +83,20 @@ class EspUpdateRate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AuditV4712(unittest.TestCase):
+    """Аудит 4.7.12: мёртвые настройки и накопление подсветки."""
+
+    def test_team_color_switches_are_honoured(self):
+        get = between("function TC.get(plr, elem)", "local TC_R15")
+        for side in ("Friend", "Enemy", "NPC"):
+            self.assertIn("CFG.Tc" + side, get, "переключатель должен влиять на цвет: " + side)
+
+    def test_dead_circle_color_setting_is_gone(self):
+        code = "\n".join(l for l in TEXT.split("\n") if not l.lstrip().startswith("--"))
+        self.assertNotIn("CircleColor", code, "настройка не читалась нигде")
+
+    def test_respawn_clears_old_character_highlight(self):
+        track = between("local function track(p)", "local function untrack(p)")
+        self.assertIn("if esp[ch].plr == p and ch ~= c then unhl(ch) end", track)

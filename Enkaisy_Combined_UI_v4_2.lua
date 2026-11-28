@@ -1,5 +1,13 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.12: ИСПРАВЛЕНО RCS: выстрел уходил по прошлому прицелу, «без отдачи» держался один кадр и копился с каждым выстрелом, возврат тянул камеру назад через наводку. Анимация цели больше не гаснет при RCS 0%. Сохранение настроек на сборках, где writefile ждёт полный путь
+-- v4.7.12: аудит всех функций. RCS: выстрел уходил по ПРОШЛОМУ прицелу (луч брался из rcsRef),
+--         «без отдачи» держалось один кадр (поправка считалась накопительно), импульсы отдачи
+--         копились с каждым выстрелом, возврат мог тянуть камеру назад через всю наводку —
+--         теперь возвращается ровно снятая отдача и только пока игрок не доворачивает сам.
+--         Анимация цели больше не гаснет при RCS strength = 0%. ESP: при респавне снимается
+--         подсветка старого персонажа (она висела на трупе и занимала слот Highlight).
+--         Color: выключатели Friendly / Enemy / NPC Color теперь реально работают (были мёртвыми).
+--         Убраны мёртвые настройки и код: CircleColor, hitboxTarget (от удалённого триггербота).
+--         Сохранение настроек на сборках, где writefile ждёт полный путь.
 -- v4.7.11: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
 --         Наводка — ровно формула 4.2: упреждение скорость × задержка (до 50 студов, без множителя
 --         и без ограничения долей дистанции), доворот angle × alpha, предел 900°/с, мёртвая зона 0.08°.
@@ -467,7 +475,7 @@ FovR = 18, LockR = 28, -- радиусы областей в % короткой 
 	LeadBias = 40, -- LeadBias: запас авто-предикта, мс
 	Hitbox = false, HitboxSize = 1.5, HeadHitbox = false, HeadHitboxSize = 1.5, HitboxShow = false, -- расширение хитбоксов, студы
 	MPEdges = true, MPHead = true, MPTorso = true, MPArms = false, MPLegs = false,
-StepPx = 10, CircleThick = 1.5, CircleColor = "White",
+StepPx = 10, CircleThick = 1.5,
 FovAlpha = 0.35, FovFill = true, FovFillAlpha = 0.94, FovCol = {h = 0, s = 0, v = 0.94}, FovTarget = true,
 -- v4.0 Dynamic FOV: радиусы в % короткой стороны экрана (как FovR), дистанции в студах; DynSmooth: 0 = мгновенно, выше = плавнее
 DynFov = false, DynInvert = false, DynMode = "Smooth", DynMin = 8, DynMax = 30, DynNear = 25, DynFar = 250, DynSmooth = 0.9,
@@ -1566,7 +1574,12 @@ end
 -- Color3 для элемента (Team / Box / Skeleton / Tracer / Name) или nil, если для этой цели Team Colors не действует
 function TC.get(plr, elem)
 	local side = TC.side(plr)
-	if not side or not CFG["Tc" .. side] then return nil end
+	if not side then return nil end
+	-- выключатели сторон (Color → Enable Friendly / Enemy / NPC Color). Раньше они только
+	-- выглядели как настройки: цвета красили цели всегда, галочки ни на что не влияли
+	if side == "Friend" and CFG.TcFriend == false then return nil end
+	if side == "Enemy" and CFG.TcEnemy == false then return nil end
+	if side == "NPC" and CFG.TcNPC == false then return nil end
 	if elem == "Name" then
 		if not CFG.TcAll then return nil end
 		elem = "Team"
@@ -1936,6 +1949,11 @@ local function track(p)
 		p.CharacterAdded:Connect(function(c)
             npcs[c] = nil
             if npcConn[c] then npcConn[c]:Disconnect(); npcConn[c] = nil end
+            -- старый персонаж: снять его подсветку и рамки, иначе они висят на трупе и
+            -- занимают слот Highlight у Roblox (после респавна «подсвечивает не всех»)
+            for ch in esp do
+                if esp[ch].plr == p and ch ~= c then unhl(ch) end
+            end
             dohl(c, p)
         end),
 		p.CharacterRemoving:Connect(function(c) unhl(c) end),
@@ -4245,19 +4263,6 @@ local function buildAim(page, api)
 		local b = A.Hitbox and math.min(A.HitboxSize, capB) or 0
 		local h = A.HeadHitbox and math.min(A.HeadHitboxSize, capH) or 0
 		return math.max(b, 0), math.max(h, 0)
-	end
-
-	-- цель, чей расширенный хитбокс ближе всего пересекает луч (origin, dir — единичный)
-	local function hitboxTarget(origin, dir, range)
-		local b, h = hbPads()
-		if b <= 0 and h <= 0 then return nil end
-		local bestM, bestT = nil, range
-		eachTarget(function(model)
-			if not RIG.alive(model) then return end
-			local t = rayModelHitbox(origin, dir, bestT, model, b, h)
-			if t and t <= bestT then bestM, bestT = model, t end
-		end)
-		return bestM, bestT
 	end
 
 	-- ===== Hitbox Visual (v4.0): ТОЛЬКО отрисовка =====
