@@ -1,13 +1,10 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.8: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
+-- v4.7.9: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
 --         Наводка — ровно формула 4.2: упреждение скорость × задержка (до 50 студов, без множителя
 --         и без ограничения долей дистанции), доворот angle × alpha, предел 900°/с, мёртвая зона 0.08°.
---         Вернулось из 4.2: Silent aim и Select radius, Lock release radius, Trigger delay/tolerance,
---         FOV в процентах экрана. Ушли: Stick time, TrigRange и реакция триггера, FOV в пикселях,
---         самопроверка подсветки, анимации меню.
---         ИСПРАВЛЕНО падение при открытии Aim («attempt to iterate over a nil value»): список палитры
---         остался глобалом PAL вместо GLB.PAL. Карточки RCS больше не попадают в refreshers, а
---         refreshAll проверяет тип функции и не роняет рендер-шаг.
+--         Убраны целиком: Silent aim (и Select radius), триггербот (Trigger delay / Trigger tolerance)
+--         и проверки CHECKS в Targets (Invuln / Flash / Smoke). Папки Trigger больше нет: Multipoint
+--         с его частями тела переехал в папку Aim. Наводка, ESP, RCS, Hitbox, FOV, цвета и поиск — как были.
 --
 -- УСТАНОВКА: один обычный Script в ServerScriptService (RunContext не трогать).
 -- Скрипт создаёт клиентскую копию в PlayerScripts каждого игрока.
@@ -23,21 +20,20 @@
 -- Полный сброс: Appearance → RESET → «Полный сброс — выключить всё». Сначала окно подтверждения,
 -- после подтверждения ВСЕ настройки выключаются (все переключатели OFF), цвета и оформление — заводские.
 -- Управление: меню Enkaisy (кнопка-логотип), папка Aim, плавающая кнопка AIM, папка FOV для круга.
--- Triggerbot/Multipoint: папка Trigger; Checks и модели целей: папка Targets; Hitbox и части тела: папка Hitbox.
--- Атрибуты Tool: BulletSpeed, BulletGravity. Атрибуты модели: Invulnerable, Flashed, InSmoke; тег SmokeCloud.
+-- Multipoint и его части тела: папка Aim; модели целей и фильтр NPC: папка Targets; Hitbox: папка Hitbox.
+-- Атрибуты Tool: BulletSpeed, BulletGravity.
 --
--- ПАПКИ (порядок = порядок настройки): ESP → Targets → Aim → Trigger → FOV → Hitbox → Color → Players → Performance → Appearance.
--- Правило раскладки: одна папка = одна задача, похожие настройки стоят рядом (Smoothness + Sticky, Triggerbot + delay/tolerance,
+-- ПАПКИ (порядок = порядок настройки): ESP → Targets → Aim → FOV → Hitbox → Color → Players → Performance → Appearance.
+-- Правило раскладки: одна папка = одна задача, похожие настройки стоят рядом (Smoothness + Sticky, Multipoint + части тела,
 -- Hitbox + размеры и Hitbox ESP, Dynamic FOV + размер круга). Пояснения — серым текстом прямо под разделом.
 
--- Target Lock: раздел TARGET LOCK в Aim, кнопка Switch locked target = сменить цель. Silent Aim: раздел SILENT AIM (лимит угла — на сервере, SILENT_MAX_ANGLE).
+-- Target Lock: раздел TARGET LOCK в Aim, кнопка Switch locked target = сменить цель. Лишних разделов у Aim больше нет:гла — на сервере, SILENT_MAX_ANGLE).
 -- Aim-координаты: ТОЧКА НАВЕДЕНИЯ (логика, раздел AIM POINT) и КРУГ FOV (визуал, папка FOV) — независимые значения в долях экрана; радиусы — % короткой стороны экрана.
 -- Aim: "Edit aim point" (точка наведения), FOV: "Edit circle position" (круг), "Check coordinates" (проверка на устройстве, раздел DIAGNOSTICS).
 
 
 -- v4.3: Ключ доступа снова проверяется в клиенте по хешу (KEY_HASH), серверной авторизации нет.
---       Кулдаун выстрела и триггера — на каждое оружие отдельно (смена пушки больше не съедает выстрел).
---       Triggerbot стреляет на всю дальность оружия (Range), а не до "Aim max distance".
+--       Кулдаун выстрела — на каждое оружие отдельно (смена пушки больше не съедает выстрел).
 --       Head hitbox: размер головы берётся из Head hitbox size (0 = как тело), раньше всегда был max(тело, голова).
 --       ESP update rate теперь реально ограничивает частоту (в т.ч. 60 Гц на 120-Гц экране).
 --       RCS (Recoil Control System) в папке Aim: возврат камеры к прицелу после отдачи, сила 0–100%,
@@ -52,7 +48,7 @@
 --       показ головы / тела, только цель / все цели, лимит дистанции, пресеты Minimal / Clean / Neon / Filled / Outline Only. ТОЛЬКО ВИД: размеры хитбоксов и попадания не затрагиваются.
 --       Body Part Priority (вкладка Aim): 8 частей тела, очередь, вкл/выкл, основная часть, автопереход к следующей доступной и возврат к основной.
 --       Старая настройка Target part теперь = первая включённая часть очереди (TargetPart синхронизируется сам).
--- v3.4: Triggerbot переписан (работает и без включённой наводки: луч / хитбокс / допуск, своя проверка каждый кадр, статус и ответ сервера в HUD).
+-- v3.4: (триггербот из этой версии удалён в 4.7.9)
 --       Hitbox и Head hitbox (вкладка Aim): включение и размер в студах, показ боксов; сервер ограничивает размер (HITBOX_MAX_BODY / HITBOX_MAX_HEAD).
 --       Фон-картинка из Appearance теперь применяется и к окну ключа.
 -- v3.3: триггер (стреляет и при движущейся цели + наводке), Adv predict (без ложного упреждения на время полёта), стекло карточек над фоном-картинкой.
@@ -62,7 +58,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.8" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.9" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -454,13 +450,12 @@ Smoothness = 0.16, Prediction = 0.1, MaxDistance = 500, Sticky = 0.7,
 -- RCS (Recoil Control System): возвращает камеру к точке прицела после отдачи и (по желанию) гасит её
 Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
-TargetLock = false, SilentAim = false,
-FovR = 18, SilentR = 14, LockR = 28, -- радиусы областей в % короткой стороны экрана (не зависят от разрешения)
-	Trigger = false, TriggerDelay = 0.05, Multipoint = false, AdvPredict = false,
-	TriggerR = 3, LeadBias = 40, -- TriggerR: допуск триггера при включённой наводке (% короткой стороны); LeadBias: запас авто-предикта, мс
+TargetLock = false,
+FovR = 18, LockR = 28, -- радиусы областей в % короткой стороны экрана (не зависят от разрешения)
+	Multipoint = false, AdvPredict = false,
+	LeadBias = 40, -- LeadBias: запас авто-предикта, мс
 	Hitbox = false, HitboxSize = 1.5, HeadHitbox = false, HeadHitboxSize = 1.5, HitboxShow = false, -- расширение хитбоксов, студы
 	MPEdges = true, MPHead = true, MPTorso = true, MPArms = false, MPLegs = false,
-	CheckInvuln = true, CheckFlash = false, CheckSmoke = false,
 StepPx = 10, CircleThick = 1.5, CircleColor = "White",
 FovAlpha = 0.35, FovFill = true, FovFillAlpha = 0.94, FovCol = {h = 0, s = 0, v = 0.94}, FovTarget = true,
 -- v4.0 Dynamic FOV: радиусы в % короткой стороны экрана (как FovR), дистанции в студах; DynSmooth: 0 = мгновенно, выше = плавнее
@@ -762,15 +757,12 @@ AIMCFG.CircleY = math.clamp(AIMCFG.CircleY, 0.02, 0.98)
 AIMCFG.FovR = math.clamp(AIMCFG.FovR, 2, 60)
 AIMCFG.Smoothness = math.clamp(AIMCFG.Smoothness, 0.01, 1)
 AIMCFG.Prediction = math.clamp(AIMCFG.Prediction, 0, 0.6)
-AIMCFG.TriggerR = math.clamp(AIMCFG.TriggerR, 0.5, 15)
 AIMCFG.LeadBias = math.clamp(AIMCFG.LeadBias, 0, 300)
 AIMCFG.MaxDistance = math.clamp(AIMCFG.MaxDistance, 50, 2000)
 AIMCFG.Sticky = math.clamp(AIMCFG.Sticky, 0.2, 1)
 AIMCFG.RcsStrength = math.clamp(tonumber(AIMCFG.RcsStrength) or 1, 0, 1)
 AIMCFG.RcsSmooth = math.clamp(tonumber(AIMCFG.RcsSmooth) or 0.35, 0, 1)
-AIMCFG.SilentR = math.clamp(AIMCFG.SilentR, 2, 60)
 AIMCFG.LockR = math.clamp(AIMCFG.LockR, 5, 90)
-AIMCFG.TriggerDelay = math.clamp(AIMCFG.TriggerDelay, 0, 0.5)
 AIMCFG.HitboxSize = math.clamp(AIMCFG.HitboxSize, 0, HB_BODY_MAX)
 AIMCFG.HeadHitboxSize = math.clamp(AIMCFG.HeadHitboxSize, 0, HB_HEAD_MAX)
 AIMCFG.StepPx = math.clamp(AIMCFG.StepPx, 0.5, 500)
@@ -2164,7 +2156,6 @@ helpUI.info = {
  ["Transparency"] = {"Дополнительная прозрачность тела поверх прозрачности материала.", "Extra body transparency on top of the material's own transparency."},
  ["Animation speed"] = {"Общая скорость анимации: перелив цвета, узор, эффекты.", "Overall animation speed: color cycling, pattern, effects."},
  ["Target lock"] = {"Удерживает выбранную цель.", "Keeps the selected target locked."},
- ["Silent aim"] = {"Направляет выстрел в цель без движения камеры; сервер ограничивает угол.", "Directs shots toward the target without moving the camera; the server limits the angle."},
  ["Highlight"] = {"Подсвечивает цели.", "Highlights targets."},
  ["Names"] = {"Показывает имена целей.", "Shows target names."},
  ["HP bar"] = {"Показывает полосу здоровья.", "Shows the health bar."},
@@ -2189,7 +2180,6 @@ helpUI.info = {
  ["FPS cap"] = {"Ограничивает частоту кадров, если доступно.", "Limits the frame rate when supported."},
  ["ESP update rate"] = {"Изменяет частоту обновления ESP.", "Changes the ESP update rate."},
  ["Image fit"] = {"Выбирает способ размещения фоновой картинки.", "Chooses how the background image fits."},
- ["Triggerbot"] = {"Автоматически стреляет, когда цель попадает в прицел или допуск.", "Automatically fires when a target is in the crosshair or tolerance area."},
  ["Multipoint"] = {"Ищет видимую точку на краях хитбокса.", "Searches for a visible point around the hitbox edges."},
  ["Adv predict"] = {"Учитывает движение цели и падение пули; нужны атрибуты BulletSpeed и BulletGravity.", "Accounts for target motion and bullet drop; requires BulletSpeed and BulletGravity."},
  ["Hitbox"] = {"Расширяет виртуальный хитбокс тела; размер ограничен сервером.", "Expands the virtual body hitbox; the server limits its size."},
@@ -2201,9 +2191,6 @@ helpUI.info = {
  ["Show body"] = {"Показывает хитбоксы тела.", "Shows body hitboxes."},
  ["Only target"] = {"Показывает хитбокс только выбранной цели.", "Shows only the selected target's hitbox."},
  ["All targets"] = {"Показывает хитбоксы всех целей.", "Shows hitboxes for all targets."},
- ["Invuln check"] = {"Исключает неуязвимые цели.", "Excludes invulnerable targets."},
- ["Flash check"] = {"Проверяет эффект ослепления.", "Checks for the flash effect."},
- ["Smoke check"] = {"Проверяет наличие дыма.", "Checks for smoke."},
  ["Players"] = {"Разрешает выбирать игроков как цели.", "Allows players to be selected as targets."},
  ["NPCs"] = {"Разрешает выбирать NPC как цели.", "Allows NPCs to be selected as targets."},
  ["Wall check"] = {"Проверяет видимость цели через препятствия.", "Checks target visibility through obstacles."},
@@ -2212,7 +2199,6 @@ helpUI.info = {
  ["Auto fallback"] = {"Переходит к следующей доступной части тела.", "Falls back to the next available body part."},
  ["Return to main"] = {"Возвращается к основной части, когда она доступна.", "Returns to the main body part when available."},
  ["Debug HUD"] = {"Показывает диагностическую информацию.", "Shows diagnostic information."},
- ["Trigger delay (sec)"] = {"Задержка автоматического выстрела в секундах.", "Delay before an automatic shot, in seconds."},
  ["RCS (recoil control)"] = {"Возвращает камеру в точку прицела после отдачи и гасит увод ствола.", "Pulls the camera back to the aim point after recoil and cancels the muzzle climb."},
  ["RCS strength"] = {"Насколько сильно RCS гасит отдачу: 100% — полностью, 50% — половину, 0% — RCS выключен.", "How much recoil RCS removes: 100% — all of it, 50% — half, 0% — RCS off."},
  ["RCS smoothness"] = {"Скорость выравнивания: 0 — мгновенно, выше — плавнее и мягче.", "How fast recoil is levelled out: 0 — instantly, higher — smoother."},
@@ -2246,9 +2232,7 @@ helpUI.info = {
  ["Legs"] = {"Разрешает Multipoint искать точку на ногах.", "Allows Multipoint to search the legs."},
  ["Visibility from head"] = {"Проверяет видимость от головы персонажа вместо камеры.", "Checks visibility from the character's head instead of the camera."},
  ["Main part"] = {"Выбирает основную часть тела в очереди приоритетов.", "Selects the primary body part in the priority order."},
- ["Select radius (silent), %"] = {"Радиус поиска Silent Aim в процентах короткой стороны экрана; сервер ограничивает угол.", "Silent Aim search radius as a percentage of the shorter screen side; the server limits the angle."},
  ["Lock release radius, %"] = {"Расстояние от центра наведения, после которого захват отпускается, в процентах короткой стороны экрана.", "Distance from the aim center at which a target lock is released, as a percentage of the shorter screen side."},
- ["Trigger tolerance (% of screen)"] = {"Допуск триггера вокруг прицела в процентах короткой стороны экрана.", "Trigger tolerance around the crosshair as a percentage of the shorter screen side."},
  ["FOV Size (diameter, % of screen)"] = {"Диаметр круга и области выбора цели в процентах короткой стороны экрана.", "Circle and target selection diameter as a percentage of the shorter screen side."},
  ["FOV Transparency"] = {"Прозрачность контура круга FOV.", "Transparency of the FOV circle outline."},
  ["FOV Thickness"] = {"Толщина контура круга FOV.", "Thickness of the FOV circle outline."},
@@ -2508,7 +2492,7 @@ local function makePicker(parent, order, getC, onEdit, extra)
 	return card, refresh
 end
 
--- ===== Aim assist (встроен в меню: папки Aim / Targets / Trigger / Hitbox / FOV) =====
+-- ===== Aim assist (встроен в меню: папки Aim / Targets / Hitbox / FOV) =====
 local aim
 local function buildAim(page, api)
 	local A = AIMCFG
@@ -2633,8 +2617,8 @@ local function buildAim(page, api)
 	--   vp     — размер экрана в пикселях (camera.ViewportSize)
 	--   aim    — ТОЧКА НАВЕДЕНИЯ (px экрана): выбор цели, поворот камеры, triggerbot, выстрел
 	--   circle — где РИСУЕТСЯ круг (по умолчанию = aim, но его можно отвязать)
-	--   fov / silent / lock — радиусы областей (px экрана); тот же fov использует и отрисовка круга
-	local SP = {vp = V2(1920, 1080), aim = V2(960, 540), circle = V2(960, 540), fov = 0, silent = 0, lock = 0}
+	--   fov / lock — радиусы областей (px экрана); тот же fov использует и отрисовка круга
+	local SP = {vp = V2(1920, 1080), aim = V2(960, 540), circle = V2(960, 540), fov = 0, lock = 0}
 	local updateSpace, runSelfTest, setEditing -- задаются ниже
 	local testUntil = 0
 
@@ -3087,9 +3071,9 @@ local function buildAim(page, api)
 	end
 	movable(quick, quick, function() setEnabled(not A.Enabled) end, function() clampGui(quick) end)
 
-	-- ===== UI папок Aim / Targets / Trigger / Hitbox / FOV =====
+	-- ===== UI папок Aim / Targets / Hitbox / FOV =====
 	-- Правило навигации: одна папка = одна задача, похожие настройки стоят рядом.
-	-- Smoothness и Sticky идут подряд; Triggerbot и его задержка/допуск — в одной папке Trigger;
+	-- Smoothness и Sticky идут подряд; Multipoint и его части тела — в одной папке Aim;
 	-- Hitbox и его размеры, вид и приоритет частей тела — в одной папке Hitbox.
 	local scroll = new("ScrollingFrame", {
 		Size = S(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 2,
@@ -3103,7 +3087,7 @@ local function buildAim(page, api)
 	}, scroll)
 	local ord = 0
 	local function nextOrder() ord += 1 return ord end
-	local tgt = scroll -- текущая страница сборки: Aim / Targets / Trigger / Hitbox / FOV
+	local tgt = scroll -- текущая страница сборки: Aim / Targets / Hitbox / FOV
 
 	local function section(text) sectionLabel(tgt, text, nextOrder()) end
 	-- пояснение под разделом: серый текст во всю ширину, не карточка
@@ -3225,11 +3209,11 @@ local function buildAim(page, api)
 	on(switchBtn.Activated, function() if switchTarget then switchTarget() end end)
 	slider("Lock release radius, %", "LockR", 5, 90, 1, 0)
 
-	section("SILENT AIM")
-	chips({
-		{"Silent aim", "SilentAim", nil, "Пуля летит в цель, камера не двигается"},
-	})
-	slider("Select radius (silent), %", "SilentR", 2, 60, 1, 0)
+	section("MULTIPOINT")
+	chips({{"Multipoint", "Multipoint", nil, "Ищет видимую точку по краям хитбокса"}})
+	note("Части тела, на которые переходить, если выбранная закрыта:", 28)
+	chips({{"Edges (края)", "MPEdges"}, {"Head", "MPHead"}, {"Torso", "MPTorso"}, {"Arms", "MPArms"}, {"Legs", "MPLegs"}})
+
 
 	section("AIM POINT")
 	cycle("Aim center", "AimMode", {"Auto", "Center", "Touch", "Custom", "Crosshair"})
@@ -3255,9 +3239,6 @@ local function buildAim(page, api)
 	})
 	cycle("Target priority", "Priority", {"Crosshair", "Distance", "Lowest HP"})
 	chips({{"Visibility from head", "VisFromHead"}})
-
-	section("CHECKS")
-	chips({{"Invuln check", "CheckInvuln"}, {"Flash check", "CheckFlash"}, {"Smoke check", "CheckSmoke"}})
 
 	section("ФИЛЬТР NPC ПО ИМЕНИ")
 	local frow = row(tgt, 40, 6, nextOrder())
@@ -3331,20 +3312,6 @@ local function buildAim(page, api)
 	table.insert(refreshers, paintModelPick)
 	on(modelBox.FocusLost, paintModelPick)
 	note("Кнопка перебирает найденные модели. Или введи имена/полный путь через запятую; пусто — все. Включи NPC отдельно в папках Targets и ESP.", 40)
-
-	-- ---------- Trigger: триггербот и multipoint ----------
-	tgt, ord = api.triggerPage or scroll, 0
-	section("TRIGGERBOT")
-	chips({
-		{"Triggerbot", "Trigger", nil, "Стреляет сам, когда цель в прицеле, в хитбоксе или рядом с прицелом (Aim не нужен). Статус — в Debug HUD"},
-	})
-	slider("Trigger delay (sec)", "TriggerDelay", 0, 0.5, 0.01, 2)
-	slider("Trigger tolerance (% of screen)", "TriggerR", 0.5, 15, 0.5, 1)
-
-	section("MULTIPOINT")
-	chips({{"Multipoint", "Multipoint", nil, "Ищет видимую точку по краям хитбокса"}})
-	note("Части тела, на которые переходить, если выбранная закрыта:", 28)
-	chips({{"Edges (края)", "MPEdges"}, {"Head", "MPHead"}, {"Torso", "MPTorso"}, {"Arms", "MPArms"}, {"Legs", "MPLegs"}})
 
 	-- ---------- Hitbox: попадания, размеры, вид и приоритет частей тела ----------
 	tgt, ord = api.hitboxPage or scroll, 0
@@ -3686,7 +3653,7 @@ local function buildAim(page, api)
 		if v.X < 2 or v.Y < 2 then return false end
 		local short = math.min(v.X, v.Y)
 		SP.vp = v
-		SP.fov, SP.silent, SP.lock = ((A.DynFov or NX.dynBack) and NX.dynR or A.FovR) * 0.01 * short, A.SilentR * 0.01 * short, A.LockR * 0.01 * short
+		SP.fov, SP.lock = ((A.DynFov or NX.dynBack) and NX.dynR or A.FovR) * 0.01 * short, A.LockR * 0.01 * short
 		SP.aim = resolveAimPoint(v)
 		SP.circle = A.CircleFollow and SP.aim or V2(v.X * A.CircleX, v.Y * A.CircleY)
 		return true
@@ -3802,29 +3769,6 @@ local function buildAim(page, api)
 		end
 		return camera.CFrame.Position
 	end
-	local smokeRP, smokeN, smokeT = RaycastParams.new(), 0, 0
-	smokeRP.FilterType = Enum.RaycastFilterType.Include
-	local function smokeBlocks(part)
-		local t = os.clock()
-		if t - smokeT > 0.5 then -- список облаков обновляем раз в 0.5с, а не на каждую цель
-			smokeT = t
-			local clouds = CS:GetTagged("SmokeCloud")
-			smokeN, smokeRP.FilterDescendantsInstances = #clouds, clouds
-		end
-		if smokeN == 0 then return false end
-		local o = eyePos()
-		return Workspace:Raycast(o, part.Position - o, smokeRP) ~= nil
-	end
-	local function passChecks(model, part)
-		if A.CheckInvuln and (model:FindFirstChildOfClass("ForceField") or model:GetAttribute("Invulnerable") == true) then return false end
-		if A.CheckFlash and model:GetAttribute("Flashed") == true then return false end
-		if A.CheckSmoke then
-			if model:GetAttribute("InSmoke") == true then return false end
-			if part and smokeBlocks(part) then return false end
-		end
-		return true
-	end
-
 	-- (раньше пропускался случай, когда луч попадал во вложенную Model внутри персонажа — триггер считал это «не humanoid»)
 	local function humModel(inst)
 		return inst and RIG.fromPart(inst)
@@ -3839,9 +3783,8 @@ local function buildAim(page, api)
         elseif not A.TargetNPCs then
             return nil
         end
-		local part = NX.resolve(model) -- v4.0 Body Part Priority: основная часть, затем запасные по очереди
-		if not part or not passChecks(model, part) then return nil end
-		return part
+		-- v4.0 Body Part Priority: основная часть, затем запасные по очереди
+		return NX.resolve(model)
 	end
 
 	local function getLead()
@@ -4413,149 +4356,7 @@ local function buildAim(page, api)
 		end
 	end
 
-	-- ===== Triggerbot: стреляет сам, когда в прицеле допустимая цель =====
-	-- Цель «в прицеле», если выполнено ЛЮБОЕ из (работает и без включённой наводки Aim):
-	--   1) луч из точки наведения попал прямо в тело цели;
-	--   2) луч проходит через расширенный хитбокс (Hitbox / Head hitbox) и стена не мешает;
-	--   3) упреждённая точка цели лежит в пределах допуска TriggerR от точки наведения и до неё есть прямая видимость.
-	-- В случаях 2 и 3 пуля отправляется точно в точку цели (как Silent Aim; сервер ограничивает угол, SILENT_MAX_ANGLE).
-	-- При включённом Silent Aim стреляем, когда цель есть в радиусе Silent.
-	local pickMs, pickWarned = 0, false
-	local lastTrigger, seenSince, seenModel, lastWarm = setmetatable({}, {__mode = "k"}), nil, nil, 0
-	local trigStatus = "off"
-	local fireTool -- присваивается ниже (= shoot)
-	local silentTarget -- определена ниже (нужна triggerbot'у)
-	local function trigValid(model)
-		if not model or not model:IsA("Model") or not RIG.matches(model) then return false, "model filtered" end
-		if not getTargetPart(model) then return false, "target filtered (dead/checks)" end
-		local plr = Players:GetPlayerFromCharacter(model)
-		if plr then
-			if not A.TargetPlayers then return false, "Players off" end
-			if isTeammate(plr) then return false, "teammate" end
-		elseif not A.TargetNPCs then
-			return false, "NPCs off"
-		end
-		return true
-	end
-	-- цель, чья упреждённая точка в пределах tolPx от точки наведения и видна из головы (Wall check не важен — тут всегда)
-	local function tolCandidate(range, tolPx)
-		local best, bestD = nil, tolPx
-		local origin = eyePos()
-		local camPos = camera.CFrame.Position
-		eachTarget(function(model)
-			local part = getTargetPart(model)
-			if not part or (part.Position - camPos).Magnitude > range then return end
-			local sp, vis = camera:WorldToViewportPoint(getAimPoint(part))
-			if not vis then return end
-			local d = (V2(sp.X, sp.Y) - SP.aim).Magnitude
-			if d >= bestD then return end
-			local r = Workspace:Raycast(origin, part.Position - origin, rayParams)
-			if not (r and r.Instance:IsDescendantOf(model)) then return end
-			best, bestD = part, d
-		end)
-		return best
-	end
-	local function triggerStep(now)
-		local ch = LP.Character
-		local tool = ch and ch:FindFirstChildOfClass("Tool")
-		if not tool then seenSince, seenModel = nil, nil trigStatus = "no tool (equip weapon)" return end
-		-- дальность триггера = Range самого оружия (Aim max distance к триггеру больше не применяется:
-		-- из-за него оружие с Range 800 молча не стреляло дальше 500 студов)
-		local range = tool:GetAttribute("Range")
-		if type(range) ~= "number" or range ~= range or range <= 0 or range == math.huge then range = 500 end
-		range = math.clamp(range, 1, 5000)
-		local tolPx = math.min(SP.vp.X, SP.vp.Y) * A.TriggerR * 0.01
-		local model, aimPart, how, why
-		if A.SilentAim then
-			-- при Silent Aim стреляем, когда в silent-радиусе есть цель (направление подправит shoot)
-			local cand = silentTarget()
-			if cand then
-				trackPart(cand) -- прогреваем трекер скорости для предикта
-				local m = humModel(cand)
-				local ok, w = trigValid(m)
-				if ok then model, aimPart, how = m, cand, "silent" else why = w end
-			else
-				why = "no silent target"
-			end
-		else
-			local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
-			local dirU = ray.Direction.Unit
-			local real = Workspace:Raycast(ray.Origin, dirU * range, rayParams)
-			-- 1) луч попал прямо в цель
-			local hitModel = real and humModel(real.Instance)
-			if hitModel then
-				local ok, w = trigValid(hitModel)
-				if ok then model, how = hitModel, "ray" else why = w end
-			else
-				why = real and ("no humanoid: " .. real.Instance.Name) or "nothing in sight"
-			end
-			-- 2) луч проходит через расширенный хитбокс
-			if not model then
-				local hm, ht = hitboxTarget(ray.Origin, dirU, range)
-				if hm and not (real and real.Distance < ht - 0.1 and not real.Instance:IsDescendantOf(hm)) then
-					local ok, w = trigValid(hm)
-					if ok then model, aimPart, how = hm, getTargetPart(hm), "hitbox" else why = w end
-				end
-			end
-			-- 3) цель рядом с точкой наведения (допуск TriggerR)
-			if not model then
-				local cand = tolCandidate(range, tolPx)
-				if cand then model, aimPart, how = humModel(cand), cand, "tolerance" end
-			end
-			-- при включённой наводке пуля идёт в текущую цель (упреждённую точку), а не по отстающей камере
-			if model and how == "ray" and A.Enabled then
-				local ct = currentTarget
-				if ct and ct.Parent and humModel(ct) == model then aimPart = ct end
-			end
-		end
-		if not model then seenSince, seenModel = nil, nil trigStatus = why or "no target" return end
-		if seenModel ~= model then seenModel, seenSince = model, now end
-		local cd = tool:GetAttribute("Cooldown")
-		cd = type(cd) == "number" and cd or 0.15
-		if now - seenSince < A.TriggerDelay then trigStatus = "aiming" return end
-		if now - (lastTrigger[tool] or 0) < cd * 1.06 then trigStatus = "cooldown" return end
-		bindRemote()
-		if tool:GetAttribute("Damage") ~= nil and fireRemote then
-			-- встроенное оружие (Damage + ремоут): выстрел через сервер
-			local ok, w = fireTool(tool, aimPart)
-			if ok then lastTrigger[tool] = now trigStatus = "FIRE (" .. how .. ")" else trigStatus = w or "blocked" end
-		else
-			-- у оружия нет Damage или нет ремоута: нажимаем родное действие инструмента
-			lastTrigger[tool] = now
-			local okA = pcall(tool.Activate, tool)
-			trigStatus = okA and ("FIRE Activate (" .. how .. ")") or "Activate failed"
-		end
-	end
-
-	-- ===== Silent Aim: направление выстрела меняется только в момент выстрела, камера не двигается =====
-	-- SilentFOV в пикселях, а сервер режет отклонение по углу: переводим угол сервера в px
-	local function silentRadius()
-		local fr = fireRemote or ReplicatedStorage:FindFirstChild(REMOTE_NAME)
-		local maxDeg = fr and fr:GetAttribute("SilentMaxAngle")
-		if type(maxDeg) ~= "number" then maxDeg = 25 end
-		local fovRad = math.rad(math.clamp(camera.FieldOfView, 1, 120))
-		local focal = (SP.vp.Y / 2) / math.tan(fovRad / 2)
-		local capPx = math.tan(math.rad(math.max(maxDeg - 2, 1))) * focal -- 2° запас
-		return math.min(SP.silent, capPx)
-	end
-	silentTarget = function(rOverride)
-		local rad = rOverride or silentRadius()
-		local lp = A.TargetLock and lockedPart()
-		if lp then
-			local lm = humModel(lp)
-			if lm and evaluate(lm, lp, rad) then return lp end
-		end
-		local best, bestD = nil, rad
-		local function try(model)
-			local part = getTargetPart(model)
-			if not part then return end
-			local d = evaluate(model, part, rad, true)
-			if d and d < bestD then best, bestD = part, d end
-		end
-		eachTarget(try)
-		return best
-	end
-
+	-- ===== Выстрел: направление и точка попаданиягается =====
 	-- встроенное оружие: Tool с атрибутом Damage
 	local hooked = setmetatable({}, {__mode = "k"})
 	local lastSent, shotsSent = setmetatable({}, {__mode = "k"}), 0 -- [Tool] = время последнего выстрела
@@ -4580,13 +4381,13 @@ local function buildAim(page, api)
 		if dir.Magnitude < 0.01 then return false, "bad dir" end
 		local aimDir = dir.Unit
 		local shotDir = aimDir
-		-- цель, в которую летит пуля: переданная (triggerbot), Silent Aim, либо — при включённой наводке —
-		-- текущая цель, если упреждённая точка уже у прицела (камера отстаёт из-за Smoothness, пуля — нет)
+		-- цель, в которую летит пуля: переданная снаружи (система хитбоксов), либо текущая цель
+		-- наводки, если упреждённая точка уже у прицела (камера отстаёт из-за Smoothness, пуля — нет).
+		-- Silent aim убран: направление выстрела больше не подменяется в обход прицела.
 		local part = forcePart
-		if not part and A.SilentAim then part = silentTarget() end
 		if not part and A.Enabled and currentTarget and currentTarget.Parent then
 			local sp, vis = camera:WorldToViewportPoint(getAimPoint(currentTarget))
-			if vis and (V2(sp.X, sp.Y) - SP.aim).Magnitude <= math.min(SP.vp.X, SP.vp.Y) * A.TriggerR * 0.01 then
+			if vis and (V2(sp.X, sp.Y) - SP.aim).Magnitude <= math.min(SP.vp.X, SP.vp.Y) * 3 * 0.01 then
 				part = currentTarget
 			end
 		end
@@ -4605,6 +4406,7 @@ local function buildAim(page, api)
 		fireRemote:FireServer(tool, origin, shotDir, aimDir, hbB, hbH)
 		return true
 	end
+	local pickMs, pickWarned = 0, false -- время выбора цели (мс) для HUD
 	fireTool = shoot
 	local function hookTool(inst)
 		if hooked[inst] or not inst:IsA("Tool") then return end
@@ -4622,19 +4424,6 @@ local function buildAim(page, api)
 	if LP.Character then watch(LP.Character) end
 	connect(LP.CharacterAdded, watch)
 	connect(LP.ChildAdded, function(child) if child:IsA("Backpack") then watch(child) end end)
-
-	-- ===== Triggerbot: отдельный цикл (не зависит от остального кадра; любая ошибка выводится в статус HUD) =====
-	connect(RS.Heartbeat, function()
-		if not A.Trigger then
-			if trigStatus ~= "off" then trigStatus, seenSince, seenModel = "off", nil, nil end
-			return
-		end
-		if editing then trigStatus = "editing" return end
-		camera = Workspace.CurrentCamera
-		if not camera or not updateSpace() then trigStatus = "screen not ready" return end
-		local okT, eT = pcall(triggerStep, os.clock())
-		if not okT then trigStatus = "error: " .. tostring(eT):sub(1, 70) end
-	end)
 
 	-- ===== Основной цикл =====
 	pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
@@ -4727,7 +4516,7 @@ local function buildAim(page, api)
 		setp(fov, "BackgroundColor3", circleCol)
 		setp(fov, "BackgroundTransparency", A.FovFill and A.FovFillAlpha or 1)
 
-		hud.Visible = A.DebugHUD and (A.Enabled or A.Trigger) and not editing
+		hud.Visible = A.DebugHUD and A.Enabled and not editing
 		if hud.Visible then
 			local name, dist = "none", 0
 			if currentTarget then
@@ -4739,16 +4528,11 @@ local function buildAim(page, api)
 			hud.Text = string.format("target: %s | %dm | lead %dms%s%s%s | off %.1fst | pick %.2fms | shots %d", name, math.floor(dist + 0.5),
 				math.floor(getLead() * 1000 + 0.5), A.AutoPredict and " auto" or "", A.AdvPredict and " adv" or "",
 				(A.Rcs and (" | RCS " .. math.floor(A.RcsStrength * 100 + 0.5) .. "%" .. (A.RcsSuppress and " no-kick" or "")) or "")
-				.. (lockedModel and " | LOCK" or "") .. (A.Trigger and (" | trig: " .. trigStatus) or "")
+				.. (lockedModel and " | LOCK" or "")
 				.. (os.clock() - srvT < 4 and (" | srv: " .. srvCode) or ""), off, pickMs, shotsSent)
 			if A.DynFov then hud.Text ..= string.format(" | fov %.1f%%", NX.dynR) end
 		end
 
-		if A.SilentAim and not A.Trigger and not editing and now - lastWarm > 0.05 then
-			lastWarm = now
-			local st = silentTarget()
-			if st then trackPart(st) end
-		end
 		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
 		if not okH and not NX.warnH then NX.warnH = true warn("[Enkaisy] hitbox visual error: " .. tostring(eH)) end
 		if not currentTarget then return end
@@ -4959,7 +4743,6 @@ local function startMain()
 		{id = "Main", title = "ESP", keywords = "ESP targets display sizes opacity limits filters friends distance"},
 		{id = "Targets", keywords = "AIM targets players NPC team wall priority checks models filter"},
 		{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics", ownScroll = true},
-		{id = "Trigger", keywords = "AIM triggerbot multipoint delay tolerance edges head torso arms legs"},
 		{id = "FOV", keywords = "AIM circle look size position dynamic animation"},
 		{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
 		{id = "Color", keywords = "ESP palette team colors for every element"},
@@ -6206,7 +5989,7 @@ local function startMain()
 	on(fullBtn.Activated, function()
 		if not dialog then return end
 		dialog.confirm("Сбросить все настройки?",
-			"Абсолютно все функции будут выключены: ESP, Aim, Target Lock, Silent Aim, Triggerbot, Multipoint, Hitbox и Hitbox ESP, "
+			"Абсолютно все функции будут выключены: ESP, Aim, Target Lock, Multipoint, Hitbox и Hitbox ESP, "
 				.. "Dynamic FOV, Target Animation, HUD, трассы, скелет, Team Colors, FPS unlock — всё станет OFF. "
 				.. "Цвета, тема, акцент, фон-картинка, размер окна и метки игроков вернутся к заводским. Отменить это нельзя.",
 			"Да, сбросить всё", true, fullReset)
@@ -6218,12 +6001,12 @@ local function startMain()
 	}, pa)
 
 
-	-- ===== Папки Aim / Targets / Trigger / Hitbox / FOV =====
-	-- Aim и FOV дополнительно несут оверлеи, а Targets, Trigger и Hitbox — обычные страницы,
+	-- ===== Папки Aim / Targets / Hitbox / FOV =====
+	-- Aim и FOV дополнительно несут оверлеи, а Targets и Hitbox — обычные страницы,
 	-- в которые модуль наводки складывает свои разделы (см. buildAim).
 	local okA, resA = pcall(buildAim, pages.Aim, {
 		menu = function(s) setOpen(s) end,
-		fovPage = pages.FOV, targetsPage = pages.Targets, triggerPage = pages.Trigger, hitboxPage = pages.Hitbox,
+		fovPage = pages.FOV, targetsPage = pages.Targets, hitboxPage = pages.Hitbox,
 	})
 	if okA then
 		aim = resA

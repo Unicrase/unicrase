@@ -21,22 +21,38 @@ class MenuLayout(unittest.TestCase):
         folders = re.findall(r'\{id = "(\w+)"', between("local folders = {", "local repaints = {}"))
         self.assertEqual(
             folders,
-            ["Main", "Targets", "Aim", "Trigger", "FOV", "Hitbox", "Color", "Players", "Visual", "Appearance"],
+            ["Main", "Targets", "Aim", "FOV", "Hitbox", "Color", "Players", "Visual", "Appearance"],
         )
 
     def test_retired_folders_are_gone(self):
         text = SOURCE.read_text(encoding="utf-8")
         self.assertNotIn("pages.Sizes", text)
         self.assertNotIn("pages.Extra", text)
+        self.assertNotIn("pages.Trigger", text)
+        self.assertNotIn("triggerPage", text)
+
+    def test_removed_features_have_no_settings_left(self):
+        text = SOURCE.read_text(encoding="utf-8")
+        # шапка-история версий упоминает удалённое — проверяем сам код без строк-комментариев
+        code = "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("--"))
+        for key in ("SilentR", "TriggerDelay", "TriggerR", "CheckInvuln", "CheckFlash", "CheckSmoke"):
+            self.assertNotIn("A." + key, code, key)
+            self.assertNotIn('"' + key + '"', code, key)
+        # атрибут Tool SilentAim остаётся серверной политикой — в меню его быть не должно
+        self.assertNotIn('{"Silent aim", "SilentAim"', code)
+        self.assertNotIn("A.SilentAim", code)
+        for title in ("Silent aim", "Triggerbot", "Trigger delay (sec)", "Trigger tolerance (% of screen)",
+                      "Invuln check", "Flash check", "Smoke check", "Select radius (silent), %"):
+            self.assertNotIn(title, code, title)
 
     def test_similar_settings_stay_together(self):
-        aim_ui = between("-- ===== UI папок Aim / Targets / Trigger / Hitbox / FOV =====", "-- ===== Координаты")
+        aim_ui = between("-- ===== UI папок Aim / Targets / Hitbox / FOV =====", "-- ===== Координаты и точка наведения")
         smooth = aim_ui.index('"Smoothness (higher = faster)"')
         sticky = aim_ui.index('"Sticky (lower = stickier)"')
         self.assertEqual(aim_ui.count("\n", smooth, sticky), 1, "Smoothness и Sticky должны идти подряд")
-        trigger = aim_ui.index('{"Triggerbot"')
-        trigger_delay = aim_ui.index('"Trigger delay (sec)"')
-        self.assertLess(trigger_delay - trigger, 500, "Triggerbot и его ползунки — рядом")
+        multipoint = aim_ui.index('"Multipoint"')
+        mp_head = aim_ui.index('{"Head", "MPHead"}')
+        self.assertLess(mp_head - multipoint, 900, "Multipoint и его части тела — в одной папке Aim")
         hitbox = aim_ui.index('"Hitbox size (studs)"')
         head_hitbox = aim_ui.index('"Head hitbox size (studs)"')
         self.assertEqual(aim_ui.count("\n", hitbox, head_hitbox), 1, "Обычный и головной хитбокс — подряд")

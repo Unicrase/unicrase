@@ -70,16 +70,8 @@ class Cooldowns(unittest.TestCase):
         self.assertNotIn("lastShot[plr]", shot)
         self.assertIn('setmetatable({}, {__mode = "k"})', between("local lastShot =", "\n"))
 
-    def test_client_and_triggerbot_cooldowns_are_per_tool(self):
+    def test_client_cooldown_is_per_tool(self):
         self.assertIn("lastSent[tool]", TEXT)
-        self.assertIn("lastTrigger[tool]", TEXT)
-
-
-class TriggerbotRange(unittest.TestCase):
-    def test_range_comes_from_the_weapon(self):
-        step = between("local function triggerStep(", "local tolPx =")
-        self.assertIn('tool:GetAttribute("Range")', step)
-        self.assertNotIn("A.MaxDistance", step)
 
 
 class EspUpdateRate(unittest.TestCase):

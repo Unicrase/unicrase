@@ -61,7 +61,7 @@ class RcsLogic(unittest.TestCase):
 
 class RcsUi(unittest.TestCase):
     def setUp(self):
-        self.aim_ui = between("-- ===== UI папок Aim / Targets / Trigger / Hitbox / FOV =====", "-- ===== Координаты")
+        self.aim_ui = between("-- ===== UI папок Aim / Targets / Hitbox / FOV =====", "-- ===== Координаты и точка наведения")
 
     def test_section_is_in_the_aim_folder_after_aim_settings(self):
         self.assertIn('section("RCS — RECOIL CONTROL")', self.aim_ui)
