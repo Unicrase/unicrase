@@ -16,7 +16,9 @@ def between(start, end):
 
 class CustomPalette(unittest.TestCase):
     def test_custom_theme_exists(self):
-        self.assertIn('GLB.THEME_ORDER = {"Dark", "Midnight", "Amoled", "Forest", "Crimson"}', SOURCE)
+        order = between("GLB.THEME_ORDER = {", "}")
+        for name in ("Dark", "Midnight", "Amoled", "Forest", "Crimson", "Ocean", "Sand"):
+            self.assertIn('"%s"' % name, order, name)
         self.assertIn('table.insert(themeList, "Custom")', SOURCE)
         self.assertIn('if name ~= "Custom" and not THEMES[name] then return end', SOURCE)
 
