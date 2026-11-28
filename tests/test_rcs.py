@@ -39,9 +39,18 @@ class RcsConfig(unittest.TestCase):
 class RcsLogic(unittest.TestCase):
     def test_core_is_defined_once(self):
         self.assertEqual(TEXT.count("local function rcsStep("), 1)
-        self.assertEqual(TEXT.count("local function rcsAimRay("), 1)
         self.assertEqual(TEXT.count("local function rcsPulse("), 1)
         self.assertEqual(TEXT.count("local function rcsReset("), 1)
+        self.assertEqual(TEXT.count("rcsAimRay("), 0, "луч прошлого выстрела убран: стрельба шла по старому прицелу")
+
+    def test_recoil_pulses_expire(self):
+        pulse = between("local function rcsPulse(", "\tlocal function rcsStep(")
+        self.assertIn("RCS_PULSE_LIFE", pulse, "импульсы отдачи должны истекать, иначе подавление копится")
+        self.assertIn("t = now", pulse)
+
+    def test_suppress_is_recomputed_when_the_game_overwrites_the_camera(self):
+        step = between("local function rcsStep(", "\treturn changed\n\tend")
+        self.assertIn("rcsLast", step, "поправка считается заново, если камеру переписал движок")
 
     def test_strength_zero_means_off(self):
         step = between("local function rcsStep(", "\t\tlocal cf = camera.CFrame\n\t\tlocal changed = false")
@@ -54,9 +63,14 @@ class RcsLogic(unittest.TestCase):
         self.assertEqual(TEXT.count('UnbindFromRenderStep("EnkaisyRCS")'), 3, "шаг снимается при старте, выгрузке и создании")
 
     def test_shot_uses_pre_recoil_aim(self):
-        self.assertIn("local ray = rcsAimRay()", TEXT)
-        self.assertIn("rcsRef = {cf = camera.CFrame, t = t}", TEXT, "прицел запоминается при выстреле")
-        self.assertIn("rcsPulse(tool)", TEXT)
+        shot = between("local function shoot(tool, forcePart)", "local pickMs, pickWarned")
+        # прицел и луч берутся ДО отдачи этого выстрела (отдача приходит уже после FireServer),
+        # а не из предыдущего выстрела: иначе с включённым RCS пуля летела в прошлую точку
+        self.assertIn("local preCf = camera.CFrame", shot)
+        self.assertIn("local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)", shot)
+        self.assertNotIn("rcsAimRay", shot)
+        self.assertIn("rcsRef = {cf = preCf, t = t}", shot, "прицел запоминается при выстреле")
+        self.assertIn("rcsPulse(tool)", shot)
 
 
 class RcsUi(unittest.TestCase):

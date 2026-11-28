@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.12: ИСПРАВЛЕНО RCS: выстрел уходил по прошлому прицелу, «без отдачи» держался один кадр и копился с каждым выстрелом, возврат тянул камеру назад через наводку. Анимация цели больше не гаснет при RCS 0%. Сохранение настроек на сборках, где writefile ждёт полный путь
 -- v4.7.11: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
 --         Наводка — ровно формула 4.2: упреждение скорость × задержка (до 50 студов, без множителя
 --         и без ограничения долей дистанции), доворот angle × alpha, предел 900°/с, мёртвая зона 0.08°.
@@ -65,7 +66,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.11" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.12" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -703,7 +704,10 @@ local function saveNow()
 	local ok, s = pcall(serialize)
 	if ok and s ~= lastSaved then
 		lastSaved = s
-		pcall(writefile, FILE, s)
+		-- на некоторых сборках writefile ждёт полный путь: запоминаем, какой вариант сработал
+		if not pcall(writefile, FILE, s) and type(getworkspace) == "function" then
+			pcall(writefile, getworkspace() .. FILE, s)
+		end
 	end
 end
 local function deepCopy(t)
@@ -2808,11 +2812,6 @@ local function buildAim(page, api)
 		local st = NX.STYLES[A.AnimStyle] or NX.STYLES.Ring
 		local speed = math.clamp(A.AnimSpeed, 0.25, 3)
 		dt = math.clamp(dt, 0, 0.1)
-		if A.RcsStrength <= 0 then
-			-- 0% — RCS выключен на деле, даже если галочка включена
-			rcsRef = nil
-			return false
-		end
 		local k = 1 - math.exp(-dt * 9 * speed)
 		if not sx then model = nil end
 		if model ~= an.mdl then
@@ -2955,10 +2954,11 @@ local function buildAim(page, api)
 	--   * точка выстрела считается от прицела ДО отдачи (shoot), поэтому пуля не уходит выше цели.
 	local rcsRef -- {cf = прицел до выстрела, t = когда}
 	local rcsPulses, rcsCorr = {}, CFrame.new() -- остатки отдачи (MuzzleOffset) и текущая компенсация
+	local rcsLast = nil -- поворот камеры, который мы записали в прошлом кадре (только вращение)
 	local function rcsReset()
 		rcsRef = nil
 		if #rcsPulses > 0 then table.clear(rcsPulses) end
-		rcsCorr = CFrame.new()
+		rcsCorr, rcsLast = CFrame.new(), nil
 	end
 	-- необязательные крючки: игра может разрешить отдачу атрибутами Tool (иначе стрельба ведёт себя как раньше)
 	local function rcsAngles(tool)
@@ -2966,23 +2966,17 @@ local function buildAim(page, api)
 		local function num(name) local v = tool:GetAttribute(name) return type(v) == "number" and v or 0 end
 		return num("RecoilPitch"), num("RecoilYaw"), num("RecoilRoll")
 	end
+	local RCS_PULSE_LIFE = 0.6 -- сколько живёт один импульс отдачи, с
 	local function rcsPulse(tool)
+		local now = os.clock()
+		for i = #rcsPulses, 1, -1 do
+			if now - rcsPulses[i].t > RCS_PULSE_LIFE then table.remove(rcsPulses, i) end
+		end
 		local p, y, r = rcsAngles(tool)
 		local off = tool:GetAttribute("MuzzleOffset")
 		if typeof(off) == "Vector3" then p, y, r = p + off.X, y + off.Y, r + off.Z end
 		local amp = math.max(math.abs(p), math.abs(y), math.abs(r))
-		if amp >= 0.05 then table.insert(rcsPulses, {p = math.rad(p), y = math.rad(y), r = math.rad(r)}) end
-	end
-	-- луч прицела на момент ДО отдачи: на миг возвращаем камере прежний поворот,
-	-- считаем ViewportPointToRay и сразу возвращаем всё как было (иначе пуля летит в небо вместе с камерой)
-	local function rcsAimRay()
-		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
-		if not (A.Rcs and rcsRef) then return ray end
-		local now = camera.CFrame
-		camera.CFrame = CFrame.new(now.Position) * (rcsRef.cf - rcsRef.cf.Position)
-		local ok, before = pcall(function() return camera:ViewportPointToRay(SP.aim.X, SP.aim.Y) end)
-		camera.CFrame = now
-		return ok and before or ray
+		if amp >= 0.05 then table.insert(rcsPulses, {p = math.rad(p), y = math.rad(y), r = math.rad(r), t = now}) end
 	end
 	-- шаг RCS: гасим отрисовку отдачи и мягко возвращаем камеру к прицелу
 	local function rcsStep(now, dt)
@@ -2994,12 +2988,21 @@ local function buildAim(page, api)
 					camera.CFrame = CFrame.new(cf.Position) * rcsCorr * (cf - cf.Position)
 				end
 			end
-			if rcsRef or rcsCorr ~= CFrame.new() then rcsReset() end
+			if rcsRef or rcsCorr ~= CFrame.new() or rcsLast then rcsReset() end
 			return false
 		end
 		local cf = camera.CFrame
 		local changed = false
 		dt = math.clamp(dt, 0, 0.1)
+		-- Камера каждый кадр переписывается игрой: если в ней нет ровно того поворота, который
+		-- записали мы, значит наша прошлая поправка стёрта и компенсацию надо считать с нуля.
+		if rcsLast then
+			local cur = cf - cf.Position
+			if (cur.Position - rcsLast.Position).Magnitude > 1e-4
+				or cur.LookVector:Dot(rcsLast.LookVector) < 0.99999 then
+				rcsCorr = CFrame.new()
+			end
+		end
 		-- 1. подавление отрисовки дрожания: снимаем ровно то, что добавила игра
 		if A.RcsSuppress and #rcsPulses > 0 then
 			local want = CFrame.new()
@@ -3009,22 +3012,44 @@ local function buildAim(page, api)
 			local undo = rcsCorr:Inverse() * want
 			camera.CFrame = CFrame.new(cf.Position) * undo * (cf - cf.Position)
 			rcsCorr = want
+			rcsLast = camera.CFrame - camera.CFrame.Position
 			changed = true
 		end
-		-- 2. возврат к прицелу после отдачи: сначала полностью, затем остаток мягко
+		if changed then cf = camera.CFrame end -- дальше считаем от камеры, которую уже поправили
+		-- 2. возврат к прицелу после отдачи.
+		-- Возвращаем ровно столько, сколько камеру увели отдачей (rcsRef.recoil), и только пока
+		-- игрок сам не начал доворачивать: иначе RCS тянул камеру назад через всю наводку.
 		if rcsRef then
 			local toRef = cf.LookVector:Dot(rcsRef.cf.LookVector)
-			if toRef > 0.999999 then -- камера уже ровно на прицеле
-				rcsRef = nil
+			local ang = math.acos(math.clamp(toRef, -1, 1))
+			local age = now - (rcsRef.t or now)
+			-- пока отдача ещё «проявляется» (0.25 с), запоминаем её величину
+			if age <= 0.25 then
+				rcsRef.recoil = math.max(rcsRef.recoil or 0, ang)
 			else
-				-- сила задаёт долю отдачи, которую снимаем за кадр; плавность растягивает возврат
-				local ease = A.RcsSmooth > 0.01 and math.clamp(1 - A.RcsSmooth * 0.75, 0.05, 1) or 1
-				local alpha = (1 - (1 - math.max(A.RcsStrength, 0.05)) ^ (dt * 60)) * ease
-				local axis = cf.LookVector:Cross(rcsRef.cf.LookVector)
-				local ang = math.acos(math.clamp(toRef, -1, 1))
-				if axis.Magnitude > 1e-6 and ang > 1e-5 then
-					camera.CFrame = CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, ang * math.clamp(alpha, 0, 1)) * (cf - cf.Position)
-					changed = true
+				rcsRef.recoil = rcsRef.recoil or 0
+			end
+			-- игрок увёл прицел намного дальше самой отдачи — это уже не отдача, отпускаем камеру
+			if (rcsRef.recoil or 0) > 0 and ang > (rcsRef.recoil or 0) * 2 + math.rad(2) then
+				rcsRef = nil
+			elseif toRef > 0.999999 then -- камера уже ровно на прицеле
+				rcsRef = nil
+			elseif age > 0.25 then
+				local want = math.min(ang, (rcsRef.recoil or 0) - (rcsRef.done or 0))
+				if want > math.rad(0.02) then
+					-- сила задаёт долю отдачи, которую снимаем за кадр; плавность растягивает возврат
+					local ease = A.RcsSmooth > 0.01 and math.clamp(1 - A.RcsSmooth * 0.75, 0.05, 1) or 1
+					local alpha = (1 - (1 - math.max(A.RcsStrength, 0.05)) ^ (dt * 60)) * ease
+					local step = math.min(want, ang * math.clamp(alpha, 0, 1))
+					local axis = cf.LookVector:Cross(rcsRef.cf.LookVector)
+					if axis.Magnitude > 1e-6 and step > 1e-5 then
+						camera.CFrame = CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)
+						rcsLast = camera.CFrame - camera.CFrame.Position
+						rcsRef.done = (rcsRef.done or 0) + step
+						changed = true
+					end
+				else
+					rcsRef = nil -- отдача снята, дальше камерой управляет только игрок и наводка
 				end
 			end
 		end
@@ -4184,7 +4209,14 @@ local function buildAim(page, api)
 			end
 		end
 		bestPart = nil
-		bestDistance = currentDistance and (currentDistance * A.Sticky) or SP.fov
+		-- Sticky: меньшее значение = сильнее удержание. Новая цель появляется, только если она ближе
+		-- к прицелу, чем Sticky × расстояние текущей. На круге FOV это ровно «держит сильнее», а при
+		-- близкой цели не даёт прицелу дёргаться между двумя соседними (порог не больше 1.0 FOV).
+		local curSd = currentDistance
+		if curSd then
+			curSd = math.min(curSd, SP.fov) -- приоритет (Distance / HP) даёт оценку в масштабе радиуса
+		end
+		bestDistance = curSd and (curSd * math.min(A.Sticky, 1)) or SP.fov
 		eachTarget(consider)
 		if bestPart then
 			if A.TargetLock then lockedModel = humModel(bestPart) end
@@ -4473,8 +4505,9 @@ local function buildAim(page, api)
 		if t - (lastSent[tool] or 0) < cd * 1.05 then return false, "cooldown" end
 		local origin = head.Position
 		-- куда реально смотрит прицел (SP.aim), а не mouse.Hit; свой персонаж исключён через rayParams
-		-- RCS: если включён, целимся по прицелу до отдачи — пуля не уходит вверх вместе с камерой
-		local ray = rcsAimRay()
+		-- RCS: запоминаем прицел ДО отдачи этого выстрела (она приходит уже после FireServer)
+		local preCf = camera.CFrame
+		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
 		local hit = Workspace:Raycast(ray.Origin, ray.Direction.Unit * 1000, rayParams)
 		local point = hit and hit.Position or (ray.Origin + ray.Direction.Unit * 1000)
 		local dir = point - origin
@@ -4498,7 +4531,7 @@ local function buildAim(page, api)
 		lastSent[tool] = t
 		if A.Rcs then
 			-- RCS: прицел до выстрела и остаток отдачи, который затем гасится в кадре
-			rcsRef = {cf = camera.CFrame, t = t}
+			rcsRef = {cf = preCf, t = t}
 			rcsPulse(tool)
 		end
 		shotsSent += 1
