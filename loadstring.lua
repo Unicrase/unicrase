@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.23: Модуль наводки при ошибке теперь пишет причину прямо в окно (Aim / Targets / FOV), а не в консоль. Добавлена проверка геометрии страниц в эмуляторе: раскладка подтверждена числами
 -- v4.7.22: ИСПРАВЛЕНО по-настоящему: в список покраски попала кнопка вместо функции (скобки вокруг вызова отрезали возвраты), из-за чего падала вся перерисовка — папки Aim/Targets/FOV выглядели пустыми. Эмулятор теперь ловит такие ошибки
 -- v4.7.21: ИСПРАВЛЕНА раскладка после 4.7.19: страницы Aim/Targets/FOV уезжали вниз и накрывали карточки (папки выглядели пустыми), а поиск оказывался поверх заголовка. Ширина боковой панели по-прежнему настраивается, но размеры страниц и положение поиска больше не перезаписываются
 -- v4.7.20: ИСПРАВЛЕНО сохранение значений: маркер формата радиусов (Rpx) объявлялся после чтения сейва и потому никогда не читался — при каждом запуске сохранённые пиксели снова считались процентами (25 px превращались в 110 px). Теперь маркер читается, миграция одноразовая, значения переживают перезаход
@@ -87,7 +88,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.22" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.23" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -6613,7 +6614,19 @@ local function startMain()
 		aim = resA
 		table.insert(repaints, aim.refresh)
 	else
+		-- Раньше ошибка уходила только в консоль: в игре её не видно, а папки Aim / Targets /
+		-- FOV просто оставались пустыми. Теперь она показывается прямо в окне.
+		local msg = "[Aim] " .. tostring(resA):gsub("^.-:%d+:%s*", ""):sub(1, 90)
 		warn("[Enkaisy] Aim init error: " .. tostring(resA))
+		-- текст ошибки дублируется на страницах Aim и Targets: где бы игрок ни открыл меню, он её увидит
+		for _, pg in {pages.Aim, pages.Targets, pages.FOV} do
+			new("TextLabel", {
+				Size = U(1, 0, 0, 70), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = -1,
+				Text = "Ошибка модуля наводки — папка останется пустой. Пришлите этот текст: " .. msg,
+				TextColor3 = C.Bad, FontFace = GM, TextSize = 11, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
+			}, pg)
+		end
+		GLB.aimError = msg
 	end
 
 	dialog = helpUI.mount(panel, stop)
