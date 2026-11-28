@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.17: FOV теперь в пикселях, а не в процентах экрана: радиус круга и область выбора цели 5–360 px, то же для радиуса удержания и Dynamic FOV. Старые сейвы переводятся автоматически
 -- v4.7.16: FPS unlock снимает лимит клиента по-настоящему: сеттер частоты + FFlag планировщика + настройки игры, «Max» как большое число, честный статус («нет доступа» вместо ложного «включено»), возврат лимита при выгрузке. Убран мёртвый код: CIRCLE_COLORS
 -- v4.7.15: Instant aim: угол мгновенного доворота теперь выбирается ползунком (1–180°, по умолчанию 30°). Дальше угла — обычный плавный доворот, камера не щёлкает через пол-экрана
 -- v4.7.14: Instant aim — цель в FOV, прицел сразу на ней: без плавного доворота и без перелёта; Скорость и плавность гаснут, Sticker держит.
@@ -81,7 +82,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.16" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.17" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -484,15 +485,21 @@ InstantAim = false, InstantAimMax = 30,
 Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
 TargetLock = false,
-FovR = 18, LockR = 28, -- радиусы областей в % короткой стороны экрана (не зависят от разрешения)
+-- Радиусы областей — в ПИКСЕЛЯХ экрана: FovR — радиус круга (область выбора цели),
+-- LockR — радиус удержания цели в Target Lock. Пиксели одинаковы на любом устройстве,
+-- поэтому 120 px — это всегда 120 px, а не «сколько получится» от диагонали.
+FovR = 120, LockR = 160,
+-- Rpx: радиусы в пикселях. В сейвах до 4.7.17 радиусами были проценты, и отличить «5 px»
+-- от «5 %» по значению нельзя — поэтому формат помечается явно.
+Rpx = true,
 	Multipoint = false, AdvPredict = false,
 	LeadBias = 40, -- LeadBias: запас авто-предикта, мс
 	Hitbox = false, HitboxSize = 1.5, HeadHitbox = false, HeadHitboxSize = 1.5, HitboxShow = false, -- расширение хитбоксов, студы
 	MPEdges = true, MPHead = true, MPTorso = true, MPArms = false, MPLegs = false,
 StepPx = 10, CircleThick = 1.5,
 FovAlpha = 0.35, FovFill = true, FovFillAlpha = 0.94, FovCol = {h = 0, s = 0, v = 0.94}, FovTarget = true,
--- v4.0 Dynamic FOV: радиусы в % короткой стороны экрана (как FovR), дистанции в студах; DynSmooth: 0 = мгновенно, выше = плавнее
-DynFov = false, DynInvert = false, DynMode = "Smooth", DynMin = 8, DynMax = 30, DynNear = 25, DynFar = 250, DynSmooth = 0.9,
+-- v4.0 Dynamic FOV: радиусы в пикселях (как FovR), дистанции в студах; DynSmooth: 0 = мгновенно, выше = плавнее
+DynFov = false, DynInvert = false, DynMode = "Smooth", DynMin = 60, DynMax = 240, DynNear = 25, DynFar = 250, DynSmooth = 0.9,
 -- v4.0 Target Animation
 TargetAnim = true, AnimLock = true, AnimLose = true, AnimStyle = "Ring", AnimSpeed = 1,
 -- v4.0 Body Part Priority: PartOrder - очередь, PartOn - включены ли части; TargetPart всегда = первая включённая
@@ -794,6 +801,8 @@ local function deepCopy(t)
 	return r
 end
 local DEF = {CFG = deepCopy(CFG), col = deepCopy(col), AIM = deepCopy(AIMCFG), UI = deepCopy(UICFG)}
+-- сейв без маркера Rpx писал радиусы в процентах короткой стороны экрана
+local legacyRadius = false
 -- ключи, которые читаются из сейва (по ним же проверяется тип): одна таблица вместо длинной строки
 local aimed = {}
 for k in DEF.AIM do aimed[k] = true end
@@ -838,6 +847,7 @@ if canFile then
 		for k, v in d.AIM or {} do
 			if aimed[k] and type(v) == type(aimed[k]) then AIMCFG[k] = v end
 		end
+		if type(d.AIM) == "table" and d.AIM.Rpx == nil then legacyRadius = true end
 		-- ключ Sticky (4.7.12 и раньше) переехал в Sticker: из настроек убираем, иначе он
 		-- остаётся в сейве и в следующий раз снова требует поля в таблице
 		AIMCFG["Sticky"] = nil
@@ -857,7 +867,23 @@ AIMCFG.AimX = math.clamp(AIMCFG.AimX, 0.02, 0.98)
 AIMCFG.AimY = math.clamp(AIMCFG.AimY, 0.02, 0.98)
 AIMCFG.CircleX = math.clamp(AIMCFG.CircleX, 0.02, 0.98)
 AIMCFG.CircleY = math.clamp(AIMCFG.CircleY, 0.02, 0.98)
-AIMCFG.FovR = math.clamp(AIMCFG.FovR, 2, 60)
+-- Старые сейвы хранили радиусы в процентах короткой стороны экрана (2…60 %): переводим в пиксели
+-- один раз, по текущему экрану. Новые значения уже пиксельные — у них тот же ключ, поэтому
+-- ориентируемся на диапазон: проценты никогда не превышали 60.
+local shortPx = 1080
+do
+	local okV, vpNow = pcall(function() return Workspace.CurrentCamera.ViewportSize end)
+	if okV and typeof(vpNow) == "Vector2" and vpNow.X > 1 and vpNow.Y > 1 then
+		shortPx = math.min(vpNow.X, vpNow.Y)
+	end
+end
+local function radiusPx(v, lo, hi)
+	local n = tonumber(v)
+	if n == nil then return nil end
+	if legacyRadius then n = n * 0.01 * shortPx end -- проценты старого сейва → пиксели
+	return math.clamp(n, lo, hi)
+end
+AIMCFG.FovR = radiusPx(AIMCFG.FovR, 5, 360) or 120
 AIMCFG.Speed = math.clamp(tonumber(AIMCFG.Speed) or 0.16, 0.01, 1)
 AIMCFG.Smoothness = math.clamp(tonumber(AIMCFG.Smoothness) or 0.5, 0, 1)
 -- старые сейвы: один Smoothness делал и скорость, и плавность, а Sticky считался наоборот
@@ -873,13 +899,13 @@ AIMCFG.LeadBias = math.clamp(AIMCFG.LeadBias, 0, 300)
 AIMCFG.MaxDistance = math.clamp(AIMCFG.MaxDistance, 50, 2000)
 AIMCFG.RcsStrength = math.clamp(tonumber(AIMCFG.RcsStrength) or 1, 0, 1)
 AIMCFG.RcsSmooth = math.clamp(tonumber(AIMCFG.RcsSmooth) or 0.35, 0, 1)
-AIMCFG.LockR = math.clamp(AIMCFG.LockR, 5, 90)
+AIMCFG.LockR = radiusPx(AIMCFG.LockR, 5, 360) or 160
 AIMCFG.HitboxSize = math.clamp(AIMCFG.HitboxSize, 0, HB_BODY_MAX)
 AIMCFG.HeadHitboxSize = math.clamp(AIMCFG.HeadHitboxSize, 0, HB_HEAD_MAX)
 AIMCFG.StepPx = math.clamp(AIMCFG.StepPx, 0.5, 500)
 AIMCFG.CircleThick = math.clamp(AIMCFG.CircleThick, 0.5, 6)
-AIMCFG.DynMin = math.clamp(AIMCFG.DynMin, 2, 60)
-AIMCFG.DynMax = math.clamp(AIMCFG.DynMax, 2, 60)
+AIMCFG.DynMin = radiusPx(AIMCFG.DynMin, 5, 360) or 60
+AIMCFG.DynMax = radiusPx(AIMCFG.DynMax, 5, 360) or 240
 AIMCFG.DynNear = math.clamp(AIMCFG.DynNear, 0, 2000)
 AIMCFG.DynFar = math.clamp(AIMCFG.DynFar, 5, 2000)
 AIMCFG.DynSmooth = math.clamp(AIMCFG.DynSmooth, 0, 0.95)
@@ -2444,15 +2470,17 @@ helpUI.info = {
  ["Legs"] = {"Разрешает Multipoint искать точку на ногах.", "Allows Multipoint to search the legs."},
  ["Visibility from head"] = {"Проверяет видимость от головы персонажа вместо камеры.", "Checks visibility from the character's head instead of the camera."},
  ["Main part"] = {"Выбирает основную часть тела в очереди приоритетов.", "Selects the primary body part in the priority order."},
+ ["Lock release radius, px"] = {"Радиус удержания цели в пикселях: пока цель ближе этого расстояния к точке наведения, Target Lock её не отпускает.", "Lock release radius in pixels: while the target stays within this distance from the aim point, Target Lock keeps it."},
  ["Lock release radius, %"] = {"Расстояние от центра наведения, после которого захват отпускается, в процентах короткой стороны экрана.", "Distance from the aim center at which a target lock is released, as a percentage of the shorter screen side."},
+ ["FOV Size (diameter, px)"] = {"Диаметр круга и области выбора цели в пикселях экрана: 5…360. Пиксели одинаковы на любом устройстве, поэтому 200 px — это всегда 200 px.", "Diameter of the circle and of the target-selection area, in screen pixels: 5…360. Pixels mean the same on every device, so 200 px always is 200 px."},
  ["FOV Size (diameter, % of screen)"] = {"Диаметр круга и области выбора цели в процентах короткой стороны экрана.", "Circle and target selection diameter as a percentage of the shorter screen side."},
  ["FOV Transparency"] = {"Прозрачность контура круга FOV.", "Transparency of the FOV circle outline."},
  ["FOV Thickness"] = {"Толщина контура круга FOV.", "Thickness of the FOV circle outline."},
  ["Fill Transparency"] = {"Прозрачность заливки круга FOV.", "Transparency of the FOV circle fill."},
  ["Invert (far = bigger)"] = {"Меняет направление динамического FOV: дальше — больше радиус.", "Reverses dynamic FOV: greater distance means a larger radius."},
  ["Change mode"] = {"Выбирает линейное или плавное изменение динамического FOV.", "Selects linear or smooth dynamic FOV interpolation."},
- ["Min radius, % of screen"] = {"Минимальный радиус динамического FOV в процентах короткой стороны экрана.", "Minimum dynamic FOV radius as a percentage of the shorter screen side."},
- ["Max radius, % of screen"] = {"Максимальный радиус динамического FOV в процентах короткой стороны экрана.", "Maximum dynamic FOV radius as a percentage of the shorter screen side."},
+ ["Min radius, px"] = {"Минимальный радиус динамического FOV в пикселях: ближе DynNear круг уходит к этому значению.", "Minimum dynamic FOV radius in pixels: near DynNear the circle goes to this value."},
+ ["Max radius, px"] = {"Максимальный радиус динамического FOV в пикселях: дальше DynFar круг уходит к этому значению (с Invert — наоборот).", "Maximum dynamic FOV radius in pixels: past DynFar the circle goes to this value (reversed with Invert)."},
  ["Start distance (studs)"] = {"Ближняя дистанция, используемая динамическим FOV.", "Near distance used by dynamic FOV."},
  ["Max-change distance (studs)"] = {"Дальняя дистанция, используемая динамическим FOV.", "Far distance used by dynamic FOV."},
  ["Smoothing (higher = smoother)"] = {"Сглаживание изменения радиуса динамического FOV.", "Smooths changes to the dynamic FOV radius."},
@@ -2863,6 +2891,7 @@ local function buildAim(page, api)
 	-- Опорная дистанция: текущая цель; пока цели нет - ближайшая к прицелу (NX.nearest); никого нет - максимальный радиус.
 	-- Фактический радиус сглаживается и сразу пишется в SP.fov: им пользуются и выбор цели, и отрисовка круга (они всегда совпадают).
 	function NX.dynTarget(dist)
+		-- минимальный/максимальный радиус в пикселях
 		local lo, hi = math.min(A.DynMin, A.DynMax), math.max(A.DynMin, A.DynMax)
 		if not dist then return hi end
 		local d0, d1 = math.min(A.DynNear, A.DynFar), math.max(A.DynNear, A.DynFar)
@@ -2873,7 +2902,6 @@ local function buildAim(page, api)
 		return hi + (lo - hi) * t
 	end
 	function NX.dynStep(now, dt)
-		local short = math.min(SP.vp.X, SP.vp.Y)
 		local a = 1 - math.clamp(A.DynSmooth, 0, 0.95) ^ (math.clamp(dt, 0, 0.1) * 60)
 		if A.DynFov then
 			NX.wasDyn, NX.dynBack = true, false
@@ -2886,12 +2914,12 @@ local function buildAim(page, api)
 		end
 		if NX.dynBack then
 			NX.dynR += (A.FovR - NX.dynR) * a
-			if math.abs(NX.dynR - A.FovR) < 0.05 then NX.dynBack, NX.dynR = false, A.FovR end
+			if math.abs(NX.dynR - A.FovR) < 0.5 then NX.dynBack, NX.dynR = false, A.FovR end
 		elseif not A.DynFov then
 			NX.dynR = A.FovR -- обычный FOV: без сглаживания, как раньше
 		end
-		NX.dynR = math.clamp(NX.dynR, 2, 60)
-		if A.DynFov or NX.dynBack then SP.fov = NX.dynR * 0.01 * short end
+		NX.dynR = math.clamp(NX.dynR, 5, 360)
+		if A.DynFov or NX.dynBack then SP.fov = NX.dynR end
 		if NX.radLbl and previewFov and now - NX.radT > 0.1 then
 			NX.radT = now
 			local info = "normal FOV (Dynamic FOV is off)"
@@ -2901,7 +2929,7 @@ local function buildAim(page, api)
 					or string.format("dynamic: no target, goal %.1f%% (max)", NX.wantR)
 			end
 			local r = (A.DynFov or NX.dynBack) and NX.dynR or A.FovR
-			NX.radLbl.Text = string.format("Current radius: %.1f%% (diameter %.1f%%) = %d px\n%s", r, r * 2, math.floor(SP.fov + 0.5), info)
+			NX.radLbl.Text = string.format("Current radius: %d px (diameter %d px)\n%s", math.floor(r + 0.5), math.floor(r * 2 + 0.5), info)
 		end
 	end
 
@@ -3461,7 +3489,7 @@ local function buildAim(page, api)
 	})
 	local switchBtn = button(scroll, "Switch locked target", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
 	on(switchBtn.Activated, function() if switchTarget then switchTarget() end end)
-	slider("Lock release radius, %", "LockR", 5, 90, 1, 0)
+	slider("Lock release radius, px", "LockR", 5, 360, 5, 0)
 
 	section("MULTIPOINT")
 	chips({{"Multipoint", "Multipoint", nil, "Ищет видимую точку по краям хитбокса"}})
@@ -3755,10 +3783,11 @@ local function buildAim(page, api)
 		})
 		section("SIZE AND LOOK")
 		do
-			local _, paint = sliderCard(tgt, "FOV Size (diameter, % of screen)", nextOrder(), 4, 120,
+			-- диаметр в пикселях: сразу видно реальный размер круга на экране
+			local _, paint = sliderCard(tgt, "FOV Size (diameter, px)", nextOrder(), 5, 360,
 				function() return A.FovR * 2 end,
-				function(v) A.FovR = math.clamp(v / 2, 2, 60) end,
-				function(v) return string.format("%d%%", math.floor(v + 0.5)) end,
+				function(v) A.FovR = math.clamp(v / 2, 5, 360) end,
+				function(v) return string.format("%d px", math.floor(v + 0.5)) end,
 				1)
 			table.insert(refreshers, paint)
 		end
@@ -3805,8 +3834,8 @@ local function buildAim(page, api)
 			{"Invert (far = bigger)", "DynInvert", nil, "Выкл: ближе - больше радиус; вкл: дальше - больше"},
 		})
 		cycleKeep("Change mode", "DynMode", {"Smooth", "Linear"})
-		slider("Min radius, % of screen", "DynMin", 2, 60, 1, 0)
-		slider("Max radius, % of screen", "DynMax", 2, 60, 1, 0)
+		slider("Min radius, px", "DynMin", 5, 360, 5, 0)
+		slider("Max radius, px", "DynMax", 5, 360, 5, 0)
 		slider("Start distance (studs)", "DynNear", 0, 1000, 5, 0)
 		slider("Max-change distance (studs)", "DynFar", 10, 2000, 10, 0)
 		slider("Smoothing (higher = smoother)", "DynSmooth", 0, 0.95, 0.05, 2)
@@ -3905,9 +3934,9 @@ local function buildAim(page, api)
 	updateSpace = function()
 		local v = camera.ViewportSize
 		if v.X < 2 or v.Y < 2 then return false end
-		local short = math.min(v.X, v.Y)
 		SP.vp = v
-		SP.fov, SP.lock = ((A.DynFov or NX.dynBack) and NX.dynR or A.FovR) * 0.01 * short, A.LockR * 0.01 * short
+		-- радиусы уже в пикселях: никакого пересчёта от диагонали экрана
+		SP.fov, SP.lock = ((A.DynFov or NX.dynBack) and NX.dynR or A.FovR), A.LockR
 		SP.aim = resolveAimPoint(v)
 		SP.circle = A.CircleFollow and SP.aim or V2(v.X * A.CircleX, v.Y * A.CircleY)
 		return true
@@ -3996,7 +4025,7 @@ local function buildAim(page, api)
 	NX.nearest = function(now)
 		if now - NX.nearT < 0.12 then return NX.nearD end
 		NX.nearT, NX.nearD = now, nil
-		local best = math.max(A.DynMin, A.DynMax) * 0.01 * math.min(SP.vp.X, SP.vp.Y)
+		local best = math.max(A.DynMin, A.DynMax) -- радиус в пикселях
 		local camPos = camera.CFrame.Position
 		eachTarget(function(model)
 			local root = RIG.root(model)
