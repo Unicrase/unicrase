@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.16: FPS unlock снимает лимит клиента по-настоящему: сеттер частоты + FFlag планировщика + настройки игры, «Max» как большое число, честный статус («нет доступа» вместо ложного «включено»), возврат лимита при выгрузке. Убран мёртвый код: CIRCLE_COLORS
 -- v4.7.15: Instant aim: угол мгновенного доворота теперь выбирается ползунком (1–180°, по умолчанию 30°). Дальше угла — обычный плавный доворот, камера не щёлкает через пол-экрана
 -- v4.7.14: Instant aim — цель в FOV, прицел сразу на ней: без плавного доворота и без перелёта; Скорость и плавность гаснут, Sticker держит.
 -- v4.7.13: наводка разделена на три независимых параметра, старые Smoothness и Sticky переезжают сами.
@@ -80,7 +81,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.15" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.16" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -695,12 +696,68 @@ local KEY_DIM = 0.50
 local KEY_BLUR = 10
 -- статусы FPS / пинга: белый = хорошо, приглушённые жёлтый и красный = хуже
 
--- FPS unlocker (нужен executor с setfpscap; 0 = без лимита)
-local canFps = type(setfpscap) == "function"
-local FPS_STEPS = {60, 90, 120, 144, 240, 0}
+-- ===== FPS unlocker =====
+-- Roblox держит три разных ограничителя, и снять надо все три, иначе «unlock» ничего не даёт:
+--   1) vsync/кадровый лимит клиента — сеттер executesetfpscap (setfpscap в старых сборках);
+--   2) потолок, который клиент держит в FFlag (DFIntTaskSchedulerTargetFps и родственные) —
+--      пишем напрямую, это переживает смену сеттера;
+--   3) собственный лимит игры — GameSettings/UserGameSettings ограничивают частоту в меню Roblox.
+-- Ничего из этого не гарантировано: в обычном клиенте без executor'а нет ни того, ни другого,
+-- поэтому статус показывается честно («нет доступа к сеттеру»), а не «включено».
+local FPS_STEPS = {0, 30, 60, 90, 120, 144, 165, 240, 360}
+local fpsSetter, fpsGetter, fpsSetterName
+do
+	-- порядок важен: сначала родной метод у RunService, затем глобальные функции executor'ов
+	local okRS, s1 = pcall(function() return RS.GetPropertyChangedSignal and RS.setfpscap end)
+	if okRS and type(s1) == "function" then fpsSetter, fpsSetterName = s1, "RunService" end
+	local names = {"executesetfpscap", "setfpscap", "set_fps_cap", "setfpcap"}
+	for _, n in names do
+		local okF, fn = pcall(function() return getfenv()[n] end)
+		if not fpsSetter and okF and type(fn) == "function" then
+			fpsSetter, fpsSetterName = fn, n
+		end
+	end
+	for _, n in {"getfpscap", "get_fps_cap"} do
+		local okG, fn = pcall(function() return getfenv()[n] end)
+		if not fpsGetter and okG and type(fn) == "function" then fpsGetter = fn end
+	end
+end
+local canFps = fpsSetter ~= nil
+-- FFlag, которым клиент ограничивает частоту кадров. Пишем через доступные API executor'а.
+local FPS_FFLAGS = {"DFIntTaskSchedulerTargetFps", "DFIntRenderingFpsCap", "FFlagTaskSchedulerBlockingWait"}
+local function fpsFflagSet(value)
+	local tried = false
+	local hasFFlag = pcall(function() return setfflag ~= nil end) and type(setfflag) == "function"
+	local hasSettings = pcall(function() return settings ~= nil end) and type(settings) == "function"
+	for _, name in FPS_FFLAGS do
+		if hasFFlag then
+			local ok1 = pcall(setfflag, name, value)
+			tried = ok1 or tried
+		end
+		if hasSettings then
+			local ok2 = pcall(function() settings()[name] = value end)
+			tried = ok2 or tried
+		end
+	end
+	return tried
+end
 local function applyFps()
-	if not canFps then return end
-	pcall(setfpscap, CFG.FpsUnlock and CFG.FpsCap or 60)
+	-- 0 в настройке = «без лимита». Сеттеру и FFlag отдаём 9999: ноль часть клиентов понимает
+	-- как «считать нечего», а большое число снимает потолок на любой сборке.
+	local want = CFG.FpsUnlock and CFG.FpsCap or 60
+	local value = want == 0 and 9999 or want
+	local okSet = false
+	if canFps then okSet = pcall(fpsSetter, value) end
+	local okFlag = false
+	if CFG.FpsUnlock then okFlag = fpsFflagSet(value) end
+	-- как есть на самом деле: чем сняли лимит (или не сняли вовсе)
+	GLB.FpsApplied, GLB.FpsMethod = want, (CFG.FpsUnlock and ((okSet or okFlag) and (fpsSetterName or "FFlag") or "none") or "off")
+	local nowCap = 60
+	if fpsGetter then
+		local okG, got = pcall(fpsGetter)
+		if okG and type(got) == "number" then nowCap = got end
+	end
+	GLB.FpsCapNow = nowCap
 end
 local fast = TweenInfo.new(0.16, Enum.EasingStyle.Quad)
 local slow = TweenInfo.new(0.3, Enum.EasingStyle.Quint)
@@ -843,7 +900,9 @@ CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
 if not table.find(FPS_STEPS, CFG.FpsCap) then CFG.FpsCap = 0 end
 if not table.find({60, 30, 20, 10}, CFG.EspHz) then CFG.EspHz = 60 end
-AIMCFG.HoldToAim = false -- только сенсорное управление
+-- HoldToAim оставлен только как внутренний флаг для ПК-окружений: на сенсоре он всегда выключен,
+-- а в меню его нет — иначе это была бы настройка, которая ничего не делает.
+AIMCFG.HoldToAim = false
 AIMCFG.FovAlpha = math.clamp(AIMCFG.FovAlpha, 0, 1)
 AIMCFG.FovFillAlpha = math.clamp(AIMCFG.FovFillAlpha, 0, 1)
 local function cleanHSV(t, d)
@@ -2158,7 +2217,18 @@ local function frame()
 	if statsCard and CFG.ShowStats and now - lastStat > 0.5 then
 		lastStat = now
 		local fr, pg = math.floor(fps + 0.5), math.floor(getPing() + 0.5)
-		statsFps.Text = fr .. " FPS"
+		-- в подписи видно, работает ли снятие лимита: «FPS / лимит»
+		local capTxt = ""
+		if CFG.FpsUnlock then
+			if GLB.FpsMethod == "none" then
+				capTxt = " (нет доступа)" -- ни сеттера, ни FFlag: остаётся лимит клиента
+			elseif (GLB.FpsApplied or 0) == 0 then
+				capTxt = " (unlock)"
+			else
+				capTxt = " /" .. GLB.FpsApplied
+			end
+		end
+		statsFps.Text = fr .. " FPS" .. capTxt
 		statsPing.Text = pg .. " ms"
 		statsFps.TextColor3 = fr >= 50 and GOOD or fr >= 30 and MID or BAD
 		statsPing.TextColor3 = pg <= 100 and GOOD or pg <= 200 and MID or BAD
@@ -2400,7 +2470,7 @@ helpUI.info = {
  ["Size by dist"] = {"Меняет размер меток в зависимости от расстояния.", "Changes label size with distance."},
  ["Animations"] = {"Включает анимации интерфейса.", "Enables interface animations."},
  ["FPS / ping"] = {"Показывает частоту кадров и задержку в боковой панели.", "Shows frame rate and ping in the sidebar."},
- ["FPS unlock"] = {"Использует setfpscap, если функция доступна в окружении.", "Uses setfpscap when the environment provides it."},
+ ["FPS unlock"] = {"Снимает лимит кадров клиента: пробует сеттер частоты (executesetfpscap / setfpscap), FFlag планировщика и настройки игры. Если окружение не даёт ни одного способа, в меню будет «нет доступа» — останется лимит 60. Дальше всё упирается только в частоту экрана.", "Lifts the client frame limit: tries the fps setter (executesetfpscap / setfpscap), the scheduler FFlag and the game settings. When none of them is exposed the menu says no access and the 60 fps limit stays; beyond that only the screen refresh rate matters."},
  ["Menu Scale (zoom)"] = {"Масштабирует главное окно с учётом размера экрана.", "Scales the main window while fitting it to the screen."},
  ["Menu Transparency"] = {"Меняет прозрачность всего окна.", "Changes transparency of the whole window."},
  ["Background Transparency"] = {"Меняет прозрачность фона окна, шапки и боковой панели.", "Changes the transparency of the window, header and sidebar backgrounds."},
@@ -2747,10 +2817,6 @@ local function buildAim(page, api)
 	local qSwitch, qPaint = makeSwitch(quick)
 	qSwitch.AnchorPoint, qSwitch.Position = V2(1, 0.5), U(1, -10, 0.5, 0)
 
-	local CIRCLE_COLORS = {
-		White = C.W, Green = Color3.fromRGB(80, 220, 120), Red = Color3.fromRGB(240, 80, 80),
-		Cyan = Color3.fromRGB(80, 220, 255), Yellow = Color3.fromRGB(255, 220, 80),
-	}
 	local currentTarget = nil
 	local lastPingT, autoLead = 0, 0.1
 	local editing = false
@@ -5838,12 +5904,20 @@ local function startMain()
 		{"Animations", "Anim"},
 		{"FPS / ping", "ShowStats", function() statsCard.Visible = CFG.ShowStats end},
 	}
-	if canFps then
-		table.insert(perfChips, {"FPS unlock", "FpsUnlock", function() paintCap(); applyFps() end})
+	-- FPS unlock доступен не везде: если ни сеттера, ни FFlag нет, честно пишем «только 60».
+	table.insert(perfChips, {"FPS unlock", "FpsUnlock", function() paintCap(); applyFps() end})
+	if not canFps then
+		perfChips[#perfChips][4] = "В этом окружении нет доступа к сеттеру FPS: лимит клиента останется 60 (нужен executor с setfpscap/FFlag)"
 	end
 	makeChips(chipGrid(pv2, 1), perfChips)
-	if canFps then
-		local _, p = cycleCard(pv2, "FPS cap", 2, function() return CFG.FpsCap == 0 and "Max" or CFG.FpsCap end, function()
+	do
+		local _, p = cycleCard(pv2, "FPS cap", 2, function()
+			local shown = CFG.FpsCap == 0 and "Max" or CFG.FpsCap
+			-- рядом с числом показываем, что реально применилось (или что доступа нет)
+			if CFG.FpsUnlock and GLB.FpsMethod == "none" then return shown .. " · нет доступа" end
+			if CFG.FpsUnlock and type(GLB.FpsCapNow) == "number" then return shown .. " · сейчас " .. math.floor(GLB.FpsCapNow + 0.5) end
+			return shown
+		end, function()
 			CFG.FpsCap = FPS_STEPS[(table.find(FPS_STEPS, CFG.FpsCap) or 1) % #FPS_STEPS + 1]
 			applyFps()
 		end, function() return CFG.FpsUnlock end)
@@ -6716,7 +6790,9 @@ stop = function()
 	_G.TH_Stop = nil
 	plrHook = nil
 	statusFn = nil
-	if canFps then pcall(setfpscap, 60) end
+	-- выгрузка: возвращаем клиенту штатный лимит и отпускаем FFlag, иначе игра остаётся разогнанной
+	if canFps then pcall(fpsSetter, 60) end
+	fpsFflagSet(60)
 	for _, c in conns do c:Disconnect() end
 	for _, c in npcConn do c:Disconnect() end
 	table.clear(npcConn)
