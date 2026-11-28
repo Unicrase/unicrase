@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.21: ИСПРАВЛЕНА раскладка после 4.7.19: страницы Aim/Targets/FOV уезжали вниз и накрывали карточки (папки выглядели пустыми), а поиск оказывался поверх заголовка. Ширина боковой панели по-прежнему настраивается, но размеры страниц и положение поиска больше не перезаписываются
 -- v4.7.20: ИСПРАВЛЕНО сохранение значений: маркер формата радиусов (Rpx) объявлялся после чтения сейва и потому никогда не читался — при каждом запуске сохранённые пиксели снова считались процентами (25 px превращались в 110 px). Теперь маркер читается, миграция одноразовая, значения переживают перезаход
 -- v4.7.19: Больше настроек оформления: две новые темы (Ocean, Sand), цвета и размер подписей, плотность строк, ширина и яркость панели папок, приглушение неактивных вкладок, позиция, размер и цвет HUD
 -- v4.7.18: ИСПРАВЛЕНО сохранение: при каждом запуске ESP принудительно включался, Aim выключался, и сохранённые настройки затирались. Запись теперь не зависит от ESP, есть статус save в HUD
@@ -85,7 +86,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.20" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.21" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -5521,8 +5522,10 @@ local function startMain()
 	local empty = new("TextLabel", {Size = U(1, -8, 0, 38), Position = O(4, 0), BackgroundTransparency = 1, TextWrapped = true,
 		Text = "Ничего не найдено", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, Visible = false}, tabsHolder)
 
+	-- Заголовок открытой страницы: строка в шапке панели, справа от боковой панели.
+	-- Раньше он стоял в координатах боковой панели (RailBase + 42) и налезал на поиск.
 	local pTitle = new("TextLabel", {
-		Size = U(1 - RAIL, -Skin.RailBase - 54, 0, 24), Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
+		Size = U(1 - RAIL, -Skin.RailBase, 0, 24), Position = U(RAIL, Skin.RailBase, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
 		TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL,
 	}, panel)
 	local pages, ptabs = {}, {}
@@ -5597,6 +5600,9 @@ local function startMain()
 		else
 			pg = new("Frame", {Name = n .. "Page", Size = PAGE_SIZE, Position = pagePos(), BackgroundTransparency = 1, Visible = false}, panel)
 		end
+		-- размер страницы принадлежит setNavOpen; applyRail пересчитывает только X/padding
+		pg:SetAttribute("PageW", -Skin.RailBase - 26)
+		pg:SetAttribute("PageH", -(CY + 9))
 		local listLay = new("UIListLayout", {Padding = UDim.new(0, math.clamp(UICFG.RowGap or 1, 1, 4) * 2 + 4), SortOrder = Enum.SortOrder.LayoutOrder}, pg)
 		GLB.lists[listLay] = true
 		pages[n] = pg
@@ -5614,26 +5620,29 @@ local function startMain()
 		for n, t in ptabs do paintTab(t, n == curTab, false) end
 	end)
 
-	-- Пересчёт горизонтали при смене ширины боковой панели: страницы, поиск, заголовок
-	-- и полоса совпадений сдвигаются вместе с ней.
+	-- Пересчёт горизонтали при смене ширины боковой панели (Appearance > Side panel width).
+	-- ВАЖНО: здесь только горизонталь. Высота и размер страниц принадлежат setNavOpen
+	-- (полоса стрелок поиска), положение поиска задаётся в самой боковой панели.
+	-- Раньше здесь переписывались и они — страницы уезжали вниз и накрывали карточки,
+	-- из-за чего папки Aim / Targets / FOV выглядели пустыми, а поиск оказывался
+	-- посреди окна поверх заголовка.
 	GLB.applyRail = function()
 		RAIL = Skin.Rail * (UICFG.SideW or 1)
 		PAGE_SIZE = U(1 - RAIL, -Skin.RailBase - 26, 1, -(CY + 9))
-		for n, pg in pages do
-			local gutter = (pg:GetAttribute("NavGutter")) and 1 or 0
-			pg.Size = U(1 - RAIL, -Skin.RailBase - 26 - gutter * 32, 1, -(CY + 9))
+		for name, pg in pages do
 			pg.Position = pagePos()
+			-- размер, который странице назначил её владелец (setNavOpen), сохраняется
+			local w, h = pg:GetAttribute("PageW"), pg:GetAttribute("PageH")
+			if type(w) == "number" and type(h) == "number" then pg.Size = U(1, w, 1, h) end
 		end
 		if side then side.Size = U(RAIL, Skin.RailBase, 1, -HDR) end
-		if search then
-			search.Size = U(1 - RAIL, -Skin.RailBase - 54, 0, 24)
-			search.Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9)
+		-- поиск: только ширина; его Position задан внутри боковой панели (высота снизу)
+		if search then search.Size = U(1, -20, 0, 28) end
+		if pTitle then
+			pTitle.Position = U(RAIL, Skin.RailBase, 0, HDR + 9)
+			pTitle.Size = U(1 - RAIL, -Skin.RailBase, 0, 24)
 		end
-		if pTitle then pTitle.Position = U(RAIL + 0.02, 0, 0, 0) end
 		for _, it in ptabs do it.headIcon.Position = U(RAIL, Skin.RailBase + 24, 0, HDR + 21) end
-		for _, f in ptabs do
-			if f.button.Parent then f.button.Size = U(1, -5, 0, TABH) end
-		end
 	end
 
 	-- индикаторы «включено»: шапка (ESP / AIM) и точки на вкладках; обновляются из frame() раз в 0.1 с, только при изменении
@@ -6759,6 +6768,7 @@ local function startMain()
 		navOpen = on_
 		for _, pg in pages do
 			pg.Size = U(1 - RAIL, -Skin.RailBase - 26 - (on_ and NAV_GUTTER or 0), 1, -(CY + 9))
+			pg:SetAttribute("PageW", -Skin.RailBase - 26 - (on_ and NAV_GUTTER or 0))
 		end
 	end
 	do

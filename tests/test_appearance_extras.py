@@ -79,3 +79,27 @@ class SidePanelAndHud(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LayoutIsNotOverwritten(unittest.TestCase):
+    """4.7.21: applyRail пересчитывал размеры страниц и положение поиска.
+
+    Из-за этого страницы Aim / Targets / FOV уезжали вниз и накрывали все карточки
+    (папки выглядели пустыми), а «Поиск» оказывался посреди окна поверх заголовка.
+    """
+
+    def test_rail_only_touches_horizontal(self):
+        rail = between("GLB.applyRail = function()", "for _, it in ptabs do it.headIcon.Position")
+        self.assertIn("pg.Position = pagePos()", rail)
+        self.assertNotIn("-Skin.RailBase - 26 - (on_ and NAV_GUTTER", rail,
+                         "высота страниц — собственность setNavOpen, не applyRail")
+        self.assertNotIn('search.Position', rail, "поиск живёт внутри боковой панели")
+
+    def test_page_size_has_one_owner(self):
+        self.assertIn('pg:SetAttribute("PageW"', TEXT)
+        self.assertIn('local w, h = pg:GetAttribute("PageW"), pg:GetAttribute("PageH")', TEXT)
+
+    def test_title_sits_above_pages(self):
+        title = between("local pTitle = new(\"TextLabel\"", "}, panel)")
+        self.assertIn("Position = U(RAIL, Skin.RailBase, 0, HDR + 9)", title)
+        self.assertIn("Size = U(1 - RAIL, -Skin.RailBase, 0, 24)", title)
