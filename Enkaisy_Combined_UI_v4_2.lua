@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.20: ИСПРАВЛЕНО сохранение значений: маркер формата радиусов (Rpx) объявлялся после чтения сейва и потому никогда не читался — при каждом запуске сохранённые пиксели снова считались процентами (25 px превращались в 110 px). Теперь маркер читается, миграция одноразовая, значения переживают перезаход
 -- v4.7.19: Больше настроек оформления: две новые темы (Ocean, Sand), цвета и размер подписей, плотность строк, ширина и яркость панели папок, приглушение неактивных вкладок, позиция, размер и цвет HUD
 -- v4.7.18: ИСПРАВЛЕНО сохранение: при каждом запуске ESP принудительно включался, Aim выключался, и сохранённые настройки затирались. Запись теперь не зависит от ESP, есть статус save в HUD
 -- v4.7.17: FOV теперь в пикселях, а не в процентах экрана: радиус круга и область выбора цели 5–360 px, то же для радиуса удержания и Dynamic FOV. Старые сейвы переводятся автоматически
@@ -84,7 +85,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.19" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.20" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -821,6 +822,19 @@ local function deepCopy(t)
 	return r
 end
 local DEF = {CFG = deepCopy(CFG), col = deepCopy(col), AIM = deepCopy(AIMCFG), UI = deepCopy(UICFG)}
+-- Rpx — маркер формата радиусов: в сейвах до 4.7.17 они были в процентах короткой стороны,
+-- и отличить «5 px» от «5 %» по значению нельзя. Поле обязано стоять в шаблоне ДО разбора
+-- сейва: иначе проверка типа ниже его отбрасывает, маркер не читается никогда, и при каждом
+-- запуске записанные пиксели снова считаются процентами (25 px → 25 % → 110 px на телефоне).
+if AIMCFG.Rpx == nil then AIMCFG.Rpx = true end
+-- короткая сторона экрана в пикселях: нужна уже при разборе сейва (перевод радиусов из процентов)
+local shortPx = 1080
+do
+	local okV, vpNow = pcall(function() return Workspace.CurrentCamera.ViewportSize end)
+	if okV and typeof(vpNow) == "Vector2" and vpNow.X > 1 and vpNow.Y > 1 then
+		shortPx = math.min(vpNow.X, vpNow.Y)
+	end
+end
 -- сейв без маркера Rpx писал радиусы в процентах короткой стороны экрана
 local legacyRadius = false
 -- ключи, которые читаются из сейва (по ним же проверяется тип): одна таблица вместо длинной строки
@@ -868,6 +882,15 @@ if canFile then
 			if aimed[k] and type(v) == type(aimed[k]) then AIMCFG[k] = v end
 		end
 		if type(d.AIM) == "table" and d.AIM.Rpx == nil then legacyRadius = true end
+		-- Сейв 4.7.13–4.7.16 писал радиусы в процентах, но без маркера Rpx. По «нет маркера»
+		-- такие значения не отличить от пикселей 5…360 (старый диапазон был всего 2…60 %),
+		-- поэтому радиус вне пиксельного диапазона читается как процент.
+		if type(d.AIM) == "table" and d.AIM.Rpx == nil then
+			for _, k in {"FovR", "LockR", "DynMin", "DynMax"} do
+				local v = tonumber(d.AIM[k])
+				if v and (v < 5 or v > 360) then d.AIM[k] = v * 0.01 * shortPx end
+			end
+		end
 		-- ключ Sticky (4.7.12 и раньше) переехал в Sticker: из настроек убираем, иначе он
 		-- остаётся в сейве и в следующий раз снова требует поля в таблице
 		AIMCFG["Sticky"] = nil
@@ -889,16 +912,8 @@ AIMCFG.AimX = math.clamp(AIMCFG.AimX, 0.02, 0.98)
 AIMCFG.AimY = math.clamp(AIMCFG.AimY, 0.02, 0.98)
 AIMCFG.CircleX = math.clamp(AIMCFG.CircleX, 0.02, 0.98)
 AIMCFG.CircleY = math.clamp(AIMCFG.CircleY, 0.02, 0.98)
--- Старые сейвы хранили радиусы в процентах короткой стороны экрана (2…60 %): переводим в пиксели
--- один раз, по текущему экрану. Новые значения уже пиксельные — у них тот же ключ, поэтому
--- ориентируемся на диапазон: проценты никогда не превышали 60.
-local shortPx = 1080
-do
-	local okV, vpNow = pcall(function() return Workspace.CurrentCamera.ViewportSize end)
-	if okV and typeof(vpNow) == "Vector2" and vpNow.X > 1 and vpNow.Y > 1 then
-		shortPx = math.min(vpNow.X, vpNow.Y)
-	end
-end
+-- Радиусы: пиксели экрана, 5…360. Пересчёт из процентов делается один раз при разборе сейва
+-- (см. legacyRadius и проверку диапазона выше), здесь только приведение к допустимым границам.
 local function radiusPx(v, lo, hi)
 	local n = tonumber(v)
 	if n == nil then return nil end
@@ -928,6 +943,7 @@ AIMCFG.StepPx = math.clamp(AIMCFG.StepPx, 0.5, 500)
 AIMCFG.CircleThick = math.clamp(AIMCFG.CircleThick, 0.5, 6)
 AIMCFG.DynMin = radiusPx(AIMCFG.DynMin, 5, 360) or 60
 AIMCFG.DynMax = radiusPx(AIMCFG.DynMax, 5, 360) or 240
+AIMCFG.Rpx = true -- после миграции радиусы точно пиксели; поле объявлено в шаблоне AIMCFG
 AIMCFG.DynNear = math.clamp(AIMCFG.DynNear, 0, 2000)
 AIMCFG.DynFar = math.clamp(AIMCFG.DynFar, 5, 2000)
 AIMCFG.DynSmooth = math.clamp(AIMCFG.DynSmooth, 0, 0.95)
