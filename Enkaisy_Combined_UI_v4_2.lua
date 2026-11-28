@@ -1,6 +1,11 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.5: наводка без дрожи, Appearance и касания на телефоне
--- v4.7.5: ИСПРАВЛЕНА наводка: камера больше не дёргается — ось поворота мировая, направление на цель
+-- v4.7.6: ИСПРАВЛЕН перелёт наводки: упреждение ограничено долей дистанции, предел доворота копится по времени (одинаково на 60 и 120 Гц) и сбрасывается при смене цели; ESP-счётчик показывает, сколько врагов скрыто и почему (далеко / лимит / мертвы); контур кнопок не залипает после перетаскивания ползунка
+-- v4.7.6: ИСПРАВЛЕН перелёт наводки: упреждение больше не уводит прицел за круг FOV (смещение
+--         ограничено долей дистанции), предел скорости доворота копится по времени (одинаково на
+--         60 и 120 Гц) и сбрасывается при смене цели; счётчик ESP показывает, кого и почему скрывает
+--         (далеко / лимит / мертвы), контур кнопки больше не залипает после перетаскивания
+-- v4.7.5a: наводка без дрожи, Appearance и касания на телефоне
+-- v4.7.5b: ИСПРАВЛЕНА наводка: камера больше не дёргается — ось поворота мировая, направление на цель
 --         сглаживается, у цели есть мёртвая зона и предел скорости; на телефоне ползунки и кнопка меню
 --         отпускаются касанием (раньше «залипали»), сброс оформления гасит фоновую картинку
 -- v4.7.4: ИСПРАВЛЕНО падение при загрузке: меню снова открывается; добавлен настоящий запуск скрипта в проверки
@@ -156,7 +161,7 @@ local GLB = {} -- общие константы и ссылки: вынесен�
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 GLB.ReplicatedStorage = game:GetService("ReplicatedStorage")
-GLB.BUILD = "4.7.5" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.6" -- версия сборки: показывается в меню и на экране ключа
 GLB.REMOTE_NAME = "EnkaisyAimFire"
 GLB.CLIENT_NAME = "EnkaisyAimClient"
 
@@ -1224,6 +1229,8 @@ local function press(i) return i.UserInputType == GLB.UT.Touch or i.UserInputTyp
 local function move(i) return i.UserInputType == GLB.UT.Touch or i.UserInputType == GLB.UT.MouseMovement end
 -- состояние ввода: Touch приходит и на нажатие, и на движение, и на отпускание — различаем по State
 local function state(i) return i and i.UserInputState end
+-- палец ушёл с этой кнопки: по нему нужно снять «нажато», не дожидаясь отпускания
+local function leaving(i) local st = state(i) return st == Enum.UserInputState.End or st == Enum.UserInputState.Cancel end
 
 -- Наведение / нажатие: плавно меняется только прозрачность обводки (и при желании цвет фона).
 -- Лёгкий эффект без свечения и теней — не просаживает FPS. h.base можно менять (выбранное состояние).
@@ -1247,7 +1254,10 @@ local function hoverable(btn, st, o)
 	on(btn.MouseEnter, function() h.over = true; h.apply() end)
 	on(btn.MouseLeave, function() h.over, h.pressed = false, false; h.apply() end)
 	on(btn.InputBegan, function(i) if press(i) then h.pressed = true; h.apply() end end)
-	on(btn.InputEnded, function(i) if press(i) then h.pressed = false; h.apply() end end)
+	on(btn.InputEnded, function(i) if press(i) or leaving(i) then h.pressed = false; h.apply() end end)
+	-- палец ушёл с кнопки, а отпускание по ней так и не пришло: перетаскивание ползунка
+	-- начинается на полосе и заканчивается вне её — контур оставался «нажатым»
+	on(UIS.InputChanged, function(i) if h.pressed and leaving(i) then h.pressed = false; h.apply() end end)
 	return h
 end
 
@@ -2321,6 +2331,7 @@ local function frame()
 	if doLbl then lastLbl = now end
 	local hideNative = CFG.On and CFG.Names and CFG.HideNative
 	local pc, nc = 0, 0
+	local hidden = {far = 0, lim = 0, dead = 0}
 	for char, o in esp do
 		if o.plr then pc += 1 else nc += 1 end
 		local dist = (camPos and o.root) and (o.root.Position - camPos).Magnitude or 0
@@ -2329,7 +2340,12 @@ local function frame()
 		local far = (CFG.MaxDist < DIST_MAX and dist > CFG.MaxDist) or (CFG.MinDist > 0 and dist < CFG.MinDist)
 		if list and not far then table.insert(list, o) end
 		local limited = CFG.Limit and (o.rank or 0) > CFG.LimitN
-		local vis = not far and not limited and (not CFG.HideDead or RIG.alive(char))
+		local dead = CFG.HideDead and not RIG.alive(char)
+		local vis = not far and not limited and not dead
+		-- почему цель не подсвечена: видно в счётчике (дальность / лимит / мёртв)
+		if not vis then
+			if far then hidden.far += 1 elseif limited then hidden.lim += 1 else hidden.dead += 1 end
+		end
 		setp(o.h, "Enabled", pv(o.plr, "Hl", CFG.Hl) and vis)
 		-- Chams: тело, свет, текстуры и эффекты. Считаем только для видимых целей —
 		-- иначе на 30 игроках каждый кадр красились бы и невидимые (просадка FPS).
@@ -2403,7 +2419,12 @@ local function frame()
 		for i, o in list do o.rank = i end
 	end
 	if counterLbl then
+		local why = {}
+		if hidden.far > 0 then table.insert(why, "далеко: " .. hidden.far) end
+		if hidden.lim > 0 then table.insert(why, "лимит: " .. hidden.lim) end
+		if hidden.dead > 0 then table.insert(why, "мертвы: " .. hidden.dead) end
 		local txt = "Players: " .. pc .. " • NPC: " .. nc
+		if #why > 0 then txt ..= "\nскрыто — " .. table.concat(why, ", ") end
 		if counterLbl.Text ~= txt then
 			counterLbl.Text = txt
 			-- счётчик целей меняется редко, поэтому подсветка вспыхивает: изменение заметно
@@ -4554,6 +4575,17 @@ local function buildAim(page, api)
 	end
 
 	-- Basic predict: линейная экстраполяция (на земле вертикаль не экстраполируем — шаги и неровности дают шум)
+	-- ВАЖНО про «прицел улетает за FOV»: упреждение уводит точку наводки в сторону движения цели.
+	-- Вблизи и на большом пинге это десятки градусов (скорость 30 студ/с × задержка 300 мс = 9 студ,
+	-- на 10 студах = 45°), а камера честно доворачивается на эту точку — цель остаётся далеко за кругом.
+	-- Поэтому смещение ограничено долей дистанции до цели (AIM_LEAD_MAX), а не только 50 студами.
+	local AIM_LEAD_MAX = 0.22
+	local function leadOffset(part, pos, d)
+		local origin = camera and camera.CFrame.Position or pos
+		local lim = math.max(0.25, (pos - origin).Magnitude * AIM_LEAD_MAX)
+		if d.Magnitude > lim then d = d.Unit * lim end
+		return d
+	end
 	local function basicPoint(part, pos)
 		local lead = getLead() * (A.LeadMul / 100) -- LeadMul: подстроить упреждение под игру, не меняя пинг
 		if lead <= 0 then return pos end
@@ -4567,7 +4599,7 @@ local function buildAim(page, api)
 		end
 		local d = v * lead
 		if d.Magnitude > 50 then d = d.Unit * 50 end
-		return pos + d
+		return pos + leadOffset(part, pos, d)
 	end
 
 	-- ===== Advanced prediction: скорость + ускорение + прыжок/падение + Bullet Drop + стрейфы =====
@@ -4606,7 +4638,8 @@ local function buildAim(page, api)
 			local dy = airborne and (vel.Y * t - 0.5 * g * t * t) or 0
 			local d = Vector3.new(dxz.X, dy, dxz.Z)
 			if d.Magnitude > 60 then d = d.Unit * 60 end
-			target = pos + d
+			-- то же ограничение, что и в Basic predict: упреждение не уводит точку на пол-экрана
+			target = pos + leadOffset(part, pos, d)
 		end
 		-- падающая цель приземляется: не целимся под землю
 		if airborne and target.Y < pos.Y then
@@ -5226,6 +5259,13 @@ local function buildAim(page, api)
 		local aimPt = currentTarget and getAimPoint(currentTarget) -- упреждённая точка (камера, HUD)
 		-- v4.2: сглаживаем только СМЕЩЕНИЕ (упреждение / multipoint) относительно реальной позиции части тела:
 		-- шум трекера скорости больше не трясёт прицел, а сама позиция цели не запаздывает
+		-- Новая цель: сбрасываем накопленный поворот. Иначе камера догоняла старую точку
+		-- (сглаживание 0.04 с хранит смещение), и при входе цели в круг прицел «улетал» дальше неё.
+		if currentTarget ~= AIM.dirPart then
+			AIM.dirPart = currentTarget
+			AIM.dirS = nil
+			AIM.turn = nil
+		end
 		if aimPt then
 			local f = NX.af
 			if not f then f = {} NX.af = f end
@@ -5307,7 +5347,10 @@ local function buildAim(page, api)
 
 		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
 		if not okH and not NX.warnH then NX.warnH = true warn("[Enkaisy] hitbox visual error: " .. tostring(eH)) end
-		if not currentTarget then return end
+		if not currentTarget then
+			AIM.turn, AIM.dirS, AIM.dirPart = nil, nil, nil
+			return
+		end
 
 		-- поворачиваем камеру так, чтобы цель оказалась ровно в точке наведения SP.aim (а не просто в центре экрана)
 		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
@@ -5331,8 +5374,11 @@ local function buildAim(page, api)
 		-- Мёртвая зона: микро-ошибка у самой цели не превращается в шаг туда-обратно (дрожь)
 		if angle < math.rad(0.05) then return end
 		local step = angle * smoothAlpha(angle, dt)
-		-- Предел скорости: далёкая цель не разворачивает камеру за один кадр (раньше это был «рывок»)
-		if A.Smoothness < 0.999 then step = math.min(step, math.rad(720) * math.clamp(dt, 0, 0.1)) end
+		-- Предел скорости: далёкая цель не разворачивает камеру за один кадр (раньше это был «рывок»).
+		-- Предел копится по времени: на 120 Гц шаг вдвое меньше, но за секунду поворот тот же,
+		-- что на 60 Гц — иначе на телефоне с высоким FPS камера «промахивалась» мимо цели.
+		AIM.turn = math.min((AIM.turn or 0) + math.min(step, math.rad(720) * math.clamp(dt, 0, 0.1)), math.rad(720) * 0.12)
+		if A.Smoothness < 0.999 then step = math.min(step, math.max(AIM.turn, 1e-4)) end
 		if step < 1e-5 then return end
 		-- Ось поворота — мировая (её даёт Cross направлений в мире). Умножение camera.CFrame * R
 		-- трактовало её как локальную и вращало камеру вокруг собственных осей — картинка уезжала
@@ -6141,8 +6187,9 @@ local function startMain()
 	end
 
 	new("Frame", {Size = U(1, -20, 0, 1), Position = U(0, 10, 1, -41), BackgroundColor3 = C.Line}, side)
-	counterLbl = new("TextLabel", {Size = U(1, -20, 0, 16), Position = U(0, 12, 1, -38), BackgroundTransparency = 1,
-		Text = "Players: 0 • NPC: 0", TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL}, side)
+	counterLbl = new("TextLabel", {Size = U(1, -20, 0, 30), Position = U(0, 12, 1, -52), BackgroundTransparency = 1,
+		Text = "Players: 0 • NPC: 0", TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL,
+		TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom}, side)
 	statsCard = new("Frame", {Size = U(1, -20, 0, 15), Position = U(0, 12, 1, -21), BackgroundTransparency = 1, Visible = CFG.ShowStats}, side)
 	statsFps = new("TextLabel", {Size = U(0.5, 0, 1, 0), BackgroundTransparency = 1,
 		Text = "-- FPS", TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL}, statsCard)

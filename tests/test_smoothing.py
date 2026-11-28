@@ -56,7 +56,7 @@ class SmoothnessStillWorks(unittest.TestCase):
 
     def test_aim_uses_it(self):
         step = TEXT[TEXT.index("local step = angle * smoothAlpha(angle, dt)"):]
-        self.assertIn("CFrame.fromAxisAngle", step[:900], "поворот камеры должен применяться сразу")
+        self.assertIn("CFrame.fromAxisAngle", step[:1200], "поворот камеры должен применяться сразу")
 
     def test_turn_is_world_axis(self):
         """Ось поворота даёт Cross направлений в мире — вращать её надо тоже в мире.
@@ -76,6 +76,33 @@ class SmoothnessStillWorks(unittest.TestCase):
         self.assertIn("math.rad(0.05)", block, "нужна мёртвая зона у цели")
         self.assertIn("math.rad(720)", block, "нужен предел скорости поворота")
         self.assertIn("AIM_DIR_TAU", TEXT, "нужно сглаживание направления на цель")
+
+
+class NoOvershoot(unittest.TestCase):
+    """4.7.6: «прицел улетает за пределы FOV».
+
+    Упреждение уводило точку наводки на десятки градусов (скорость 30 студ/с × 250 мс
+    на 10 студах = 45°, а круг FOV ~12°), и камера честно доворачивалась мимо цели.
+    Теперь смещение ограничено долей дистанции до цели.
+    """
+
+    def test_lead_is_limited_by_distance(self):
+        fn = between("local AIM_LEAD_MAX", "local function basicPoint(")
+        self.assertIn("AIM_LEAD_MAX", fn)
+        self.assertIn("Magnitude * AIM_LEAD_MAX", fn, "предел смещения — доля дистанции")
+        callers = TEXT.count("pos + leadOffset(part, pos, d)")
+        self.assertEqual(callers, 2, "ограничение нужно и Basic, и Advanced predict")
+
+    def test_turn_budget_resets_on_target_change(self):
+        block = between("-- Новая цель: сбрасываем накопленный поворот", "if aimPt then")
+        self.assertIn("AIM.dirS = nil", block)
+        self.assertIn("AIM.turn = nil", block)
+
+    def test_turn_budget_is_cumulative(self):
+        """Предел скорости копится по времени: иначе на 120 Гц камера крутится вдвое быстрее."""
+        block = between("AIM.turn = math.min(", "if step < 1e-5 then return end")
+        self.assertIn("AIM.turn or 0", block)
+        self.assertIn("math.rad(720) * 0.12", block)
 
 
 if __name__ == "__main__":
