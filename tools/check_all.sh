@@ -50,7 +50,9 @@ fi
 step "6/7 версия в шапке и в файле совпадают"
 build=$(sed -n 's/.*GLB\.BUILD = "\([0-9.]*\)".*/\1/p' "$SCRIPT" | head -n 1)
 head_ver=$(sed -n '1,40p' "$SCRIPT" | sed -n 's/.*\bv\([0-9][0-9.]*\):.*/\1/p' | head -n 1)
-if [ -n "$head_ver" ] && [ "$head_ver" != "$build" ]; then
+if [ "${SKIP_HEAD_VER:-0}" = "1" ]; then
+	echo "пропущено (выпуск версии: шапку правит release.sh)"
+elif [ -n "$head_ver" ] && [ "$head_ver" != "$build" ]; then
 	echo "ПРОВАЛ: в шапке v$head_ver, а GLB.BUILD = $build"
 	fail=1
 else

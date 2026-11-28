@@ -1,10 +1,6 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.6: ИСПРАВЛЕН перелёт наводки: упреждение ограничено долей дистанции, предел доворота копится по времени (одинаково на 60 и 120 Гц) и сбрасывается при смене цели; ESP-счётчик показывает, сколько врагов скрыто и почему (далеко / лимит / мертвы); контур кнопок не залипает после перетаскивания ползунка
--- v4.7.6: ИСПРАВЛЕН перелёт наводки: упреждение больше не уводит прицел за круг FOV (смещение
---         ограничено долей дистанции), предел скорости доворота копится по времени (одинаково на
---         60 и 120 Гц) и сбрасывается при смене цели; счётчик ESP показывает, кого и почему скрывает
---         (далеко / лимит / мертвы), контур кнопки больше не залипает после перетаскивания
--- v4.7.5a: наводка без дрожи, Appearance и касания на телефоне
+-- v4.7.7: Формула наводки возвращена как в 4.2: упреждение снова скорость × задержка (до 50 студов) без множителя и без ограничения долей дистанции, доворот angle × alpha с пределом 900°/с и мёртвой зоной 0.08°; ползунок Predict multiplier убран. RCS, поиск по настройкам и палитра HEX + RGB сохранены
+-- v4.7.5c: настройки хвостом (см. ниже); разбор опций наводки по просьбе пользователя
 -- v4.7.5b: ИСПРАВЛЕНА наводка: камера больше не дёргается — ось поворота мировая, направление на цель
 --         сглаживается, у цели есть мёртвая зона и предел скорости; на телефоне ползунки и кнопка меню
 --         отпускаются касанием (раньше «залипали»), сброс оформления гасит фоновую картинку
@@ -123,9 +119,9 @@
 --       Triggerbot стреляет на всю дальность оружия (Range), а не до "Aim max distance".
 --       Head hitbox: размер головы берётся из Head hitbox size (0 = как тело), раньше всегда был max(тело, голова).
 --       ESP update rate теперь реально ограничивает частоту (в т.ч. 60 Гц на 120-Гц экране).
---       Плавность (папка Aim, раздел SMOOTHNESS): Smooth curve (Linear / Ease / Human), Max turn speed,
+--       Плавность (папка Aim, раздел SMOOTHNESS, убран в 4.7.0): Smooth curve (Linear / Ease / Human), Max turn speed,
 --       Dead zone в пикселях, Camera follow %; тряска Shake фильтруется по кадру и не скачет.
---       Качество наводки: Stick time (удержание цели по времени), Predict multiplier, Shake (мягкое дрожание),
+--       Качество наводки: Stick time (удержание цели по времени); Shake (мягкое дрожание) убран в 4.7.0,
 --       мёртвая зона в экранных пикселях, плавное догоняние камеры, сплайн-трекер скорости по истории позиций.
 --       Silent aim: сначала цель самой наводки, иначе — по реальной точке попадания; Multipoint — ближние точки первыми.
 --       ESP: ESP box (рамка по границам модели) и Min distance (ближе — не рисуем).
@@ -161,7 +157,7 @@ local GLB = {} -- общие константы и ссылки: вынесен�
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 GLB.ReplicatedStorage = game:GetService("ReplicatedStorage")
-GLB.BUILD = "4.7.6" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.7" -- версия сборки: показывается в меню и на экране ключа
 GLB.REMOTE_NAME = "EnkaisyAimFire"
 GLB.CLIENT_NAME = "EnkaisyAimClient"
 
@@ -552,9 +548,8 @@ ShowFOV = true, DebugHUD = true,
 Smoothness = 0.16, Prediction = 0.1, MaxDistance = 500, Sticky = 0.7,
 -- RCS (Recoil Control System): возвращает камеру к точке прицела после отдачи и (по желанию) гасит её
 Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
--- качество наводки: StickTime — сколько цель остаётся «своей» после выхода из круга (сек),
--- LeadMul — множитель упреждения (%)
-StickTime = 0.25, LeadMul = 100,
+-- качество наводки: StickTime — сколько цель остаётся «своей» после выхода из круга (сек)
+StickTime = 0.25,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
 TargetLock = false,
 FovR = 18, LockR = 28, -- радиусы областей в % короткой стороны экрана (не зависят от разрешения)
@@ -885,7 +880,6 @@ AIMCFG.Sticky = math.clamp(AIMCFG.Sticky, 0.2, 1)
 AIMCFG.RcsStrength = math.clamp(tonumber(AIMCFG.RcsStrength) or 1, 0, 1)
 AIMCFG.RcsSmooth = math.clamp(tonumber(AIMCFG.RcsSmooth) or 0.35, 0, 1)
 AIMCFG.StickTime = math.clamp(tonumber(AIMCFG.StickTime) or 0.25, 0, 2)
-AIMCFG.LeadMul = math.clamp(tonumber(AIMCFG.LeadMul) or 100, 0, 200)
 AIMCFG.LockR = math.clamp(AIMCFG.LockR, 5, 90)
 AIMCFG.TriggerDelay = math.clamp(AIMCFG.TriggerDelay, 0, 0.5)
 if not table.find({"Auto", "Single"}, AIMCFG.TrigMode) then AIMCFG.TrigMode = "Auto" end
@@ -2647,7 +2641,6 @@ helpUI.info = {
  ["RCS smoothness"] = {"Скорость выравнивания: 0 — мгновенно, выше — плавнее и мягче.", "How fast recoil is levelled out: 0 — instantly, higher — smoother."},
  ["RCS suppress (no kick)"] = {"Не даёт камере уходить вверх при выстреле: отдача не отрисовывается, ствол не задран.", "Stops the camera from kicking up while shooting: recoil is not shown and the barrel never climbs."},
  ["Stick time (sec)"] = {"Сколько секунд захваченная цель остаётся главной, даже если рядом появилась другая.", "How many seconds the captured target stays primary even if another one appears nearby."},
- ["Predict multiplier, %"] = {"Множитель упреждения: меньше — стрелять ближе к текущей позиции цели, больше — дальше вперёд.", "Prediction multiplier: lower shoots closer to the target's current position, higher shoots further ahead."},
  ["ESP box"] = {"Рамка вокруг цели по её видимым границам на экране.", "A box around the target along its visible screen bounds."},
  ["Min distance (studs)"] = {"Ближе этого расстояния ESP не рисуется: вплотную рамки и подписи мешают.", "ESP is not drawn closer than this distance: boxes and labels get in the way up close."},
  ["Smoothness (higher = faster)"] = {"Скорость наведения: большее значение означает быстрее.", "Aim speed: a higher value means faster."},
@@ -3362,17 +3355,6 @@ local function buildAim(page, api)
 	local function circleN() return V2(SP.circle.X / SP.vp.X, SP.circle.Y / SP.vp.Y) end
 	local function aimN() return V2(SP.aim.X / SP.vp.X, SP.aim.Y / SP.vp.Y) end
 
-	-- ===== Плавность наводки (Smoothness) =====
-	-- Число A.Smoothness (0.01..1) — общая скорость доворота камеры за кадр.
-	local function smoothAlpha(angle, dt)
-		local smooth = math.clamp(A.Smoothness, 0.01, 1)
-		return math.clamp(1 - (1 - smooth) ^ (math.clamp(dt, 0, 0.1) * 60), 0, 1)
-	end
-	-- Направление на цель сглаживается по времени (0.04 с). Позиция чужого персонажа на клиенте
-	-- приходит интерполяцией 15–20 Гц, а кадр на телефоне — 30–60 Гц: без фильтра камера
-	-- каждый кадр поворачивалась то на новую, то на старую точку — отсюда «дёргается / рывками».
-	local AIM_DIR_TAU = 0.04
-
 	-- ===== RCS (Recoil Control System) =====
 	-- Игра может сама двигать камеру вверх при выстреле (Tool.Attributes RecoilPitch / RecoilYaw
 	-- в градусах, периодическое дрожание — MuzzleOffset как Vector3 в градусах). RCS это гасит:
@@ -3663,7 +3645,6 @@ local function buildAim(page, api)
 	slider("Manual predict (sec)", "Prediction", 0, 0.6, 0.01, 2)
 	slider("Aim max distance", "MaxDistance", 50, 2000, 25, 0)
 	slider("Stick time (sec)", "StickTime", 0, 2, 0.05, 2)
-	slider("Predict multiplier, %", "LeadMul", 0, 200, 5, 0)
 
 	-- RCS живёт рядом с наводкой: это та же работа с камерой, но против отдачи.
 	-- Ползунки гаснут, пока сам RCS выключен, — видно, что они на него не влияют.
@@ -4575,19 +4556,8 @@ local function buildAim(page, api)
 	end
 
 	-- Basic predict: линейная экстраполяция (на земле вертикаль не экстраполируем — шаги и неровности дают шум)
-	-- ВАЖНО про «прицел улетает за FOV»: упреждение уводит точку наводки в сторону движения цели.
-	-- Вблизи и на большом пинге это десятки градусов (скорость 30 студ/с × задержка 300 мс = 9 студ,
-	-- на 10 студах = 45°), а камера честно доворачивается на эту точку — цель остаётся далеко за кругом.
-	-- Поэтому смещение ограничено долей дистанции до цели (AIM_LEAD_MAX), а не только 50 студами.
-	local AIM_LEAD_MAX = 0.22
-	local function leadOffset(part, pos, d)
-		local origin = camera and camera.CFrame.Position or pos
-		local lim = math.max(0.25, (pos - origin).Magnitude * AIM_LEAD_MAX)
-		if d.Magnitude > lim then d = d.Unit * lim end
-		return d
-	end
 	local function basicPoint(part, pos)
-		local lead = getLead() * (A.LeadMul / 100) -- LeadMul: подстроить упреждение под игру, не меняя пинг
+		local lead = getLead()
 		if lead <= 0 then return pos end
 		local v = trackPart(part).v
 		if v.Magnitude > 80 then v = v.Unit * 80 end
@@ -4599,7 +4569,7 @@ local function buildAim(page, api)
 		end
 		local d = v * lead
 		if d.Magnitude > 50 then d = d.Unit * 50 end
-		return pos + leadOffset(part, pos, d)
+		return pos + d
 	end
 
 	-- ===== Advanced prediction: скорость + ускорение + прыжок/падение + Bullet Drop + стрейфы =====
@@ -4627,7 +4597,7 @@ local function buildAim(page, api)
 		-- стрейф / разворот: заметное ускорение против движения — экстраполяцию укорачиваем
 		local strafeK = 1
 		if flatV.Magnitude > 3 and flatA.Magnitude > 12 and flatA.Unit:Dot(flatV.Unit) < -0.3 then strafeK = 0.55 end
-		local g, lead = Workspace.Gravity, getLead() * (A.LeadMul / 100)
+		local g, lead = Workspace.Gravity, getLead()
 		local useFlight = AIM.ADV_FLIGHT_LEAD and hasSpeed
 		local target = pos
 		for _ = 1, useFlight and 3 or 1 do
@@ -4638,8 +4608,7 @@ local function buildAim(page, api)
 			local dy = airborne and (vel.Y * t - 0.5 * g * t * t) or 0
 			local d = Vector3.new(dxz.X, dy, dxz.Z)
 			if d.Magnitude > 60 then d = d.Unit * 60 end
-			-- то же ограничение, что и в Basic predict: упреждение не уводит точку на пол-экрана
-			target = pos + leadOffset(part, pos, d)
+			target = pos + d
 		end
 		-- падающая цель приземляется: не целимся под землю
 		if airborne and target.Y < pos.Y then
@@ -5259,13 +5228,6 @@ local function buildAim(page, api)
 		local aimPt = currentTarget and getAimPoint(currentTarget) -- упреждённая точка (камера, HUD)
 		-- v4.2: сглаживаем только СМЕЩЕНИЕ (упреждение / multipoint) относительно реальной позиции части тела:
 		-- шум трекера скорости больше не трясёт прицел, а сама позиция цели не запаздывает
-		-- Новая цель: сбрасываем накопленный поворот. Иначе камера догоняла старую точку
-		-- (сглаживание 0.04 с хранит смещение), и при входе цели в круг прицел «улетал» дальше неё.
-		if currentTarget ~= AIM.dirPart then
-			AIM.dirPart = currentTarget
-			AIM.dirS = nil
-			AIM.turn = nil
-		end
 		if aimPt then
 			local f = NX.af
 			if not f then f = {} NX.af = f end
@@ -5347,42 +5309,28 @@ local function buildAim(page, api)
 
 		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
 		if not okH and not NX.warnH then NX.warnH = true warn("[Enkaisy] hitbox visual error: " .. tostring(eH)) end
-		if not currentTarget then
-			AIM.turn, AIM.dirS, AIM.dirPart = nil, nil, nil
-			return
-		end
+		if not currentTarget then return end
 
 		-- поворачиваем камеру так, чтобы цель оказалась ровно в точке наведения SP.aim (а не просто в центре экрана)
 		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
 		local toTarget = aimPt - ray.Origin
 		if toTarget.Magnitude < 0.01 then return end
-		local dirNow = ray.Direction.Unit
-		if not dirNow or dirNow.Magnitude < 0.5 then AIM.dirS = nil return end
-		-- Фильтр направления: цель, дрожащая от интерполяции и сети, больше не трясёт камеру
-		local wantRaw = toTarget.Unit
-		if not AIM.dirS then
-			AIM.dirS = wantRaw
-		else
-			local k = 1 - math.exp(-math.clamp(dt, 0, 0.1) / AIM_DIR_TAU)
-			local m = AIM.dirS:Lerp(wantRaw, k)
-			AIM.dirS = m.Magnitude > 1e-3 and m.Unit or wantRaw
-		end
-		local dirWant = AIM.dirS
+		local dirNow, dirWant = ray.Direction.Unit, toTarget.Unit
 		local angle = math.acos(math.clamp(dirNow:Dot(dirWant), -1, 1))
 		local axis = dirNow:Cross(dirWant)
 		if angle < 1e-4 or axis.Magnitude < 1e-6 then return end
-		-- Мёртвая зона: микро-ошибка у самой цели не превращается в шаг туда-обратно (дрожь)
-		if angle < math.rad(0.05) then return end
-		local step = angle * smoothAlpha(angle, dt)
-		-- Предел скорости: далёкая цель не разворачивает камеру за один кадр (раньше это был «рывок»).
-		-- Предел копится по времени: на 120 Гц шаг вдвое меньше, но за секунду поворот тот же,
-		-- что на 60 Гц — иначе на телефоне с высоким FPS камера «промахивалась» мимо цели.
-		AIM.turn = math.min((AIM.turn or 0) + math.min(step, math.rad(720) * math.clamp(dt, 0, 0.1)), math.rad(720) * 0.12)
-		if A.Smoothness < 0.999 then step = math.min(step, math.max(AIM.turn, 1e-4)) end
-		if step < 1e-5 then return end
+		-- Формула 4.2 (возвращена по просьбе): доля поворота за кадр + предел скорости поворота.
 		-- Ось поворота — мировая (её даёт Cross направлений в мире). Умножение camera.CFrame * R
 		-- трактовало её как локальную и вращало камеру вокруг собственных осей — картинка уезжала
-		-- по диагонали, и наводка «дёргалась». Поворот вокруг позиции камеры в мире — как в 381b234.
+		-- по диагонали, и наводка «дёргалась». Поворот вокруг позиции камеры в мире — как надо.
+		local smooth = math.clamp(A.Smoothness, 0.01, 1)
+		local alpha = 1 - (1 - smooth) ^ (math.clamp(dt, 0, 0.1) * 60)
+		local step = angle * alpha
+		if smooth < 1 then
+			if angle < math.rad(0.08) then return end
+			step = math.min(step, math.rad(900) * math.clamp(dt, 0, 0.1))
+		end
+		if step < 1e-5 then return end
 		local cf = camera.CFrame
 		camera.CFrame = CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)
 	end)

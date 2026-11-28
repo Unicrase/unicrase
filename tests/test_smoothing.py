@@ -41,10 +41,11 @@ class RemovedSmoothingSettings(unittest.TestCase):
 class SmoothnessStillWorks(unittest.TestCase):
     """Оставшаяся плавность: одна формула и одна настройка."""
 
-    def test_single_smoothing_function(self):
-        fn = between("\tlocal function smoothAlpha(angle, dt)", "\t-- ===== RCS")
-        self.assertIn("A.Smoothness", fn)
-        self.assertIn("return math.clamp", fn)
+    def test_single_smoothing_formula(self):
+        """Формула 4.2: доля поворота за кадр считается прямо в шаге наводки."""
+        fn = between("\t\tlocal smooth = math.clamp(A.Smoothness, 0.01, 1)", "\tend)")
+        self.assertIn("local alpha = 1 - (1 - smooth) ^ (math.clamp(dt, 0, 0.1) * 60)", fn)
+        self.assertIn("local step = angle * alpha", fn)
         # никаких ветвлений по удалённым кривым
         self.assertNotIn("SmoothMode", fn)
         self.assertNotIn("math.noise", fn, "шум относился к удалённому Shake")
@@ -55,8 +56,8 @@ class SmoothnessStillWorks(unittest.TestCase):
         self.assertIn("Smoothness = 0.16", TEXT)
 
     def test_aim_uses_it(self):
-        step = TEXT[TEXT.index("local step = angle * smoothAlpha(angle, dt)"):]
-        self.assertIn("CFrame.fromAxisAngle", step[:1200], "поворот камеры должен применяться сразу")
+        step = TEXT[TEXT.index("local step = angle * alpha"):]
+        self.assertIn("CFrame.fromAxisAngle", step[:900], "поворот камеры должен применяться сразу")
 
     def test_turn_is_world_axis(self):
         """Ось поворота даёт Cross направлений в мире — вращать её надо тоже в мире.
@@ -64,45 +65,47 @@ class SmoothnessStillWorks(unittest.TestCase):
         camera.CFrame * CFrame.fromAxisAngle(axis, step) считает мировую ось локальной и
         уводит картинку в сторону (наводка дёргается). Поворот идёт вокруг позиции камеры.
         """
-        step = TEXT[TEXT.index("local step = angle * smoothAlpha(angle, dt)"):]
+        step = TEXT[TEXT.index("local step = angle * alpha"):]
         turn = step[:step.index("end)")]
         self.assertIn("CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)", turn)
         self.assertNotIn("camera.CFrame * CFrame.fromAxisAngle", turn)
 
-    def test_no_shake_near_target(self):
-        """Мёртвая зона и предел скорости: нет дрожи у цели и рывка на далёкую цель."""
-        block = TEXT[TEXT.index("local dirWant = AIM.dirS"):]
+    def test_no_jerk_on_far_target(self):
+        """Предел скорости поворота: далёкая цель не разворачивает камеру за один кадр."""
+        block = TEXT[TEXT.index("\t\tif smooth < 1 then"):]
         block = block[:block.index("end)")]
-        self.assertIn("math.rad(0.05)", block, "нужна мёртвая зона у цели")
-        self.assertIn("math.rad(720)", block, "нужен предел скорости поворота")
-        self.assertIn("AIM_DIR_TAU", TEXT, "нужно сглаживание направления на цель")
+        self.assertIn("math.rad(0.08)", block, "нужна мёртвая зона у цели")
+        self.assertIn("math.rad(900)", block, "нужен предел скорости поворота")
 
 
-class NoOvershoot(unittest.TestCase):
-    """4.7.6: «прицел улетает за пределы FOV».
+class RestoredFormula42(unittest.TestCase):
+    """4.7.7: по просьбе пользователя формула наводки возвращена к 4.2.
 
-    Упреждение уводило точку наводки на десятки градусов (скорость 30 студ/с × 250 мс
-    на 10 студах = 45°, а круг FOV ~12°), и камера честно доворачивалась мимо цели.
-    Теперь смещение ограничено долей дистанции до цели.
+    Упреждение — снова честный `pos + d` (v * задержка, до 50 студов) без ограничения
+    долей дистанции и без множителя LeadMul, доворот — `angle * alpha` с пределом
+    скорости 900°/с и мёртвой зоной 0.08°. Современные надстройки (сглаживание
+    направления, накопленный предел доворота) убраны вместе с настройками.
     """
 
-    def test_lead_is_limited_by_distance(self):
-        fn = between("local AIM_LEAD_MAX", "local function basicPoint(")
-        self.assertIn("AIM_LEAD_MAX", fn)
-        self.assertIn("Magnitude * AIM_LEAD_MAX", fn, "предел смещения — доля дистанции")
-        callers = TEXT.count("pos + leadOffset(part, pos, d)")
-        self.assertEqual(callers, 2, "ограничение нужно и Basic, и Advanced predict")
+    def test_lead_is_plain_extrapolation(self):
+        basic = between("local function basicPoint(part, pos)", "\t-- ===== Advanced prediction")
+        self.assertIn("local d = v * lead", basic)
+        self.assertIn("if d.Magnitude > 50 then d = d.Unit * 50 end", basic, "предел смещения — 50 студов, как в 4.2")
+        self.assertIn("return pos + d", basic)
+        self.assertNotIn("LeadMul", basic)
+        adv = between("local function advancedPoint(part, pos)", "local function getAimPoint")
+        self.assertIn("target = pos + d", adv, "advanced predict тоже без ограничения долей дистанции")
 
-    def test_turn_budget_resets_on_target_change(self):
-        block = between("-- Новая цель: сбрасываем накопленный поворот", "if aimPt then")
-        self.assertIn("AIM.dirS = nil", block)
-        self.assertIn("AIM.turn = nil", block)
+    def test_lead_multiplier_option_is_gone(self):
+        for key in ("LeadMul", "AIM_LEAD_MAX", "leadOffset", "AIM_DIR_TAU", "smoothAlpha"):
+            self.assertNotIn(key, TEXT, key + " остался, хотя формула 4.2 его не использует")
+        self.assertNotIn('slider("Predict multiplier, %"', TEXT)
+        self.assertNotIn('["Predict multiplier, %"]', TEXT, "справка не должна описывать удалённый ползунок")
 
-    def test_turn_budget_is_cumulative(self):
-        """Предел скорости копится по времени: иначе на 120 Гц камера крутится вдвое быстрее."""
-        block = between("AIM.turn = math.min(", "if step < 1e-5 then return end")
-        self.assertIn("AIM.turn or 0", block)
-        self.assertIn("math.rad(720) * 0.12", block)
+    def test_turn_is_capped_per_frame(self):
+        block = TEXT[TEXT.index("\t\tif smooth < 1 then"):]
+        block = block[:block.index("end)")]
+        self.assertIn("step = math.min(step, math.rad(900) * math.clamp(dt, 0, 0.1))", block)
 
 
 if __name__ == "__main__":

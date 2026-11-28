@@ -26,7 +26,8 @@ class AimQuality(unittest.TestCase):
     def test_defaults_are_neutral(self):
         config = between("local AIMCFG = {", "local col = {")
         self.assertIn("StickTime = 0.25", config)
-        self.assertIn("LeadMul = 100", config)
+        # 4.7.7: множитель упреждения убран вместе с возвратом формулы 4.2
+        self.assertNotIn("LeadMul", config)
 
     def test_removed_quality_settings_are_gone(self):
         for key in ("SmoothMaxSpeed", "SmoothDeadPx", "SmoothCamFollow", "A.Shake"):
