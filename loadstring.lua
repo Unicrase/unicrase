@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.13: Наводка разделена на три независимых параметра: Speed (базовая скорость), Smoothness (мягкость кривой, без рывков) и Sticker (сила удержания цели). Старые Smoothness и Sticky переезжают в них автоматически
 -- v4.7.12: аудит всех функций. RCS: выстрел уходил по ПРОШЛОМУ прицелу (луч брался из rcsRef),
 --         «без отдачи» держалось один кадр (поправка считалась накопительно), импульсы отдачи
 --         копились с каждым выстрелом, возврат мог тянуть камеру назад через всю наводку —
@@ -40,7 +41,7 @@
 -- Атрибуты Tool: BulletSpeed, BulletGravity.
 --
 -- ПАПКИ (порядок = порядок настройки): ESP → Targets → Aim → FOV → Hitbox → Color → Players → Performance → Appearance.
--- Правило раскладки: одна папка = одна задача, похожие настройки стоят рядом (Smoothness + Sticky, Multipoint + части тела,
+-- Правило раскладки: одна папка = одна задача, похожие настройки стоят рядом (Speed + Smoothness + Sticker, Multipoint + части тела,
 -- Hitbox + размеры и Hitbox ESP, Dynamic FOV + размер круга). Пояснения — серым текстом прямо под разделом.
 
 -- Target Lock: раздел TARGET LOCK в Aim, кнопка Switch locked target = сменить цель. Лишних разделов у Aim больше нет:гла — на сервере, SILENT_MAX_ANGLE).
@@ -74,7 +75,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.12" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.13" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -465,7 +466,9 @@ local AIMCFG = {
 AimMode = "Center", AimX = 0.5, AimY = 0.5,        -- точка наведения (ЛОГИКА): режим + доли экрана 0..1
 CircleFollow = true, CircleX = 0.5, CircleY = 0.5, -- круг (ВИЗУАЛ): связан с областью наведения или стоит сам по себе
 ShowFOV = true, DebugHUD = true,
-Smoothness = 0.16, Prediction = 0.1, MaxDistance = 500, Sticky = 0.7,
+-- Наводка = три независимых параметра: Speed (базовая скорость), Smoothness (мягкость
+-- кривой и отсутствие рывков), Sticker (сила удержания цели после захвата).
+Speed = 0.16, Smoothness = 0.5, Sticker = 0.7, Prediction = 0.1, MaxDistance = 500,
 -- RCS (Recoil Control System): возвращает камеру к точке прицела после отдачи и (по желанию) гасит её
 Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
@@ -724,6 +727,9 @@ local function deepCopy(t)
 	return r
 end
 local DEF = {CFG = deepCopy(CFG), col = deepCopy(col), AIM = deepCopy(AIMCFG), UI = deepCopy(UICFG)}
+-- ключи, которые читаются из сейва (по ним же проверяется тип): одна таблица вместо длинной строки
+local aimed = {}
+for k in DEF.AIM do aimed[k] = true end
 if canFile then
 	pcall(function()
 		if not isfile(FILE) then return end
@@ -758,9 +764,17 @@ if canFile then
 				if next(e) then pset[tostring(id)] = e end
 			end
 		end
-		for k, v in d.AIM or {} do
-			if AIMCFG[k] ~= nil and type(AIMCFG[k]) == type(v) then AIMCFG[k] = v end
+		-- Sticky из сейвов 4.7.12 и раньше: тем же значением задаём новый Sticker
+		if type(d.AIM) == "table" and type(d.AIM.Sticky) == "number" and type(d.AIM.Sticker) ~= "number" then
+			d.AIM.Sticker = d.AIM.Sticky
 		end
+		for k, v in d.AIM or {} do
+			if aimed[k] and type(v) == type(aimed[k]) then AIMCFG[k] = v end
+		end
+		-- ключ Sticky (4.7.12 и раньше) переехал в Sticker: из настроек убираем, иначе он
+		-- остаётся в сейве и в следующий раз снова требует поля в таблице
+		AIMCFG["Sticky"] = nil
+		if type(d.AIM) == "table" then d.AIM.Sticky = nil end
 		for k, v in d.UI or {} do
 			if UICFG[k] ~= nil and type(UICFG[k]) == type(v) then UICFG[k] = v end
 		end
@@ -777,11 +791,18 @@ AIMCFG.AimY = math.clamp(AIMCFG.AimY, 0.02, 0.98)
 AIMCFG.CircleX = math.clamp(AIMCFG.CircleX, 0.02, 0.98)
 AIMCFG.CircleY = math.clamp(AIMCFG.CircleY, 0.02, 0.98)
 AIMCFG.FovR = math.clamp(AIMCFG.FovR, 2, 60)
-AIMCFG.Smoothness = math.clamp(AIMCFG.Smoothness, 0.01, 1)
+AIMCFG.Speed = math.clamp(tonumber(AIMCFG.Speed) or 0.16, 0.01, 1)
+AIMCFG.Smoothness = math.clamp(tonumber(AIMCFG.Smoothness) or 0.5, 0, 1)
+-- старые сейвы: один Smoothness делал и скорость, и плавность, а Sticky считался наоборот
+if AIMCFG.Sticker == nil then
+	AIMCFG.Sticker = tonumber(AIMCFG.Sticky) or 0.7
+else
+	AIMCFG.Sticker = tonumber(AIMCFG.Sticker) or 0.7
+end
+AIMCFG.Sticker = math.clamp(AIMCFG.Sticker, 0, 1)
 AIMCFG.Prediction = math.clamp(AIMCFG.Prediction, 0, 0.6)
 AIMCFG.LeadBias = math.clamp(AIMCFG.LeadBias, 0, 300)
 AIMCFG.MaxDistance = math.clamp(AIMCFG.MaxDistance, 50, 2000)
-AIMCFG.Sticky = math.clamp(AIMCFG.Sticky, 0.2, 1)
 AIMCFG.RcsStrength = math.clamp(tonumber(AIMCFG.RcsStrength) or 1, 0, 1)
 AIMCFG.RcsSmooth = math.clamp(tonumber(AIMCFG.RcsSmooth) or 0.35, 0, 1)
 AIMCFG.LockR = math.clamp(AIMCFG.LockR, 5, 90)
@@ -2310,10 +2331,11 @@ helpUI.info = {
  ["RCS strength"] = {"Насколько сильно RCS гасит отдачу: 100% — полностью, 50% — половину, 0% — RCS выключен.", "How much recoil RCS removes: 100% — all of it, 50% — half, 0% — RCS off."},
  ["RCS smoothness"] = {"Скорость выравнивания: 0 — мгновенно, выше — плавнее и мягче.", "How fast recoil is levelled out: 0 — instantly, higher — smoother."},
  ["RCS suppress (no kick)"] = {"Не даёт камере уходить вверх при выстреле: отдача не отрисовывается, ствол не задран.", "Stops the camera from kicking up while shooting: recoil is not shown and the barrel never climbs."},
- ["Smoothness (higher = faster)"] = {"Скорость наведения: большее значение означает быстрее.", "Aim speed: a higher value means faster."},
+ ["Aim speed"] = {"Базовая скорость движения прицела к цели: большее значение — быстрее. Плавность и удержание настраиваются отдельно.", "Base speed of the crosshair moving to the target: higher is faster. Softness and hold are separate settings."},
+ ["Aim smoothness"] = {"Мягкость движения: выше — прицел разгоняется и останавливается плавно, без рывков. 0 — резкий мгновенный отклик, скорость при этом не меняется.", "Motion softness: higher accelerates and settles smoothly, without jerks. 0 is an instant response; the speed itself does not change."},
  ["Manual predict (sec)"] = {"Ручное упреждение в секундах.", "Manual prediction time in seconds."},
  ["Auto predict bias (ms)"] = {"Поправка автоматического упреждения в миллисекундах.", "Automatic prediction bias in milliseconds."},
- ["Sticky (lower = stickier)"] = {"Удержание цели: меньшее значение сильнее удерживает цель.", "Target stickiness: lower values hold the target more strongly."},
+ ["Sticker (hold on target)"] = {"Сила удержания: выше — прицел плотнее держится за цель, сильнее сопротивляется уводу и не перескакивает на соседние цели. 0 — легко срывается с цели.", "Hold strength: higher keeps the crosshair on the target, resists your own drag and never jumps to neighbours. 0 releases the target easily."},
  ["Aim max distance"] = {"Максимальная дистанция цели для наводки, студы.", "Maximum target distance for aim assist, in studs."},
  ["ESP max distance"] = {"Максимальная дистанция, на которой ESP показывает цели.", "Maximum distance at which ESP shows targets."},
  ["Team check (Aim)"] = {"Не выбирать игроков своей команды целью наводки.", "Never select teammates as aim targets."},
@@ -2734,6 +2756,8 @@ local function buildAim(page, api)
 		gen = 0, -- любое изменение очереди частей тела увеличивает счётчик и сбрасывает кэш выбора части
 		dynR = A.FovR, wantR = A.FovR, dynBack = false, wasDyn = false, refDist = nil, shownRef = nil, nearT = 0, nearD = nil, radT = 0,
 		an = {a = 0, s = 1, r = 0, x = 0, y = 0, lx = 0, ly = 0, col = C.On, glide = 0},
+		-- Наводка: сглаживание скорости поворота и сопротивление ручному уводу (Sticker)
+		turn = 0, turnT = 0, userYaw = 0, userPitch = 0, aimPrev = nil,
 		demoA = {}, demoB = {},
 	}
 	NX.STYLES = {
@@ -3201,7 +3225,7 @@ local function buildAim(page, api)
 
 	-- ===== UI папок Aim / Targets / Hitbox / FOV =====
 	-- Правило навигации: одна папка = одна задача, похожие настройки стоят рядом.
-	-- Smoothness и Sticky идут подряд; Multipoint и его части тела — в одной папке Aim;
+	-- Speed, Smoothness и Sticker идут подряд; Multipoint и его части тела — в одной папке Aim;
 	-- Hitbox и его размеры, вид и приоритет частей тела — в одной папке Hitbox.
 	local scroll = new("ScrollingFrame", {
 		Size = S(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 2,
@@ -3276,9 +3300,10 @@ local function buildAim(page, api)
 	chips({
 		{"Aim on", "Enabled", setEnabled, "Включает наводку (то же, что кнопка AIM)"},
 	})
-	-- Smoothness и Sticky — две части одного ощущения наводки, поэтому стоят подряд
-	slider("Smoothness (higher = faster)", "Smoothness", 0.01, 1, 0.01, 2)
-	slider("Sticky (lower = stickier)", "Sticky", 0.2, 1, 0.05, 2)
+	-- Наводка: три независимых ползунка подряд — скорость, плавность, удержание.
+	slider("Aim speed", "Speed", 0.01, 1, 0.01, 2)
+	slider("Aim smoothness", "Smoothness", 0, 1, 0.05, 2)
+	slider("Sticker (hold on target)", "Sticker", 0, 1, 0.05, 2)
 	chips({
 		{"Auto predict", "AutoPredict"},
 		{"Adv predict", "AdvPredict", nil, "Скорость, ускорение, прыжок/падение цели и падение пули (нужны BulletSpeed + BulletGravity)"},
@@ -4227,14 +4252,16 @@ local function buildAim(page, api)
 			end
 		end
 		bestPart = nil
-		-- Sticky: меньшее значение = сильнее удержание. Новая цель появляется, только если она ближе
-		-- к прицелу, чем Sticky × расстояние текущей. На круге FOV это ровно «держит сильнее», а при
-		-- близкой цели не даёт прицелу дёргаться между двумя соседними (порог не больше 1.0 FOV).
+		-- Sticker: сила удержания цели. Новая цель перебивает текущую, только если она существенно
+		-- ближе к прицелу: при Sticker = 1 нужна вдвое лучшая позиция, при 0 хватает крошечного
+		-- преимущества — прицел легко срывается на соседнюю цель. Лимит 1.0 FOV не даёт порогу
+		-- выйти за круг, поэтому далёкая цель не «прилипает» навсегда.
+		local keep = 1 - math.clamp(A.Sticker, 0, 1) * 0.49 -- 1 → 0.51, 0 → 1.0
 		local curSd = currentDistance
 		if curSd then
 			curSd = math.min(curSd, SP.fov) -- приоритет (Distance / HP) даёт оценку в масштабе радиуса
 		end
-		bestDistance = curSd and (curSd * math.min(A.Sticky, 1)) or SP.fov
+		bestDistance = curSd and (curSd * keep) or SP.fov
 		eachTarget(consider)
 		if bestPart then
 			if A.TargetLock then lockedModel = humModel(bestPart) end
@@ -4520,7 +4547,7 @@ local function buildAim(page, api)
 		local aimDir = dir.Unit
 		local shotDir = aimDir
 		-- цель, в которую летит пуля: переданная снаружи (система хитбоксов), либо текущая цель
-		-- наводки, если упреждённая точка уже у прицела (камера отстаёт из-за Smoothness, пуля — нет).
+		-- наводки, если упреждённая точка уже у прицела (камера отстаёт из-за Speed/Smoothness, пуля — нет).
 		-- Silent aim убран: направление выстрела больше не подменяется в обход прицела.
 		local part = forcePart
 		if not part and A.Enabled and currentTarget and currentTarget.Parent then
@@ -4598,7 +4625,7 @@ local function buildAim(page, api)
 		end
 
 		local t0 = os.clock()
-		-- v4.2: прошлая цель остаётся в currentTarget на время pickTarget — иначе Sticky/гистерезис никогда не работал
+		-- прошлая цель остаётся в currentTarget на время pickTarget — иначе Sticker/гистерезис никогда не работает
 		-- (цель обнулялась прямо перед выбором, и прицел дёргался между двумя близкими целями)
 		if not editing and isActive() then
 			local okP, pt = pcall(pickTarget)
@@ -4673,29 +4700,87 @@ local function buildAim(page, api)
 
 		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
 		if not okH and not NX.warnH then NX.warnH = true warn("[Enkaisy] hitbox visual error: " .. tostring(eH)) end
-		if not currentTarget then return end
+		-- нет цели: плавно отпускаем накопленную скорость доворота, чтобы на новой цели камера
+		-- не начинала с чужой скорости (иначе первый кадр нового захвата = рывок)
+		if not currentTarget then
+			NX.turn += (0 - NX.turn) * (1 - math.exp(-math.clamp(dt, 0, 0.1) * 14))
+			NX.userYaw, NX.userPitch = 0, 0
+			NX.aimPrev = camera.CFrame.LookVector
+			return
+		end
 
-		-- поворачиваем камеру так, чтобы цель оказалась ровно в точке наведения SP.aim (а не просто в центре экрана)
+		-- ===== ПОВОРОТ КАМЕРЫ: три независимых параметра =====
+		-- SPEED     — сколько градусов в секунду прицел проходит к цели (только скорость);
+		-- SMOOTHNESS — мягкость кривой: скорость доворота не прыгает, а плавно догоняет нужную
+		--              (0 — без инерции, мгновенный отклик; 1 — максимально мягкий разгон и торможение);
+		-- STICKER   — сила удержания: сопротивление ручному уводу камеры и подавление микро-дрожи,
+		--              чтобы прицел плотно сидел на движущейся цели (0 — легко срывается).
+		local dts = math.clamp(dt, 0, 0.1)
 		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
 		local toTarget = aimPt - ray.Origin
 		if toTarget.Magnitude < 0.01 then return end
 		local dirNow, dirWant = ray.Direction.Unit, toTarget.Unit
 		local angle = math.acos(math.clamp(dirNow:Dot(dirWant), -1, 1))
 		local axis = dirNow:Cross(dirWant)
-		if angle < 1e-4 or axis.Magnitude < 1e-6 then return end
-		local smooth = math.clamp(A.Smoothness, 0.01, 1)
-		local alpha = 1 - (1 - smooth) ^ (math.clamp(dt, 0, 0.1) * 60)
-		local step = angle * alpha
-		-- v4.2: при Smoothness < 1 ограничиваем скорость поворота (нет резкого рывка на далёкую цель) и гасим микро-дрожь у цели
-		if smooth < 1 then
-			if angle < math.rad(0.08) then return end
-			step = math.min(step, math.rad(900) * math.clamp(dt, 0, 0.1))
+		local sticker = math.clamp(A.Sticker, 0, 1)
+		-- ручной увод: насколько игрок сам повернул камеру с прошлого кадра (интерполяция чужих
+		-- персонажей и отдача сюда не попадают — только настоящее движение мыши/пальца)
+		if NX.aimPrev then
+			local dy = math.atan2(dirNow.X, dirNow.Z)
+			local prevY, prevP = math.atan2(NX.aimPrev.X, NX.aimPrev.Z), math.asin(math.clamp(NX.aimPrev.Y, -1, 1))
+			local pitch = math.asin(math.clamp(dirNow.Y, -1, 1))
+			local dYaw = (dy - prevY + math.pi) % (2 * math.pi) - math.pi
+			local dPitch = pitch - prevP
+			-- большой скачок = телепорт/смена персонажа, а не движение руки: не считаем уводом
+			if math.abs(dYaw) < math.rad(25) and math.abs(dPitch) < math.rad(25) then
+				NX.userYaw = NX.userYaw * 0.6 + dYaw * 0.4
+				NX.userPitch = NX.userPitch * 0.6 + dPitch * 0.4
+			end
 		end
-		local cf = camera.CFrame
-		camera.CFrame = CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)
+		NX.aimPrev = dirNow
+		-- SPEED: максимальная скорость доворота в градусах в секунду. Вплотную к цели она плавно
+		-- падает до нуля — мягкая посадка без перелёта и колебаний. STICKER расширяет эту зону
+		-- (микро-дрожь гасится), но только у самой цели: пока ошибка больше зоны, доворот полный,
+		-- поэтому движение за целью остаётся плотным, а не вязким.
+		local dead = math.rad(0.08) + math.rad(0.45) * sticker
+		local zone = dead * 8
+		local approach = math.clamp((angle - zone) / math.max(zone, 1e-6), 0, 1)
+		approach = approach * approach * (3 - 2 * approach) -- smoothstep: без излома на границе
+		if angle <= dead then
+			NX.turn += (0 - NX.turn) * (1 - math.exp(-math.clamp(dt, 0, 0.1) * 20))
+			NX.userYaw, NX.userPitch = 0, 0
+			NX.aimPrev = camera.CFrame.LookVector
+			return
+		end
+		-- угол живёт в радианах, поэтому и скорость переводим в рад/с: 45…3000 °/с
+		local maxSpd = math.rad((45 + 2955 * math.clamp(A.Speed, 0.01, 1))
+			* (0.3 + 0.7 * math.clamp(angle / math.rad(6), 0, 1)) * (0.15 + 0.85 * approach))
+		-- SPACE: расстояние по дуге, которое осталось пройти (не зависит от частоты кадров)
+		local wantSpd = math.min(maxSpd, angle / math.max(dts, 1e-3))
+		-- SMOOTHNESS: скорость доворота плавно догоняет нужную — без рывков на старте и у цели
+		local k = 1 - math.exp(-dts * 26 * (1 - 0.85 * math.clamp(A.Smoothness, 0, 1)))
+		NX.turn += (wantSpd - NX.turn) * k
+		NX.turnT = now
+		local step = math.min(angle, NX.turn * dts)
+		-- STICKER: сопротивление ручному уводу. Камеру возвращаем на часть того пути, который
+		-- игрок прошёл сам (вбок — сильнее, по вертикали слабее: там же живёт отдача).
+		if sticker > 0 and (NX.userYaw ~= 0 or NX.userPitch ~= 0) then
+			local cfU = camera.CFrame
+			local rotU = cfU - cfU.Position
+			local yawU = -NX.userYaw * 0.75 * sticker
+			local pitchU = -NX.userPitch * 0.2 * sticker
+			camera.CFrame = CFrame.new(cfU.Position) * CFrame.Angles(0, yawU, 0) * rotU * CFrame.Angles(pitchU, 0, 0)
+		end
+		if step > 1e-6 and axis.Magnitude > 1e-6 then
+			local cf = camera.CFrame
+			camera.CFrame = CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)
+		end
+		-- запоминаем, где мы ОСТАВИЛИ камеру: следующий кадр сравнит с этим и увидит только
+		-- движение, сделанное игрой и игроком (наш собственный доворот сюда не попадёт)
+		NX.aimPrev = camera.CFrame.LookVector
 	end)
 
-	-- ===== RCS: отдельный шаг после наводки, чтобы Smoothness и возврат отдачи не спорили =====
+	-- ===== RCS: отдельный шаг после наводки, чтобы Speed/Smoothness и возврат отдачи не спорили =====
 	pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end)
 	RS:BindToRenderStep("EnkaisyRCS", Enum.RenderPriority.Camera.Value + 2, function(dt)
 		camera = Workspace.CurrentCamera
@@ -4705,6 +4790,9 @@ local function buildAim(page, api)
 			if not NX.warnR then NX.warnR = true warn("[Enkaisy] RCS error: " .. tostring(eR)) end
 			rcsReset()
 		end
+		-- RCS тоже поворачивает камеру. Запоминаем её состояние ПОСЛЕ него, иначе следующий кадр
+		-- наводки принял бы возврат отдачи за ручной увод и Sticker начал бы с ним бороться.
+		NX.aimPrev = camera.CFrame.LookVector
 	end)
 	-- выгрузка снимает шаг вместе с остальными соединениями модуля
 	table.insert(aconns, {Disconnect = function() pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end) end})
@@ -4876,7 +4964,7 @@ local function startMain()
 	local function pagePos(dx) return U(RAIL, Skin.RailBase + Skin.Inset + (dx or 0), 0, CY) end
 	-- Один каталог определяет порядок, подписи, старые поисковые термины и имена пиктограмм.
 	-- Порядок папок повторяет путь игрока: что подсвечивать → по кому → как целиться → чем стрелять → круг → хитбоксы → цвета.
-	-- Похожие настройки всегда стоят рядом внутри своей папки (Smoothness + Sticky, Triggerbot + его ползунки и т.д.).
+	-- Похожие настройки всегда стоят рядом внутри своей папки (Speed + Smoothness + Sticker, Triggerbot + его ползунки и т.д.).
 	local folders = {
 		{id = "Main", title = "ESP", keywords = "ESP targets display sizes opacity limits filters friends distance"},
 		{id = "Targets", keywords = "AIM targets players NPC team wall priority checks models filter"},

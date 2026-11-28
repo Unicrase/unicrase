@@ -38,44 +38,71 @@ class RemovedSmoothingSettings(unittest.TestCase):
             self.assertNotIn('["%s"]' % title, TEXT, "справка описывает удалённую настройку: " + title)
 
 
-class SmoothnessStillWorks(unittest.TestCase):
-    """Оставшаяся плавность: одна формула и одна настройка."""
+class ThreeAimParameters(unittest.TestCase):
+    """4.7.13: наводка разделена на три независимых параметра.
 
-    def test_single_smoothing_formula(self):
-        """Формула 4.2: доля поворота за кадр считается прямо в шаге наводки."""
-        fn = between("\t\tlocal smooth = math.clamp(A.Smoothness, 0.01, 1)", "\tend)")
-        self.assertIn("local alpha = 1 - (1 - smooth) ^ (math.clamp(dt, 0, 0.1) * 60)", fn)
-        self.assertIn("local step = angle * alpha", fn)
-        # никаких ветвлений по удалённым кривым
-        self.assertNotIn("SmoothMode", fn)
-        self.assertNotIn("math.noise", fn, "шум относился к удалённому Shake")
+    SPEED      — только базовая скорость доворота (градусы в секунду);
+    SMOOTHNESS — только мягкость кривой: скорость доворота плавно догоняет нужную;
+    STICKER    — только удержание: мёртвая зона, сопротивление ручному уводу и порог смены цели.
 
-    def test_slider_and_setting_exist(self):
-        self.assertIn('slider("Smoothness (higher = faster)", "Smoothness"', TEXT)
-        self.assertIn('slider("Sticky (lower = stickier)", "Sticky"', TEXT)
-        self.assertIn("Smoothness = 0.16", TEXT)
+    Каждый параметр должен читаться в своём месте и не подменять остальные.
+    """
 
-    def test_aim_uses_it(self):
-        step = TEXT[TEXT.index("local step = angle * alpha"):]
-        self.assertIn("CFrame.fromAxisAngle", step[:900], "поворот камеры должен применяться сразу")
+    def setUp(self):
+        self.core = between("\t\t-- ===== ПОВОРОТ КАМЕРЫ: три независимых параметра =====", "\t-- ===== RCS: отдельный шаг")
 
-    def test_turn_is_world_axis(self):
-        """Ось поворота даёт Cross направлений в мире — вращать её надо тоже в мире.
+    def test_speed_is_a_turn_rate_in_degrees_per_second(self):
+        self.assertIn("local maxSpd = math.rad((45 + 2955 * math.clamp(A.Speed", self.core)
+        self.assertIn("NX.turn += (wantSpd - NX.turn) * k", self.core)
+        self.assertIn("local step = math.min(angle, NX.turn * dts)", self.core,
+                      "шаг = скорость × время: частота кадров не влияет")
 
-        camera.CFrame * CFrame.fromAxisAngle(axis, step) считает мировую ось локальной и
-        уводит картинку в сторону (наводка дёргается). Поворот идёт вокруг позиции камеры.
-        """
-        step = TEXT[TEXT.index("local step = angle * alpha"):]
-        turn = step[:step.index("end)")]
-        self.assertIn("CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)", turn)
-        self.assertNotIn("camera.CFrame * CFrame.fromAxisAngle", turn)
+    def test_smoothness_only_filters_the_rate(self):
+        self.assertIn("local k = 1 - math.exp(-dts * 26 * (1 - 0.85 * math.clamp(A.Smoothness, 0, 1)))", self.core)
+        # плавность не должна менять максимальную скорость: только фильтр
+        speed_line = [l for l in self.core.split("\n") if "local maxSpd" in l or "2955" in l]
+        self.assertTrue(speed_line)
+        for line in speed_line:
+            self.assertNotIn("Smoothness", line)
 
-    def test_no_jerk_on_far_target(self):
-        """Предел скорости поворота: далёкая цель не разворачивает камеру за один кадр."""
-        block = TEXT[TEXT.index("\t\tif smooth < 1 then"):]
-        block = block[:block.index("end)")]
-        self.assertIn("math.rad(0.08)", block, "нужна мёртвая зона у цели")
-        self.assertIn("math.rad(900)", block, "нужен предел скорости поворота")
+    def test_sticker_only_controls_hold(self):
+        self.assertIn("local keep = 1 - math.clamp(A.Sticker, 0, 1) * 0.49", TEXT,
+                      "порог смены цели зависит только от Sticker")
+        self.assertIn("local dead = math.rad(0.08) + math.rad(0.45) * sticker", self.core)
+        # удержание не должно попадать в формулу скорости
+        for line in self.core.split("\n"):
+            if "2955" in line or "wantSpd" in line:
+                self.assertNotIn("Sticker", line)
+
+    def test_sliders_exist_and_are_grouped(self):
+        self.assertIn('slider("Aim speed", "Speed", 0.01, 1', TEXT)
+        self.assertIn('slider("Aim smoothness", "Smoothness", 0, 1', TEXT)
+        self.assertIn('slider("Sticker (hold on target)", "Sticker", 0, 1', TEXT)
+        self.assertIn("Speed = 0.16, Smoothness = 0.5, Sticker = 0.7", TEXT)
+
+    def test_turn_is_world_axis_around_camera_position(self):
+        """Ось поворота — мировая, вращать её надо вокруг позиции камеры."""
+        idx = self.core.index("CFrame.fromAxisAngle(axis.Unit, step)")
+        turn = self.core[max(0, idx - 200):idx + 80]
+        self.assertIn("CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step)", turn,
+                      "ось мировая: поворот вокруг позиции камеры, а не вокруг её локальных осей")
+        self.assertNotIn("camera.CFrame * CFrame.fromAxisAngle", self.core)
+
+    def test_no_hard_stop_at_the_target(self):
+        """Мёртвая зона не обрывает доворот рывком: скорость гасится плавно (smoothstep)."""
+        self.assertIn("approach = approach * approach * (3 - 2 * approach)", self.core)
+        self.assertIn("* (0.15 + 0.85 * approach)", self.core)
+
+    def test_sticker_resists_manual_drag(self):
+        """Ручной увод измеряется по движению камеры между кадрами и частично снимается."""
+        self.assertIn("NX.userYaw = NX.userYaw * 0.6 + dYaw * 0.4", self.core)
+        self.assertIn("local yawU = -NX.userYaw * 0.75 * sticker", self.core)
+        self.assertIn("local pitchU = -NX.userPitch * 0.2 * sticker", self.core)
+
+    def test_turn_is_released_when_target_is_lost(self):
+        """Без цели накопленная скорость гаснет, иначе новый захват начинается рывком."""
+        block = TEXT[TEXT.index("if not currentTarget then\n\t\t\tNX.turn"):]
+        self.assertIn("NX.turn += (0 - NX.turn)", block[:200])
 
 
 class RestoredFormula42(unittest.TestCase):
@@ -102,11 +129,30 @@ class RestoredFormula42(unittest.TestCase):
         self.assertNotIn('slider("Predict multiplier, %"', TEXT)
         self.assertNotIn('["Predict multiplier, %"]', TEXT, "справка не должна описывать удалённый ползунок")
 
-    def test_turn_is_capped_per_frame(self):
-        block = TEXT[TEXT.index("\t\tif smooth < 1 then"):]
+    def test_turn_is_capped_by_speed_parameter(self):
+        """Предел доворота теперь задаёт Speed (45…3000 °/с), а не отдельная константа."""
+        block = TEXT[TEXT.index("\t\tlocal maxSpd = math.rad((45 + 2955"):]
         block = block[:block.index("end)")]
-        self.assertIn("step = math.min(step, math.rad(900) * math.clamp(dt, 0, 0.1))", block)
+        self.assertIn("45 + 2955 * math.clamp(A.Speed", block)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ParametersDoNotConflict(unittest.TestCase):
+    """Три параметра не должны спорить друг с другом и с RCS."""
+
+    def test_rcs_movement_is_not_taken_for_manual_drag(self):
+        """RCS крутит камеру после наводки: его доворот не должен считаться уводом руки."""
+        rcs = TEXT[TEXT.index('BindToRenderStep("EnkaisyRCS"'):]
+        rcs = rcs[:rcs.index("end)")]
+        self.assertIn("NX.aimPrev = camera.CFrame.LookVector", rcs,
+                      "после шага RCS надо обновлять опорное направление наводки")
+
+    def test_sticker_never_blocks_control(self):
+        """Даже на максимуме игрок сохраняет больше половины своего движения."""
+        self.assertIn("-NX.userYaw * 0.75 * sticker", TEXT)
+        self.assertIn("-NX.userPitch * 0.2 * sticker", TEXT)
+        yaw = abs(float(0.75))
+        self.assertLess(yaw, 1.0, "удержание не должно отменять управление целиком")

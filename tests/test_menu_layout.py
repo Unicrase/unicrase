@@ -47,9 +47,12 @@ class MenuLayout(unittest.TestCase):
 
     def test_similar_settings_stay_together(self):
         aim_ui = between("-- ===== UI папок Aim / Targets / Hitbox / FOV =====", "-- ===== Координаты и точка наведения")
-        smooth = aim_ui.index('"Smoothness (higher = faster)"')
-        sticky = aim_ui.index('"Sticky (lower = stickier)"')
-        self.assertEqual(aim_ui.count("\n", smooth, sticky), 1, "Smoothness и Sticky должны идти подряд")
+        # три параметра наводки — одна группа: скорость, плавность, удержание
+        speed = aim_ui.index('"Aim speed"')
+        smooth = aim_ui.index('"Aim smoothness"')
+        sticker = aim_ui.index('"Sticker (hold on target)"')
+        self.assertEqual(aim_ui.count("\n", speed, smooth), 1, "Speed и Smoothness должны идти подряд")
+        self.assertEqual(aim_ui.count("\n", smooth, sticker), 1, "Smoothness и Sticker должны идти подряд")
         multipoint = aim_ui.index('"Multipoint"')
         mp_head = aim_ui.index('{"Head", "MPHead"}')
         self.assertLess(mp_head - multipoint, 900, "Multipoint и его части тела — в одной папке Aim")
