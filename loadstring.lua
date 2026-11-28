@@ -1,5 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.10: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
+-- v4.7.11: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
 --         Наводка — ровно формула 4.2: упреждение скорость × задержка (до 50 студов, без множителя
 --         и без ограничения долей дистанции), доворот angle × alpha, предел 900°/с, мёртвая зона 0.08°.
 --         Убраны целиком: Silent aim (и Select radius), триггербот (Trigger delay / Trigger tolerance)
@@ -7,7 +7,11 @@
 --         с его частями тела переехал в папку Aim. Наводка, ESP, RCS, Hitbox, FOV, цвета и поиск — как были.
 --         ИСПРАВЛЕНО «подсвечивает не всех»: у Roblox лимит 31 Highlight на клиенте, и выключенный
 --         (Enabled = false) тоже занимает слот. Теперь экземпляр живёт только у видимой цели и
---         удаляется, когда цель скрыта (Limit nearest / MaxDist / HideDead / Hl OFF).
+--         удаляется, когда цель скрыта (Limit nearest / MaxDist / HideDead / Hl OFF). Highlight
+--         создаётся сразу с нужными цветом и прозрачностью, а не «пустым» кадром.
+--         На ДАЛЬНИХ дистанциях подсветка и хитбоксы физически занимают пиксели и пропадают:
+--         добавлен маркер далёкой цели (ESP → Far marker / Marker from) и минимальный размер
+--         рамок хитбокса на экране, толщина линий больше не схлопывается в ноль.
 --
 -- УСТАНОВКА: один обычный Script в ServerScriptService (RunContext не трогать).
 -- Скрипт создаёт клиентскую копию в PlayerScripts каждого игрока.
@@ -61,7 +65,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.10" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.11" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -399,6 +403,9 @@ local CFG = {
 	TeamCheck = false, HideDead = true, Rainbow = false, Disp = false,
 	Fill = 0.45, Outline = 1, NameSize = 16, NameLen = 14,
 	Dist = false, HPColor = false, Limit = true, LimitN = 30, MaxDist = DIST_MAX,
+	-- Далёкая цель занимает на экране пару пикселей, и Highlight физически не виден.
+	-- Маркер — рамка вокруг силуэта в экранных координатах: видна на любой дистанции.
+	Marker = true, MarkerFrom = 120,
 	FriendMode = "Off", NpcFilter = "Off", NpcText = "", ModelNames = "", HideNative = true,
 	TeamColors = true, DistScale = true, Anim = true, ShowStats = true,
 	FpsUnlock = false, FpsCap = 0, EspHz = 60,
@@ -1570,14 +1577,41 @@ local TC_R15 = {{"Head", "UpperTorso"}, {"UpperTorso", "LowerTorso"}, {"UpperTor
 	{"LowerTorso", "RightUpperLeg"}, {"RightUpperLeg", "RightLowerLeg"}, {"RightLowerLeg", "RightFoot"}}
 local TC_R6 = {{"Head", "Torso"}, {"Torso", "Left Arm"}, {"Torso", "Right Arm"}, {"Torso", "Left Leg"}, {"Torso", "Right Leg"}}
 TC.R15, TC.R6 = TC_R15, TC_R6
-function TC.frame() -- линия = повёрнутый Frame в отдельном ScreenGui (IgnoreGuiInset: координаты = WorldToViewportPoint)
+-- отдельный слой линий и маркеров: IgnoreGuiInset => координаты = WorldToViewportPoint как есть
+function TC.layer()
 	if not (TC.gui and TC.gui.Parent) then
 		TC.gui = new("ScreenGui", {
 			Name = "EnkaisyLines", ResetOnSpawn = false, DisplayOrder = 98, IgnoreGuiInset = true,
 			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		}, LP:WaitForChild("PlayerGui"))
 	end
-	return new("Frame", {AnchorPoint = V2(0.5, 0.5), BorderSizePixel = 0, Visible = false, Active = false}, TC.gui)
+	return TC.gui
+end
+function TC.frame() -- линия = повёрнутый Frame
+	return new("Frame", {AnchorPoint = V2(0.5, 0.5), BorderSizePixel = 0, Visible = false, Active = false}, TC.layer())
+end
+-- ===== Маркер далёкой цели =====
+-- Highlight вдали почти не виден: тело занимает единицы пикселей, заливка и обводка
+-- сливаются с фоном. Маркер — рамка в экранных координатах вокруг силуэта размером не
+-- меньше MARK_MIN px, поэтому цель видна на любой дистанции; ближе MarkerFrom не рисуется.
+local MARK_MIN, MARK_PAD = 3, 5
+local function markPaint(o, a, b, dist, color)
+	if not (CFG.Marker and dist and dist >= CFG.MarkerFrom) then
+		if o.mk then o.mk.Visible = false end
+		return
+	end
+	local m = o.mk
+	if not (m and m.Parent) then
+		m = new("Frame", {Name = "THMark", AnchorPoint = V2(0.5, 0.5), BorderSizePixel = 0,
+			BackgroundTransparency = 1, Active = false}, TC.layer())
+		new("UIStroke", {Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, m)
+		o.mk = m
+	end
+	m.Position = O((a.X + b.X) / 2, (a.Y + b.Y) / 2)
+	m.Size = O(math.max(b.X - a.X + MARK_PAD * 2, MARK_MIN), math.max(b.Y - a.Y + MARK_PAD * 2, MARK_MIN))
+	m.Visible = true
+	local st = m:FindFirstChildOfClass("UIStroke")
+	if st then st.Color = color end
 end
 function TC.line(f, a, b, c)
 	local d = b - a
@@ -1617,6 +1651,18 @@ function TC.draw(o, char, vis, cam)
 		end
 	elseif o.sk then
 		for _, f in o.sk do f.Visible = false end
+	end
+	-- маркер далёкой цели: силуэт в экранных координатах, чтобы цель не терялась вдали
+	if vis and cam and o.root then
+		local a, ia = cam:WorldToViewportPoint(o.root.Position - Vector3.new(0, 3.2, 0))
+		local b, ib = cam:WorldToViewportPoint(o.root.Position + Vector3.new(0, 0.4, 0))
+		if ia and ib then
+			markPaint(o, V2(a.X, a.Y), V2(b.X, b.Y), o.dist, TC.get(o.plr, "Box") or o.line or fill)
+		else
+			markPaint(o, nil, nil, nil)
+		end
+	else
+		markPaint(o, nil, nil, nil)
 	end
 end
 
@@ -1714,10 +1760,15 @@ end
 local function hlSet(char, o, on)
 	if on then
 		if not (o.h and o.h.Parent) then
+			-- прозрачности ставим сразу: созданный «невидимым» Highlight иногда успевает
+			-- отрисоваться пустым кадром, и цель кажется неподсвеченной
 			o.h = new("Highlight", {
-			Name = "TH", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
-			FillTransparency = 1, OutlineTransparency = 1,
-		}, char)
+				Name = "TH", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+				FillColor = o.fill or Color3.fromHSV(0, 0.75, 0.92),
+				OutlineColor = o.line or Color3.fromHSV(0, 0, 1),
+				FillTransparency = 1 - alphaFor(o.plr, "Fill", CFG.Fill, 0.45),
+				OutlineTransparency = 1 - alphaFor(o.plr, "Outline", CFG.Outline, 0.8),
+			}, char)
 		end
 	elseif o.h then
 		if o.h.Parent then o.h:Destroy() end
@@ -1781,6 +1832,7 @@ local function unhl(char, fade)
 	if o.nb then o.nb:Destroy() end
 	if o.hb then o.hb:Destroy() end
 	if o.tr then o.tr:Destroy() end
+	if o.mk then o.mk:Destroy() end
 	for _, f in o.sk or {} do f:Destroy() end
 	local h = o.h
 	if h and h.Parent then
@@ -1988,7 +2040,7 @@ local function frame()
 			-- здоровье и радуга меняются каждый кадр: перекрашиваем, только если цвет реально другой
 			if o.h and fc and o.h.FillColor ~= fc then o.h.FillColor = fc end
 		end
-		if CFG.Tracers or CFG.Skeleton or o.tr or o.sk then
+		if CFG.Tracers or CFG.Skeleton or CFG.Marker or o.tr or o.sk or o.mk then
 			local okT, eT = pcall(TC.draw, o, char, vis, cam)
 			if not okT and not TC.warned then TC.warned = true warn("[Enkaisy] team colors draw error: " .. tostring(eT)) end
 		end
@@ -2197,6 +2249,8 @@ helpUI.info = {
  ["Display name"] = {"Показывает отображаемое имя игрока.", "Shows the player's display name."},
  ["Distance"] = {"Показывает расстояние до цели.", "Shows the distance to the target."},
  ["HP color"] = {"Меняет цвет по уровню здоровья.", "Changes color based on health."},
+ ["Far marker"] = {"Рисует рамку вокруг далёкой цели: подсветка вдали почти не видна, а маркер виден всегда.", "Draws a frame around distant targets: highlights fade at range, the marker stays visible."},
+ ["Marker from"] = {"Дистанция, с которой появляется маркер далёкой цели (в метрах). Ближе цель подсвечивается обычным Highlight.", "Distance at which the far marker appears (in meters). Closer targets use the regular Highlight."},
  ["Limit nearest"] = {"Ограничивает отображение ближайшими целями.", "Limits display to the nearest targets."},
  ["Hide native"] = {"Скрывает стандартные метки Roblox.", "Hides Roblox's native labels."},
  ["Friends"] = {"Выбирает, как отображать друзей.", "Chooses how friends are displayed."},
@@ -4323,8 +4377,9 @@ local function buildAim(page, api)
 					-- толщина линий: SelectionBox меряет её в студах, пересчитываем из пикселей по дистанции (одинаково на любом расстоянии)
 					local thWant = A.HbvThick * 2 * d * tanH / vpH
 					s.th = s.th and (s.th + (thWant - s.th) * kTh) or thWant
-					local thB = math.clamp(s.th, 0.004, 0.5)
-					local thH = math.clamp(s.th * 1.3, 0.004, 0.5) -- у головы линия чуть толще
+					-- нижняя граница чуть выше нуля: на дистанции линия не «схлопывается» в невидимую
+					local thB = math.clamp(s.th, 0.008, 0.5)
+					local thH = math.clamp(s.th * 1.3, 0.008, 0.5) -- у головы линия чуть толще
 					-- цвета: тело сильнее уходит в цвет захвата, голова слабее (остаётся отличимой)
 					local cB = colB:Lerp(colL, s.cap)
 					local cH = colH:Lerp(colL, s.cap * 0.35)
@@ -4333,6 +4388,9 @@ local function buildAim(page, api)
 					local boost = 1 + 0.3 * s.cap
 					local sfB = 1 - math.clamp(fillOp * boost, 0, 1) * s.a        -- прозрачность заливки тела
 					local sfH = 1 - math.clamp(fillOp * 1.35 * boost, 0, 1) * s.a -- у головы заливка плотнее
+					-- далёкая часть занимает на экране считанные пиксели: без нижней границы рамка
+					-- вырождается в точку и пропадает. Держим минимум 3 px по каждой оси.
+					local minWorld = 3 * d * tanH / vpH
 					local lnT = 1 - lineOp * s.a
 					for _, p in s.list do
 						if p.Parent then
@@ -4340,7 +4398,8 @@ local function buildAim(page, api)
 							local pad = isHead and (h > 0 and h or b) or b -- ровно как в rayModelHitbox
 							if pad > 0 and (isHead and A.HbvShowHead or (not isHead and A.HbvShowBody)) then
 								local e = s.parts[p]
-								if not e then
+								local fresh = not e
+								if fresh then
 									e = V.newEntry(V.folder, p, pad)
 									s.parts[p] = e
 								end
@@ -4348,7 +4407,17 @@ local function buildAim(page, api)
 								e.pad += (pad - e.pad) * kPad
 								if math.abs(pad - e.pad) < 0.004 then e.pad = pad end
 								local sz = p.Size + Vector3.new(e.pad, e.pad, e.pad) * 2
+								if minWorld > 0 then
+									sz = Vector3.new(math.max(sz.X, minWorld), math.max(sz.Y, minWorld), math.max(sz.Z, minWorld))
+								end
 								if (e.px.Size - sz).Magnitude > 0.003 then e.px.Size = sz end
+								-- рамка и толщина линии созданы на текущей дистанции: без «нулевого» кадра,
+								-- из-за которого бокс появлялся невидимым и ждал сглаживания
+								if fresh then
+									e.px.CFrame = p.CFrame
+									e.px.Size = sz
+									s.th = thWant
+								end
 								local sb = e.sb
 								setp(sb, "Visible", true)
 								setp(sb, "Color3", isHead and oH or oB)
@@ -5240,10 +5309,15 @@ local function startMain()
 	slider("Name length", "NameLen", 3, 20)
 	slider("ESP max distance", "MaxDist", 50, DIST_MAX, false, function(v) return v >= DIST_MAX and "∞" or v .. "m" end)
 	slider("Limit count", "LimitN", 1, 31)
+	-- маркер далёких целей: на дистанции Highlight почти не виден, рамка держит цель на виду
+	slider("Marker from", "MarkerFrom", 30, 600, false, function(v) return v .. "m" end)
 
 	-- фильтры целей: рядом с размерами, потому что тоже влияют только на подсветку
 	sectionLabel(pm, "ФИЛЬТРЫ", 13)
-	makeChips(chipGrid(pm, 14), {
+	local _, paintMarker = toggleCard(pm, "Far marker", 14, function() return CFG.Marker end, function(v) CFG.Marker = v end,
+		"Рамка вокруг далёкой цели: подсветка вдали почти не видна, маркер виден всегда")
+	table.insert(repaints, function() paintMarker(false) end)
+	makeChips(chipGrid(pm, 15), {
 		{"Distance", "Dist"}, {"HP color", "HPColor", refreshHL}, {"Limit nearest", "Limit"}, {"Hide native", "HideNative"},
 	})
 	local _, paintFriend = cycleCard(pm, "Friends", 15, function() return CFG.FriendMode end, function()
