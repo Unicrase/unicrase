@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.22: ИСПРАВЛЕНО по-настоящему: в список покраски попала кнопка вместо функции (скобки вокруг вызова отрезали возвраты), из-за чего падала вся перерисовка — папки Aim/Targets/FOV выглядели пустыми. Эмулятор теперь ловит такие ошибки
 -- v4.7.21: ИСПРАВЛЕНА раскладка после 4.7.19: страницы Aim/Targets/FOV уезжали вниз и накрывали карточки (папки выглядели пустыми), а поиск оказывался поверх заголовка. Ширина боковой панели по-прежнему настраивается, но размеры страниц и положение поиска больше не перезаписываются
 -- v4.7.20: ИСПРАВЛЕНО сохранение значений: маркер формата радиусов (Rpx) объявлялся после чтения сейва и потому никогда не читался — при каждом запуске сохранённые пиксели снова считались процентами (25 px превращались в 110 px). Теперь маркер читается, миграция одноразовая, значения переживают перезаход
 -- v4.7.19: Больше настроек оформления: две новые темы (Ocean, Sand), цвета и размер подписей, плотность строк, ширина и яркость панели папок, приглушение неактивных вкладок, позиция, размер и цвет HUD
@@ -86,7 +87,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.21" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.22" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -6444,7 +6445,10 @@ local function startMain()
 	aSlider("HUD horizontal position", "HudX", 0, 1, 0.02, function(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end)
 	aSlider("HUD top offset (px)", "HudY", 0, 400, 4, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
 	aSlider("HUD text size", "HudScale", 0.7, 1.6, 0.05, function(v) return string.format("%.2fx", v) end)
-	table.insert(repaints, (cycleCard(pa, "HUD text color", nextA(), function() return UICFG.HudTone end, function()
+	-- select(2, ...) — берём ВТОРОЙ результат (функцию покраски). Скобки вокруг вызова
+	-- отрезали бы все результаты кроме первого (кнопку), и в repaints попал бы не колбэк:
+	-- покраска падала бы, а вместе с ней и вся раскладка после смены настроек.
+	table.insert(repaints, select(2, cycleCard(pa, "HUD text color", nextA(), function() return UICFG.HudTone end, function()
 		local order = {"Auto", "Accent", "Custom"}
 		UICFG.HudTone = order[(table.find(order, UICFG.HudTone) or 0) % #order + 1]
 		hudLive()

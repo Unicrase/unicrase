@@ -236,9 +236,17 @@ local function newInstance(cls)
             elseif k == "GetPropertyChangedSignal" then
                 return function(self) return mkSignal("prop", self) end
             elseif k == "GetAttribute" then
-                return function(self) return nil end
+                -- настоящие атрибуты: логика страниц хранит в них выданный размер
+                return function(self, name)
+                    local a = rawget(self, "__attr")
+                    return a and a[name] or nil
+                end
             elseif k == "SetAttribute" then
-                return function(self) end
+                return function(self, name, value)
+                    local a = rawget(self, "__attr")
+                    if type(a) ~= "table" then a = {}; rawset(self, "__attr", a) end
+                    a[name] = value
+                end
             elseif k == "IsDescendantOf" then
                 return function(self) return true end
             elseif k == "GetPlayers" then
