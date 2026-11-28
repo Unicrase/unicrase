@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.14: Добавлен Instant aim: цель в FOV — прицел сразу на ней, без плавного доворота и без перелёта (Speed и Smoothness гаснут, Sticker продолжает удерживать). Переключатель рядом с тремя ползунками
 -- v4.7.13: наводка разделена на три независимых параметра, старые Smoothness и Sticky переезжают сами.
 --         Speed — базовая скорость доворота (градусы/с); Smoothness — мягкость кривой, скорость
 --         доворота плавно догоняет нужную (нет рывков); Sticker — сила удержания цели: мёртвая зона,
@@ -78,7 +79,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.13" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.14" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -472,6 +473,9 @@ ShowFOV = true, DebugHUD = true,
 -- Наводка = три независимых параметра: Speed (базовая скорость), Smoothness (мягкость
 -- кривой и отсутствие рывков), Sticker (сила удержания цели после захвата).
 Speed = 0.16, Smoothness = 0.5, Sticker = 0.7, Prediction = 0.1, MaxDistance = 500,
+-- Мгновенная наводка: цель в круге → камера сразу встаёт на неё (Speed/Smoothness не работают),
+-- но строго на упреждённую точку: перелёта нет. Sticker продолжает удерживать цель.
+InstantAim = false,
 -- RCS (Recoil Control System): возвращает камеру к точке прицела после отдачи и (по желанию) гасит её
 Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
@@ -2338,6 +2342,7 @@ helpUI.info = {
  ["Aim smoothness"] = {"Мягкость движения: выше — прицел разгоняется и останавливается плавно, без рывков. 0 — резкий мгновенный отклик, скорость при этом не меняется.", "Motion softness: higher accelerates and settles smoothly, without jerks. 0 is an instant response; the speed itself does not change."},
  ["Manual predict (sec)"] = {"Ручное упреждение в секундах.", "Manual prediction time in seconds."},
  ["Auto predict bias (ms)"] = {"Поправка автоматического упреждения в миллисекундах.", "Automatic prediction bias in milliseconds."},
+ ["Instant aim"] = {"Мгновенная наводка: как только цель попала в круг, прицел сразу встаёт на неё, без плавного доворота. Speed и Smoothness при этом не работают, перелёта нет. Sticker продолжает удерживать цель.", "Instant aim: as soon as a target enters the circle the crosshair snaps onto it, no smooth turn. Speed and Smoothness are ignored, and there is no overshoot. Sticker still holds the target."},
  ["Sticker (hold on target)"] = {"Сила удержания: выше — прицел плотнее держится за цель, сильнее сопротивляется уводу и не перескакивает на соседние цели. 0 — легко срывается с цели.", "Hold strength: higher keeps the crosshair on the target, resists your own drag and never jumps to neighbours. 0 releases the target easily."},
  ["Aim max distance"] = {"Максимальная дистанция цели для наводки, студы.", "Maximum target distance for aim assist, in studs."},
  ["ESP max distance"] = {"Максимальная дистанция, на которой ESP показывает цели.", "Maximum distance at which ESP shows targets."},
@@ -3288,13 +3293,15 @@ local function buildAim(page, api)
 		table.insert(refreshers, paint)
 	end
 
+	local aimSliderCards = {} -- [key] = карточка ползунка: гаснет при мгновенной наводке
 	local function slider(title, key, min, max, step, decimals)
 		local fmt = "%." .. (decimals or 0) .. "f"
-		local _, paint = sliderCard(tgt, title, nextOrder(), min, max,
+		local card, paint = sliderCard(tgt, title, nextOrder(), min, max,
 			function() return A[key] end,
 			function(v) A[key] = math.clamp(tonumber(string.format("%.4f", v)), min, max) end,
 			function(v) return string.format(fmt, v) end,
 			step)
+		aimSliderCards[key] = card
 		table.insert(refreshers, paint)
 	end
 
@@ -3307,6 +3314,23 @@ local function buildAim(page, api)
 	slider("Aim speed", "Speed", 0.01, 1, 0.01, 2)
 	slider("Aim smoothness", "Smoothness", 0, 1, 0.05, 2)
 	slider("Sticker (hold on target)", "Sticker", 0, 1, 0.05, 2)
+	-- Мгновенная наводка: ползунки скорости и плавности гаснут — они на неё не влияют
+	local function dimAimCard(key, dim)
+		local card = aimSliderCards[key]
+		if not (card and card.Parent) then return end
+		for _, d in card:GetDescendants() do
+			-- подпись гасим, значение справа оставляем: видно, какое число выставлено
+			if d:IsA("TextLabel") and d.Name ~= "Value" then d.TextTransparency = dim end
+		end
+	end
+	local function paintInstant()
+		local dim = A.InstantAim and 0.55 or 0
+		dimAimCard("Speed", dim)
+		dimAimCard("Smoothness", dim)
+	end
+	api.paintInstant = paintInstant
+	chips({{"Instant aim", "InstantAim", function(v) A.InstantAim = v; NX.turn = 0; paintInstant(); refreshAll(true) end,
+		"Мгновенный доворот: цель в круге — прицел сразу на ней, без плавности и перелёта (Speed и Smoothness не работают)"}})
 	chips({
 		{"Auto predict", "AutoPredict"},
 		{"Adv predict", "AdvPredict", nil, "Скорость, ускорение, прыжок/падение цели и падение пули (нужны BulletSpeed + BulletGravity)"},
@@ -4741,6 +4765,18 @@ local function buildAim(page, api)
 			end
 		end
 		NX.aimPrev = dirNow
+		-- INSTANT AIM: цель в круге — камера сразу встаёт на неё, без плавного доворота.
+		-- Доворачиваем ровно на текущую ошибку и не больше: перелёта быть не может, потому что
+		-- следующий кадр начинает с нуля, а не с накопленной скорости (NX.turn обнуляется).
+		if A.InstantAim then
+			NX.turn, NX.turnT = 0, now
+			if axis.Magnitude > 1e-6 and angle > math.rad(0.02) then
+				local cfI = camera.CFrame
+				camera.CFrame = CFrame.new(cfI.Position) * CFrame.fromAxisAngle(axis.Unit, angle) * (cfI - cfI.Position)
+			end
+			NX.aimPrev = camera.CFrame.LookVector
+			return
+		end
 		-- SPEED: максимальная скорость доворота в градусах в секунду. Вплотную к цели она плавно
 		-- падает до нуля — мягкая посадка без перелёта и колебаний. STICKER расширяет эту зону
 		-- (микро-дрожь гасится), но только у самой цели: пока ошибка больше зоны, доворот полный,
@@ -6485,6 +6521,7 @@ local function startMain()
 
 	paintToggle(false)
 	paintSeg(false)
+	if aim and aim.paintInstant then aim.paintInstant() end
 	refreshPicker()
 	show(UICFG.Tab)
 	applyLook()

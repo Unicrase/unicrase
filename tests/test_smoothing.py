@@ -156,3 +156,39 @@ class ParametersDoNotConflict(unittest.TestCase):
         self.assertIn("-NX.userPitch * 0.2 * sticker", TEXT)
         yaw = abs(float(0.75))
         self.assertLess(yaw, 1.0, "удержание не должно отменять управление целиком")
+
+
+class InstantAim(unittest.TestCase):
+    """Мгновенная наводка: цель в FOV → прицел сразу на ней, но без перелёта."""
+
+    def setUp(self):
+        self.core = between("\t\t-- INSTANT AIM: цель в круге", "\t\t-- SPEED: максимальная скорость")
+
+    def test_setting_exists_and_is_switchable(self):
+        self.assertIn("InstantAim = false", TEXT, "по умолчанию выключено")
+        self.assertIn('{"Instant aim", "InstantAim"', TEXT, "переключатель в папке Aim")
+
+    def test_switch_sits_next_to_the_three_parameters(self):
+        aim_ui = between("-- ===== UI папок Aim / Targets / Hitbox / FOV =====", "-- ===== Координаты и точка наведения")
+        sticker = aim_ui.index('"Sticker (hold on target)"')
+        instant = aim_ui.index('"Instant aim"')
+        self.assertLess(instant - sticker, 1000, "переключатель должен стоять рядом со Speed/Smoothness/Sticker")
+        self.assertNotIn("section(", aim_ui[sticker:instant], "без нового раздела: та же группа настроек")
+
+    def test_turn_lands_exactly_on_the_target(self):
+        """Шаг = текущая ошибка угла: больше повернуть некуда, перелёта быть не может."""
+        self.assertIn("CFrame.fromAxisAngle(axis.Unit, angle)", self.core)
+        self.assertNotIn("angle * ", self.core, "никаких долей и множителей — ровно на цель")
+        self.assertIn("NX.turn, NX.turnT = 0, now", self.core,
+                      "накопленная скорость обнуляется, иначе следующий кадр начнётся рывком")
+
+    def test_instant_skips_speed_and_smoothness(self):
+        self.assertIn("if A.InstantAim then", self.core)
+        self.assertIn("return", self.core)
+        core_main = between("\t\t-- SPEED: максимальная скорость", "\t\t-- запоминаем, где мы ОСТАВИЛИ камеру")
+        self.assertNotIn("InstantAim", core_main, "плавная ветка не должна читать мгновенную настройку")
+
+    def test_sticker_still_holds_the_target(self):
+        """Мгновенный доворот не отменяет удержание: Sticker работает до и после него."""
+        self.assertIn("local sticker = math.clamp(A.Sticker, 0, 1)", TEXT)
+        self.assertIn("local keep = 1 - math.clamp(A.Sticker, 0, 1) * 0.49", TEXT)
