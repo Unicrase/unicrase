@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.18: ИСПРАВЛЕНО сохранение: при каждом запуске ESP принудительно включался, Aim выключался, и сохранённые настройки затирались. Запись теперь не зависит от ESP, есть статус save в HUD
 -- v4.7.17: FOV теперь в пикселях, а не в процентах экрана: радиус круга и область выбора цели 5–360 px, то же для радиуса удержания и Dynamic FOV. Старые сейвы переводятся автоматически
 -- v4.7.16: FPS unlock снимает лимит клиента по-настоящему: сеттер частоты + FFlag планировщика + настройки игры, «Max» как большое число, честный статус («нет доступа» вместо ложного «включено»), возврат лимита при выгрузке. Убран мёртвый код: CIRCLE_COLORS
 -- v4.7.15: Instant aim: угол мгновенного доворота теперь выбирается ползунком (1–180°, по умолчанию 30°). Дальше угла — обычный плавный доворот, камера не щёлкает через пол-экрана
@@ -82,7 +83,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.17" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.18" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -782,17 +783,28 @@ local alive = true
 local friendCache, NpcWords = {}, {}
 local FILE = "TH_Settings.json"
 local canFile = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
-local lastSaved = ""
+local lastSaved, savedPath = "", nil
+-- статус для диагностики: видно, куда сохраняем и получилось ли вообще
+local function saveStatus() return savedPath, canFile end
 local function serialize() return HttpService:JSONEncode({CFG = CFG, col = col, pset = pset, AIM = AIMCFG, UI = UICFG}) end
 local function saveNow()
-	if not canFile then return end
+	if not canFile then GLB.SaveError = "нет writefile/readfile (обычный клиент Roblox)" return end
 	local ok, s = pcall(serialize)
-	if ok and s ~= lastSaved then
-		lastSaved = s
-		-- на некоторых сборках writefile ждёт полный путь: запоминаем, какой вариант сработал
-		if not pcall(writefile, FILE, s) and type(getworkspace) == "function" then
-			pcall(writefile, getworkspace() .. FILE, s)
-		end
+	if not ok then GLB.SaveError = "сериализация: " .. tostring(s) return end
+	if s == lastSaved then return end -- ничего не изменилось
+	-- путь: сначала просто имя файла, затем папка workspace (некоторые сборки требуют полный путь)
+	local first = savedPath or FILE
+	local okW = pcall(writefile, first, s)
+	if not okW and type(getworkspace) == "function" then
+		local full = getworkspace() .. FILE
+		okW = pcall(writefile, full, s)
+		if okW then savedPath = full end
+	end
+	if okW then
+		savedPath = savedPath or first
+		lastSaved, GLB.SaveError = s, nil
+	else
+		GLB.SaveError = "writefile не сработал"
 	end
 end
 local function deepCopy(t)
@@ -857,8 +869,10 @@ if canFile then
 		end
 	end)
 end
-CFG.On = true
-AIMCFG.Enabled = false
+-- Раньше здесь жёстко включался ESP и выключался Aim при КАЖДОМ запуске: включённые настройки
+-- после перезахода возвращались в OFF, и это выглядело как «настройки не сохраняются».
+-- Теперь значения берутся из сейва; при первом запуске (файла нет) работают дефолты ниже.
+
 if AIMCFG.TargetPart ~= "Torso" and not V4.SLOT[AIMCFG.TargetPart] then AIMCFG.TargetPart = "Head" end
 V4.normalizeParts(AIMCFG, true)
 if not table.find({"Auto", "Center", "Touch", "Custom", "Crosshair"}, AIMCFG.AimMode) then AIMCFG.AimMode = "Center" end
@@ -4825,7 +4839,15 @@ local function buildAim(page, api)
 				(A.Rcs and (" | RCS " .. math.floor(A.RcsStrength * 100 + 0.5) .. "%" .. (A.RcsSuppress and " no-kick" or "")) or "")
 				.. (lockedModel and " | LOCK" or "")
 				.. (os.clock() - srvT < 4 and (" | srv: " .. srvCode) or ""), off, pickMs, shotsSent)
-			if A.DynFov then hud.Text ..= string.format(" | fov %.1f%%", NX.dynR) end
+			if A.DynFov then hud.Text ..= string.format(" | fov %dpx", math.floor(NX.dynR + 0.5)) end
+			-- сохранение: «saved» значит файл пишется, иначе видно причину
+			if not canFile then
+				hud.Text ..= " | save: нет доступа к файлам"
+			elseif GLB.SaveError then
+				hud.Text ..= " | save: " .. GLB.SaveError
+			else
+				hud.Text ..= " | save: ok"
+			end
 		end
 
 		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
@@ -5331,6 +5353,7 @@ local function startMain()
 	local isOpen = false
 	local function setOpen(s)
 		isOpen = s
+		if not s then saveNow() end -- сворачивание окна = сохранить сразу, не дожидаясь кадра ESP
 		local k = fit()
 		if s then applySize() end
 		if aim then aim.preview(s and curTab == "FOV") end
@@ -6623,9 +6646,11 @@ local function startMain()
 	-- ===== События =====
 	movable(openBtn, openBtn, function() setOpen(true) end, function() clampGui(openBtn) end)
 	movable(titleBar, panel, nil, commitPanel, function() return not chrome.maximized end)
-	on(chrome.min.Activated, function() setOpen(false) end)
+	on(chrome.min.Activated, function() setOpen(false); saveNow() end)
 	on(LP:GetPropertyChangedSignal("Team"), function() if CFG.TeamCheck then updAll() else refreshHL() end end)
 	on(RS.Heartbeat, frame)
+	-- Автосохранение не зависит от ESP: ниже пишем при закрытии и сворачивании меню.
+	-- Раньше запись жила только в кадровом цикле ESP и при выключенном ESP не происходила.
 	on(Players.PlayerAdded, track)
 	on(Players.PlayerRemoving, untrack)
 	on(Workspace.DescendantAdded, function(d)
