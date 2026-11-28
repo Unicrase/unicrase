@@ -1,10 +1,13 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.9: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
+-- v4.7.10: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
 --         Наводка — ровно формула 4.2: упреждение скорость × задержка (до 50 студов, без множителя
 --         и без ограничения долей дистанции), доворот angle × alpha, предел 900°/с, мёртвая зона 0.08°.
 --         Убраны целиком: Silent aim (и Select radius), триггербот (Trigger delay / Trigger tolerance)
 --         и проверки CHECKS в Targets (Invuln / Flash / Smoke). Папки Trigger больше нет: Multipoint
 --         с его частями тела переехал в папку Aim. Наводка, ESP, RCS, Hitbox, FOV, цвета и поиск — как были.
+--         ИСПРАВЛЕНО «подсвечивает не всех»: у Roblox лимит 31 Highlight на клиенте, и выключенный
+--         (Enabled = false) тоже занимает слот. Теперь экземпляр живёт только у видимой цели и
+--         удаляется, когда цель скрыта (Limit nearest / MaxDist / HideDead / Hl OFF).
 --
 -- УСТАНОВКА: один обычный Script в ServerScriptService (RunContext не трогать).
 -- Скрипт создаёт клиентскую копию в PlayerScripts каждого игрока.
@@ -58,7 +61,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.9" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.10" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -1582,7 +1585,7 @@ function TC.line(f, a, b, c)
 	f.BackgroundColor3, f.Visible = c, true
 end
 function TC.draw(o, char, vis, cam)
-	local fill = o.h.FillColor -- если Team Colors для цели не действует, линии берут цвет заливки
+	local fill = o.fill or Color3.fromHSV(0, 0, 1) -- если Team Colors для цели не действует, линии берут цвет заливки
 	if CFG.Tracers and vis and cam and o.root then
 		local p, inView = cam:WorldToViewportPoint(o.root.Position)
 		if inView then
@@ -1704,9 +1707,35 @@ local function allowed(plr, char)
 end
 
 -- приоритет цвета: персональный > отметка > друг > цвет команды > обычный
+-- Roblox держит максимум 31 одновременный Highlight на клиенте, причём ВЫКЛЮЧЕННЫЙ
+-- (Enabled = false) тоже занимает слот. Поэтому держим экземпляры не у всех
+-- отслеживаемых персонажей, а только у видимых: лишние гасим и удаляем, при
+-- необходимости создаём заново. Иначе подсветка молча пропадает у части целей.
+local function hlSet(char, o, on)
+	if on then
+		if not (o.h and o.h.Parent) then
+			o.h = new("Highlight", {
+			Name = "TH", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+			FillTransparency = 1, OutlineTransparency = 1,
+		}, char)
+		end
+	elseif o.h then
+		if o.h.Parent then o.h:Destroy() end
+		o.h = nil
+	end
+end
+
+local function paintHL(o)
+	local h = o.h
+	if not (h and h.Parent) then return end
+	h.FillColor = o.fill or Color3.fromHSV(0, 0.75, 0.92)
+	h.OutlineColor = o.line or Color3.fromHSV(0, 0, 1)
+	h.FillTransparency = 1 - alphaFor(o.plr, "Fill", CFG.Fill, 0.45)
+	h.OutlineTransparency = 1 - alphaFor(o.plr, "Outline", CFG.Outline, 0.8)
+end
+
 local function refreshHL()
 	for _, o in esp do
-		local h = o.h
 		local fc = pcol(o.plr, "Fill")
 		if not fc then
 			local tcf = TC.get(o.plr, "Team")
@@ -1727,10 +1756,9 @@ local function refreshHL()
 				fc = tcf or hsv(col.NPC)
 			end
 		end
-		h.FillColor = fc
-		h.OutlineColor = pcol(o.plr, "Outline") or TC.get(o.plr, "Box") or hsv(col.Outline)
-		h.FillTransparency = 1 - alphaFor(o.plr, "Fill", CFG.Fill, 0.45)
-		h.OutlineTransparency = 1 - alphaFor(o.plr, "Outline", CFG.Outline, 0.8)
+		o.fill = fc
+		o.line = pcol(o.plr, "Outline") or TC.get(o.plr, "Box") or hsv(col.Outline)
+		paintHL(o)
 	end
 end
 
@@ -1754,13 +1782,17 @@ local function unhl(char, fade)
 	if o.hb then o.hb:Destroy() end
 	if o.tr then o.tr:Destroy() end
 	for _, f in o.sk or {} do f:Destroy() end
-	if fade and CFG.Anim then
-		local t = TS:Create(o.h, TweenInfo.new(0.25), {FillTransparency = 1, OutlineTransparency = 1})
-		t.Completed:Once(function() o.h:Destroy() end)
-		t:Play()
-	else
-		o.h:Destroy()
+	local h = o.h
+	if h and h.Parent then
+		if fade and CFG.Anim then
+			local t = TS:Create(h, TweenInfo.new(0.25), {FillTransparency = 1, OutlineTransparency = 1})
+			t.Completed:Once(function() if h.Parent then h:Destroy() end end)
+			t:Play()
+		else
+			h:Destroy()
+		end
 	end
+	o.h = nil
 end
 
 local function dohl(char, plr)
@@ -1769,14 +1801,7 @@ local function dohl(char, plr)
 	if not allowed(plr, char) then return end
 	local o = {plr = plr}
 	esp[char] = o
-	o.h = new("Highlight", {
-		Name = "TH", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
-		FillTransparency = 1, OutlineTransparency = 1,
-	}, char)
-	refreshHL()
-	local ft, ot = 1 - alphaFor(plr, "Fill", CFG.Fill, 0.45), 1 - alphaFor(plr, "Outline", CFG.Outline, 0.8)
-	o.h.FillTransparency, o.h.OutlineTransparency = 1, 1
-	tween(o.h, TweenInfo.new(0.25), {FillTransparency = ft, OutlineTransparency = ot})
+	refreshHL() -- считает цвет в o.fill / o.line; сам Highlight создаст frame() у видимых
 	local function setup()
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		local root = RIG.root(char)
@@ -1947,15 +1972,21 @@ local function frame()
 		if list and not far then table.insert(list, o) end
 		local limited = CFG.Limit and (o.rank or 0) > CFG.LimitN
 		local vis = not far and not limited and (not CFG.HideDead or RIG.alive(char))
-		setp(o.h, "Enabled", pv(o.plr, "Hl", CFG.Hl) and vis)
+		-- Highlight создаём только для видимых целей: у Roblox лимит 31 экземпляр,
+		-- и выключенный тоже занимает слот (иначе подсветка пропадает у части целей)
+		local want = (pv(o.plr, "Hl", CFG.Hl) and vis) and true or false
+		hlSet(char, o, want)
 		local hum = o.hum
 		local f = hum and math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) or 1
 		local marked = o.plr and marks[o.plr.UserId] == "Mark"
 		local ps = psOf(o.plr)
 		local custom = ps and ps.cols and ps.cols.Fill
-		if not marked and not custom then
-			if CFG.HPColor and hum then o.h.FillColor = Color3.fromHSV(f * 0.33, 0.85, 0.95) end
-			if rb then o.h.FillColor = rb end
+		if want and not marked and not custom then
+			local fc = o.fill
+			if CFG.HPColor and hum then fc = Color3.fromHSV(f * 0.33, 0.85, 0.95) end
+			if rb then fc = rb end
+			-- здоровье и радуга меняются каждый кадр: перекрашиваем, только если цвет реально другой
+			if o.h and fc and o.h.FillColor ~= fc then o.h.FillColor = fc end
 		end
 		if CFG.Tracers or CFG.Skeleton or o.tr or o.sk then
 			local okT, eT = pcall(TC.draw, o, char, vis, cam)
