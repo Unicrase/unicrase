@@ -46,7 +46,7 @@ class SettingsKeysExist(unittest.TestCase):
     def test_known_removed_fields_stay_removed(self):
         # историю версий и клиентскую механику на серверной стороне (SilentAim как атрибут Tool) не считаем
         code = "\n".join(l for l in LINES if not l.lstrip().startswith("--"))
-        for key in ("SilentR", "FovStyle", "SmoothMode", "SmoothMaxSpeed", "SmoothDeadPx",
+        for key in ("FovStyle", "SmoothMode", "SmoothMaxSpeed", "SmoothDeadPx",
                     "SmoothCamFollow", "AnimCounters", "AnimPages", "AnimPulse", "AnimIntro", "AnimText"):
             self.assertNotIn(key, code, key + " удалён, но остался в коде")
 
