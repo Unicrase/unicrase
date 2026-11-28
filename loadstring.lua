@@ -1,5 +1,9 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.7: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
+-- v4.7.8: ИСПРАВЛЕНО падение при открытии Aim: «attempt to iterate over a nil value» — список палитры остался глобалом PAL вместо GLB.PAL после пересборки файла. Плюс защита от второго падения того же класса: карточки RCS больше не попадают в refreshers (рендер-шаг падал с «attempt to call a table value»), а refreshAll проверяет тип и не роняет кадр. Версия в меню и на экране ключа теперь берётся из GLB.BUILD
+-- v4.7.8: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
+--         ИСПРАВЛЕНИЕ: падение «attempt to iterate over a nil value» при открытии Aim — глобал PAL
+--         остался без GLB-префикса; карточки RCS больше не попадают в refreshers (рендер-шаг падал
+--         с «attempt to call a table value»); refreshAll проверяет тип и не роняет кадр.
 --         Наводка — ровно формула 4.2: упреждение скорость × задержка (до 50 студов, без множителя
 --         и без ограничения долей дистанции), доворот angle × alpha, предел 900°/с, мёртвая зона 0.08°.
 --         Вернулось из 4.2: Silent aim и Select radius, Lock release radius, Trigger delay/tolerance,
@@ -59,7 +63,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.7" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.8" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -929,7 +933,7 @@ GLB.floatScales = setmetatable({}, {__mode = "k"})
 -- цвета палитры хранятся по имени, чтобы смена темы доезжала до hover-состояний
 local function nameOf(c)
 	if typeof(c) ~= "Color3" then return c end
-	for _, k in PAL do
+	for _, k in GLB.PAL do
 		if C[k] == c then return k end
 	end
 	return c
@@ -3058,7 +3062,17 @@ local function buildAim(page, api)
 		if i == dragInput or i.UserInputType == Enum.UserInputType.MouseButton1 then dragInput = nil end
 	end)
 	local refreshers = {}
-	local function refreshAll(anim) for _, fn in refreshers do fn(anim) end end
+	-- Перерисовка всех элементов панели Aim. В refreshers обязаны лежать ФУНКЦИИ:
+	-- если туда попадёт карточка (таблица), вызов падал бы с «attempt to call a table value»
+	-- прямо в рендер-шаге, и меню переставало отвечать. Проверка типа дешевле падения.
+	local function refreshAll(anim)
+		for _, fn in refreshers do
+			if type(fn) == "function" then
+				local ok, err = pcall(fn, anim)
+				if not ok and not NX.warnRefresh then NX.warnRefresh = true warn("[Enkaisy] refresh error: " .. tostring(err)) end
+			end
+		end
+	end
 	local function paintQuick(anim)
 		local o = A.Enabled
 		quick.Visible = A.ShowButton and not editing
@@ -3196,13 +3210,11 @@ local function buildAim(page, api)
 		function() return A.RcsStrength end,
 		function(v) A.RcsStrength = math.clamp(tonumber(string.format("%.4f", v)), 0, 1) end,
 		function(v) return string.format("%.0f%%", v * 100) end, 0.05)
-	table.insert(refreshers, strengthCard)
 	table.insert(rcsSlaves, strengthCard)
 	local smoothCard = sliderCard(tgt, "RCS smoothness", nextOrder(), 0, 1,
 		function() return A.RcsSmooth end,
 		function(v) A.RcsSmooth = math.clamp(tonumber(string.format("%.4f", v)), 0, 1) end,
 		function(v) return v < 0.01 and "instant" or string.format("%.2f", v) end, 0.05)
-	table.insert(refreshers, smoothCard)
 	table.insert(rcsSlaves, smoothCard)
 	table.insert(refreshers, paintRcs)
 
@@ -5887,7 +5899,7 @@ local function startMain()
 	local function setTheme(name)
 		if name ~= "Custom" and not THEMES[name] then return end
 		local old = {}
-		for _, k in PAL do old[C[k]:ToHex()] = k end
+		for _, k in GLB.PAL do old[C[k]:ToHex()] = k end
 		UICFG.Theme = name
 		applyPalette(name)
 		local function swap(inst, prop)

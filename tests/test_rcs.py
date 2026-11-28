@@ -82,6 +82,18 @@ class RcsUi(unittest.TestCase):
         self.assertIn("local dim = A.Rcs and 0 or 0.55", self.aim_ui)
         self.assertIn("table.insert(rcsSlaves, suppressCard)", self.aim_ui)
 
+    def test_cards_never_go_into_refreshers(self):
+        """В refreshers только функции: карточка (таблица) роняла рендер-шаг.
+
+        Реальный баг 4.7.7: `table.insert(refreshers, strengthCard)` вызывал
+        refreshAll -> fn(anim) -> «attempt to call a table value», и меню падало
+        при открытии вкладки Aim. Разрешены только *_paint* функции и обёртки.
+        """
+        for line in self.aim_ui.split("\n"):
+            if "table.insert(refreshers," in line:
+                arg = line.split("table.insert(refreshers,", 1)[1].rstrip(" )").strip()
+                self.assertNotIn("Card", arg, "в refreshers попала карточка: " + line.strip())
+
     def test_cards_have_bilingual_help(self):
         self.assertIn('["RCS (recoil control)"] = {', TEXT)
         self.assertIn('["RCS strength"] = {', TEXT)
