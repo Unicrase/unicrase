@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.15: Instant aim: угол мгновенного доворота теперь выбирается ползунком (1–180°, по умолчанию 30°). Дальше угла — обычный плавный доворот, камера не щёлкает через пол-экрана
 -- v4.7.14: Instant aim — цель в FOV, прицел сразу на ней: без плавного доворота и без перелёта; Скорость и плавность гаснут, Sticker держит.
 -- v4.7.13: наводка разделена на три независимых параметра, старые Smoothness и Sticky переезжают сами.
 --         Speed — базовая скорость доворота (градусы/с); Smoothness — мягкость кривой, скорость
@@ -79,7 +80,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.14" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.15" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -475,7 +476,9 @@ ShowFOV = true, DebugHUD = true,
 Speed = 0.16, Smoothness = 0.5, Sticker = 0.7, Prediction = 0.1, MaxDistance = 500,
 -- Мгновенная наводка: цель в круге → камера сразу встаёт на неё (Speed/Smoothness не работают),
 -- но строго на упреждённую точку: перелёта нет. Sticker продолжает удерживать цель.
-InstantAim = false,
+-- InstantAimMax — предел мгновенного доворота в градусах: дальше этой ошибки доворот идёт
+-- обычным плавным путём (сильная отдача/разворот не «щёлкают» камерой через пол-экрана).
+InstantAim = false, InstantAimMax = 30,
 -- RCS (Recoil Control System): возвращает камеру к точке прицела после отдачи и (по желанию) гасит её
 Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
@@ -807,6 +810,7 @@ else
 	AIMCFG.Sticker = tonumber(AIMCFG.Sticker) or 0.7
 end
 AIMCFG.Sticker = math.clamp(AIMCFG.Sticker, 0, 1)
+AIMCFG.InstantAimMax = math.clamp(tonumber(AIMCFG.InstantAimMax) or 30, 1, 180)
 AIMCFG.Prediction = math.clamp(AIMCFG.Prediction, 0, 0.6)
 AIMCFG.LeadBias = math.clamp(AIMCFG.LeadBias, 0, 300)
 AIMCFG.MaxDistance = math.clamp(AIMCFG.MaxDistance, 50, 2000)
@@ -2342,7 +2346,8 @@ helpUI.info = {
  ["Aim smoothness"] = {"Мягкость движения: выше — прицел разгоняется и останавливается плавно, без рывков. 0 — резкий мгновенный отклик, скорость при этом не меняется.", "Motion softness: higher accelerates and settles smoothly, without jerks. 0 is an instant response; the speed itself does not change."},
  ["Manual predict (sec)"] = {"Ручное упреждение в секундах.", "Manual prediction time in seconds."},
  ["Auto predict bias (ms)"] = {"Поправка автоматического упреждения в миллисекундах.", "Automatic prediction bias in milliseconds."},
- ["Instant aim"] = {"Мгновенная наводка: как только цель попала в круг, прицел сразу встаёт на неё, без плавного доворота. Speed и Smoothness при этом не работают, перелёта нет. Sticker продолжает удерживать цель.", "Instant aim: as soon as a target enters the circle the crosshair snaps onto it, no smooth turn. Speed and Smoothness are ignored, and there is no overshoot. Sticker still holds the target."},
+ ["Instant aim"] = {"Мгновенная наводка: как только цель попала в круг, прицел сразу встаёт на неё, без плавного доворота. Speed и Smoothness при этом не работают, перелёта нет. Ниже — угол, в пределах которого доворот мгновенный. Sticker продолжает удерживать цель.", "Instant aim: as soon as a target enters the circle the crosshair snaps onto it, no smooth turn. Speed and Smoothness are ignored, and there is no overshoot. Sticker still holds the target."},
+ ["Instant aim angle (deg)"] = {"Предел мгновенного доворота: если цель ближе этого угла — прицел встаёт на неё сразу; если дальше (например, после сильной отдачи) — доводит обычным плавным путём.", "Instant turn limit: within this angle the crosshair snaps onto the target at once; beyond it (e.g. after heavy recoil) it turns smoothly as usual."},
  ["Sticker (hold on target)"] = {"Сила удержания: выше — прицел плотнее держится за цель, сильнее сопротивляется уводу и не перескакивает на соседние цели. 0 — легко срывается с цели.", "Hold strength: higher keeps the crosshair on the target, resists your own drag and never jumps to neighbours. 0 releases the target easily."},
  ["Aim max distance"] = {"Максимальная дистанция цели для наводки, студы.", "Maximum target distance for aim assist, in studs."},
  ["ESP max distance"] = {"Максимальная дистанция, на которой ESP показывает цели.", "Maximum distance at which ESP shows targets."},
@@ -3327,10 +3332,13 @@ local function buildAim(page, api)
 		local dim = A.InstantAim and 0.55 or 0
 		dimAimCard("Speed", dim)
 		dimAimCard("Smoothness", dim)
+		-- предел угла имеет смысл только при включённой мгновенной наводке
+		dimAimCard("InstantAimMax", A.InstantAim and 0 or 0.55)
 	end
 	api.paintInstant = paintInstant
 	chips({{"Instant aim", "InstantAim", function(v) A.InstantAim = v; NX.turn = 0; paintInstant(); refreshAll(true) end,
 		"Мгновенный доворот: цель в круге — прицел сразу на ней, без плавности и перелёта (Speed и Smoothness не работают)"}})
+	slider("Instant aim angle (deg)", "InstantAimMax", 1, 180, 5, 0)
 	chips({
 		{"Auto predict", "AutoPredict"},
 		{"Adv predict", "AdvPredict", nil, "Скорость, ускорение, прыжок/падение цели и падение пули (нужны BulletSpeed + BulletGravity)"},
@@ -4768,14 +4776,19 @@ local function buildAim(page, api)
 		-- INSTANT AIM: цель в круге — камера сразу встаёт на неё, без плавного доворота.
 		-- Доворачиваем ровно на текущую ошибку и не больше: перелёта быть не может, потому что
 		-- следующий кадр начинает с нуля, а не с накопленной скорости (NX.turn обнуляется).
+		-- Предел InstantAimMax: большая ошибка (сильная отдача, разворот на 180°) идёт обычным
+		-- плавным путём — камера не «щёлкает» через пол-экрана и не теряет управление.
 		if A.InstantAim then
-			NX.turn, NX.turnT = 0, now
-			if axis.Magnitude > 1e-6 and angle > math.rad(0.02) then
-				local cfI = camera.CFrame
-				camera.CFrame = CFrame.new(cfI.Position) * CFrame.fromAxisAngle(axis.Unit, angle) * (cfI - cfI.Position)
+			local limit = math.rad(math.clamp(A.InstantAimMax, 1, 180))
+			if angle <= limit then
+				NX.turn, NX.turnT = 0, now
+				if axis.Magnitude > 1e-6 and angle > math.rad(0.02) then
+					local cfI = camera.CFrame
+					camera.CFrame = CFrame.new(cfI.Position) * CFrame.fromAxisAngle(axis.Unit, angle) * (cfI - cfI.Position)
+				end
+				NX.aimPrev = camera.CFrame.LookVector
+				return
 			end
-			NX.aimPrev = camera.CFrame.LookVector
-			return
 		end
 		-- SPEED: максимальная скорость доворота в градусах в секунду. Вплотную к цели она плавно
 		-- падает до нуля — мягкая посадка без перелёта и колебаний. STICKER расширяет эту зону

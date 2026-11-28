@@ -192,3 +192,31 @@ class InstantAim(unittest.TestCase):
         """Мгновенный доворот не отменяет удержание: Sticker работает до и после него."""
         self.assertIn("local sticker = math.clamp(A.Sticker, 0, 1)", TEXT)
         self.assertIn("local keep = 1 - math.clamp(A.Sticker, 0, 1) * 0.49", TEXT)
+
+
+class InstantAimAngle(unittest.TestCase):
+    """Предел мгновенного доворота выбирается ползунком, а не зашит константой."""
+
+    def test_angle_is_a_setting_with_default(self):
+        self.assertIn("InstantAimMax = 30", TEXT)
+        self.assertIn("AIMCFG.InstantAimMax = math.clamp(tonumber(AIMCFG.InstantAimMax) or 30, 1, 180)", TEXT)
+
+    def test_slider_sits_right_under_the_switch(self):
+        aim_ui = between("-- ===== UI папок Aim / Targets / Hitbox / FOV =====", "-- ===== Координаты и точка наведения")
+        switch = aim_ui.index('"Instant aim"')
+        angle = aim_ui.index('slider("Instant aim angle (deg)", "InstantAimMax"')
+        self.assertLess(angle - switch, 400, "ползунок угла — сразу под переключателем")
+
+    def test_core_uses_the_setting_as_the_limit(self):
+        core = between("\t\t-- INSTANT AIM: цель в круге", "\t\t-- SPEED: максимальная скорость")
+        self.assertIn("local limit = math.rad(math.clamp(A.InstantAimMax, 1, 180))", core)
+        self.assertIn("if angle <= limit then", core)
+        self.assertNotIn("math.rad(30)", core, "угол не должен быть зашит числом")
+
+    def test_beyond_the_limit_the_normal_smooth_path_runs(self):
+        """За пределом угла мгновенная ветка не срабатывает — дальше идёт плавный доворот."""
+        core = between("\t\t-- INSTANT AIM: цель в круге", "\t\t-- SPEED: максимальная скорость")
+        after = core[core.index("if angle <= limit then"):]
+        # внутри ветки есть return; значит при angle > limit управление доходит до SPEED
+        self.assertIn("return", after)
+        self.assertIn("\t\tend\n\t\tend", after)
