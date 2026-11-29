@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.35: ИЗМЕНЕНИЕ РАЗМЕРА МЕНЮ KEYBINDS: добавлена возможность менять размер плавающей панели KEYBINDS двумя способами — (1) перетаскиванием угловой ручки в правом нижнем углу самой панели (меняет ширину 130…340 px и высоту 60…460 px в реальном времени; двойное касание ручки возвращает размер по умолчанию и автовысоту); (2) ползунками в Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП: Keybinds scale (65…160%), Keybinds width (130…340 px) и Keybinds height (Auto / 60…460 px), плюс сброс позиции и размера. Все размеры сохраняются в настройках.
 -- v4.7.34: ЗАЩИТА ИНИЦИАЛИЗАЦИИ AIM + FOV И ИСПРАВЛЕНИЕ ЦВЕТОВ TRIGGERBOT: (1) исправлены оставшиеся несуществующие ключи палитры C.Bg/C.Bdr в панели настройки триггербота TB.init (теперь C.Win/C.Line); (2) циклы Aim (EnkaisyAimAssist) и RCS (EnkaisyRCS) привязываются ДО инициализации дополнительных панелей Triggerbot и Keybinds; (3) TB.buildUI, KB.buildUI, TB.init, KB.init и их перерисовка/выгрузка изолированы в pcall с предупреждением в консоль — любая ошибка в Triggerbot или Keybinds больше никогда не сможет остановить Aim или скрыть круг FOV.
 -- v4.7.33: KEYBINDS: НАСТРАИВАЕМЫЙ СПИСОК ФУНКЦИЙ + ИСПРАВЛЕНО НАЖАТИЕ: (1) исправлен баг с несуществующими ключами палитры C.Bg/C.Bdr (теперь C.Win/C.Line), из-за которого панель KEYBINDS падала при отрисовке и нажатии; (2) панель вынесена в отдельный верхний ScreenGui (DisplayOrder = 101) и использует надёжный обработчик касаний/кликов (InputBegan/InputEnded + Activated с защитой от двойного срабатывания), поэтому каждая функция в панели включается/выключается одним нажатием; (3) теперь можно добавлять и убирать любые из 12 функций (Aim, Trigger, ESP, RCS, Instant Aim, Target Lock, FOV Circle, Hitbox, Head Hitbox, Hitbox ESP, Tracers, Skeleton) как прямо на плавающей панели (кнопка «+» в шапке), так и в Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП, с сохранением списка и клавиш.
 -- v4.7.32: ИСПРАВЛЕН TRIGGERBOT (не стреляет по мёртвым/пропавшим целям) + KEYBINDS МЕНЮ: (1) в RIG.alive добавлена проверка Workspace, состояния HumanoidStateType.Dead, NaN и атрибутов Dead/IsDead; TB.release отпускает ровно тот же канал, что и нажимал (activeChannel), больше не шлёт лишний Click/Activated при отпускании и мгновенно прекращает стрельбу, если цель убита, пропала или умер сам игрок; (2) добавлена плавающая перетаскиваемая панель KEYBINDS (Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП) для быстрого включения Aim, Trigger, ESP и RCS одним касанием или горячей клавишей на клавиатуре.
@@ -104,7 +105,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.34" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.35" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -649,8 +650,9 @@ local UICFG = {
 	-- живут в UICFG, чтобы попадать в сейв и не требовать новых глобальных таблиц.
 	LabelScale = 1, RowDensity = 1, DimTabs = false,
 	SideBright = 1, HudX = 0.5, HudY = 44, HudTone = "Auto", HudCustom = {h = 0, s = 0, v = 1},
-	-- v4.7.32-33 Keybinds: плавающая панель быстрого включения (настраиваемый список функций + горячие клавиши)
+	-- v4.7.32-35 Keybinds: плавающая панель быстрого включения (настраиваемый список, размер, масштаб и клавиши)
 	KbShow = false, KbCollapsed = false, KbX = 0.025, KbY = 0.16,
+	KbW = 176, KbH = 0, KbScale = 1,
 	KbItems = {"Aim", "Trigger", "ESP", "RCS"}, KbKeys = {},
 	KbAimKey = "", KbTrigKey = "", KbEspKey = "", KbRcsKey = "",
 }
@@ -1072,6 +1074,12 @@ if type(UICFG.KbShow) ~= "boolean" then UICFG.KbShow = false end
 if type(UICFG.KbCollapsed) ~= "boolean" then UICFG.KbCollapsed = false end
 UICFG.KbX = math.clamp(tonumber(UICFG.KbX) or 0.025, 0.01, 0.90)
 UICFG.KbY = math.clamp(tonumber(UICFG.KbY) or 0.16, 0.04, 0.90)
+UICFG.KbW = math.clamp(math.floor((tonumber(UICFG.KbW) or 176) + 0.5), 130, 340)
+do
+	local kh = tonumber(UICFG.KbH) or 0
+	UICFG.KbH = kh >= 60 and math.clamp(math.floor(kh + 0.5), 60, 460) or 0
+end
+UICFG.KbScale = math.clamp(tonumber(UICFG.KbScale) or 1, 0.65, 1.6)
 for _, k in {"KbAimKey", "KbTrigKey", "KbEspKey", "KbRcsKey"} do
 	if type(UICFG[k]) ~= "string" or #UICFG[k] > 20 then UICFG[k] = "" end
 end
@@ -2687,6 +2695,9 @@ helpUI.info = {
  ["Trigger mode"] = {"Hold — держит круг нажатым, пока цель в прицеле; Tap — нажимает короткими импульсами.", "Hold keeps the fire circle pressed while on target; Tap pulses discrete presses."},
  ["Signal method"] = {"Как посылать сигнал в круг: Auto сам выбирает лучший способ, Touch/Mouse кликают по координатам круга, Gui нажимает кнопку под кругом, Tool активирует оружие.", "How to send the fire signal to the circle: Auto picks the best method, Touch/Mouse click the circle coordinates, Gui triggers the button under the circle, Tool activates the equipped weapon."},
  ["Keybinds menu"] = {"Показывает компактную перетаскиваемую панель поверх игры: можно добавлять и убирать любые функции и включать их одним нажатием прямо на панели.", "Shows a compact draggable floating panel on screen: add or remove any features and tap them to toggle on or off."},
+ ["Keybinds scale"] = {"Общий масштаб плавающей панели KEYBINDS вместе со шрифтом и кнопками (65…160%).", "Overall scale of the floating KEYBINDS panel including text and buttons (65–160%)."},
+ ["Keybinds width (px)"] = {"Ширина плавающей панели KEYBINDS в пикселях (130…340 px). Также меняется перетаскиванием правого нижнего угла панели.", "Width of the floating KEYBINDS panel in pixels (130–340 px). Can also be adjusted by dragging the panel's bottom-right corner."},
+ ["Keybinds height (px)"] = {"Высота списка функций в панели KEYBINDS: 0 (Auto) подстраивает высоту под число строк, 60…460 px задаёт фиксированную высоту с прокруткой.", "Height of the feature list in KEYBINDS: 0 (Auto) fits the rows automatically, 60–460 px sets a fixed scrollable height."},
  ["Aim speed"] = {"Базовая скорость движения прицела к цели: большее значение — быстрее. Плавность и удержание настраиваются отдельно.", "Base speed of the crosshair moving to the target: higher is faster. Softness and hold are separate settings."},
  ["Aim smoothness"] = {"Мягкость движения: выше — прицел разгоняется и останавливается плавно, без рывков. 0 — резкий мгновенный отклик, скорость при этом не меняется.", "Motion softness: higher accelerates and settles smoothly, without jerks. 0 is an instant response; the speed itself does not change."},
  ["Manual predict (sec)"] = {"Ручное упреждение в секундах.", "Manual prediction time in seconds."},
@@ -3638,17 +3649,34 @@ function KB.refresh()
 	setp(box, "Visible", UICFG.KbShow == true)
 	setp(box, "Position", S(UICFG.KbX, UICFG.KbY))
 	setp(box, "BackgroundColor3", C.Win)
-	if KB.boxStroke then setp(KB.boxStroke, "Color", C.Line) end
-	if KB.scale then setp(KB.scale, "Scale", UICFG.UIScale) end
+	if KB.boxStroke then setp(KB.boxStroke, "Color", KB.resizing and C.Acc or C.Line) end
+	local kbScale = math.clamp(tonumber(UICFG.KbScale) or 1, 0.65, 1.6)
+	if KB.scale then setp(KB.scale, "Scale", (UICFG.UIScale or 1) * kbScale) end
 	local collapsed = UICFG.KbCollapsed == true
+	local w = math.clamp(math.floor((tonumber(UICFG.KbW) or 176) + 0.5), 130, 340)
 	local nRows = math.max(1, KB.rowCount or 1)
-	local contentH = nRows * 32 - 4
-	local bodyH = math.min(240, contentH)
-	setp(box, "Size", O(176, collapsed and 30 or (36 + bodyH + 6)))
+	local contentH = nRows * 32 - 4 + 10
+	local customH = tonumber(UICFG.KbH) or 0
+	local bodyH = customH >= 60 and math.clamp(math.floor(customH + 0.5), 60, 460) or math.min(240, contentH)
+	local totalH = collapsed and 30 or (36 + bodyH + 6)
+	setp(box, "Size", O(w, totalH))
 	if KB.body then
 		setp(KB.body, "Visible", not collapsed)
 		setp(KB.body, "Size", U(1, -12, 0, bodyH))
 		setp(KB.body, "CanvasSize", O(0, contentH))
+	end
+	if KB.grip then
+		setp(KB.grip, "Visible", not collapsed)
+	end
+	if KB.gripDots then
+		local dotCol = KB.resizing and C.Acc or C.Mut
+		local dotTr = KB.resizing and 0 or 0.25
+		for _, f in ipairs(KB.gripDots) do
+			if f and f.Parent then
+				setp(f, "BackgroundColor3", dotCol)
+				setp(f, "BackgroundTransparency", dotTr)
+			end
+		end
 	end
 	if KB.minBtn then
 		setp(KB.minBtn, "Text", collapsed and "+" or "−")
@@ -3659,8 +3687,9 @@ function KB.refresh()
 		setp(KB.editBtn, "TextColor3", KB.editing and C.Acc or C.Mut)
 	end
 	if KB.hdrLbl then
-		setp(KB.hdrLbl, "Text", KB.editing and "KEYBINDS · EDIT" or "KEYBINDS")
-		setp(KB.hdrLbl, "TextColor3", C.W)
+		local title = KB.resizing and (w .. " × " .. bodyH) or (KB.editing and "KEYBINDS · EDIT" or "KEYBINDS")
+		setp(KB.hdrLbl, "Text", title)
+		setp(KB.hdrLbl, "TextColor3", KB.resizing and C.Acc or C.W)
 	end
 	if KB.hdrDot then setp(KB.hdrDot, "BackgroundColor3", C.Acc) end
 
@@ -3701,13 +3730,13 @@ function KB.init(og)
 	KB.gui = kbgui
 
 	local box = new("Frame", {
-		Name = "EnkaisyKeybinds", Size = O(176, 168), Position = S(UICFG.KbX, UICFG.KbY),
+		Name = "EnkaisyKeybinds", Size = O(UICFG.KbW or 176, 168), Position = S(UICFG.KbX, UICFG.KbY),
 		BackgroundColor3 = C.Win, BackgroundTransparency = 0.08, Visible = UICFG.KbShow == true,
 		Active = true, ZIndex = 10,
 	}, kbgui)
 	round(box, 10)
 	KB.boxStroke = stroke(box, C.Line, 0.25, 1)
-	KB.scale = new("UIScale", {Scale = UICFG.UIScale}, box)
+	KB.scale = new("UIScale", {Scale = (UICFG.UIScale or 1) * (UICFG.KbScale or 1)}, box)
 	KB.panel = box
 
 	local hdr = new("Frame", {
@@ -3782,7 +3811,72 @@ function KB.init(og)
 		CanvasSize = O(0, 128), Active = false, ZIndex = 11,
 	}, box)
 	new("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, body)
+	new("UIPadding", {PaddingBottom = UDim.new(0, 10)}, body)
 	KB.body = body
+
+	-- Угловая ручка изменения размера в правом нижнем углу (как в главном меню; двойное касание = сброс)
+	local grip = new("TextButton", {
+		Name = "KbResizeGrip", Size = O(24, 24), AnchorPoint = V2(1, 1), Position = U(1, 0, 1, 0),
+		BackgroundTransparency = 1, Text = "", AutoButtonColor = false, Active = true, ZIndex = 20,
+	}, box)
+	KB.grip = grip
+	local gripDots = {}
+	for _, d in {{18, 18}, {13, 18}, {8, 18}, {18, 13}, {13, 13}, {18, 8}} do
+		local f = new("Frame", {
+			Size = O(3, 3), Position = O(d[1], d[2]), BackgroundColor3 = C.Mut, BackgroundTransparency = 0.25,
+			BorderSizePixel = 0, Active = false, ZIndex = 21,
+		}, grip)
+		round(f, 2)
+		table.insert(gripDots, f)
+	end
+	KB.gripDots = gripDots
+
+	local rsAct, rsPos, rsW0, rsH0, rsMoved, lastGripTap = nil, nil, 176, 120, false, 0
+	local function onRsMove(i)
+		if not (rsAct and move(i) and (i == rsAct or i.UserInputType == UT.MouseMovement)) then return end
+		local d = i.Position - rsPos
+		if not rsMoved then
+			if d.Magnitude < 4 then return end
+			rsMoved = true
+		end
+		local effScale = math.max(0.2, (UICFG.UIScale or 1) * math.clamp(tonumber(UICFG.KbScale) or 1, 0.65, 1.6))
+		local nw = math.clamp(math.floor(rsW0 + d.X / effScale + 0.5), 130, 340)
+		local nh = math.clamp(math.floor(rsH0 + d.Y / effScale + 0.5), 60, 460)
+		if math.abs(nw - 176) <= 6 then nw = 176 end
+		UICFG.KbW, UICFG.KbH = nw, nh
+		KB.refresh()
+	end
+	local function onRsEnd(i)
+		if not (rsAct and (i == rsAct or i.UserInputType == UT.MouseButton1)) then return end
+		local moved = rsMoved
+		rsAct, rsMoved = nil, false
+		KB.resizing = false
+		dragMoves[onRsMove], dragEnds[onRsEnd] = nil, nil
+		if not moved then
+			local now = os.clock()
+			if now - lastGripTap < 0.35 then
+				lastGripTap = 0
+				UICFG.KbW, UICFG.KbH = 176, 0
+				saveSoon()
+			else
+				lastGripTap = now
+			end
+		else
+			saveSoon()
+		end
+		KB.refresh()
+	end
+	KB.rsMoveFn, KB.rsEndFn = onRsMove, onRsEnd
+	table.insert(KB.conns, grip.InputBegan:Connect(function(i)
+		if not press(i) then return end
+		local curW = math.clamp(math.floor((tonumber(UICFG.KbW) or 176) + 0.5), 130, 340)
+		local curH = body.Size.Y.Offset
+		if curH < 60 then curH = 120 end
+		rsAct, rsPos, rsW0, rsH0, rsMoved = i, i.Position, curW, curH, false
+		KB.resizing = true
+		dragMoves[onRsMove], dragEnds[onRsEnd] = true, true
+		KB.refresh()
+	end))
 
 	-- Горячие клавиши на клавиатуре (работают для всех 12 функций из каталога)
 	table.insert(KB.conns, UIS.InputBegan:Connect(function(i, gp)
@@ -3816,14 +3910,18 @@ end
 function KB.stop()
 	KB.listening = nil
 	KB.editing = false
+	KB.resizing = false
 	if KB.dragMoveFn then dragMoves[KB.dragMoveFn] = nil end
 	if KB.dragEndFn then dragEnds[KB.dragEndFn] = nil end
+	if KB.rsMoveFn then dragMoves[KB.rsMoveFn] = nil end
+	if KB.rsEndFn then dragEnds[KB.rsEndFn] = nil end
 	KB.clearRows()
 	for _, c in ipairs(KB.conns) do pcall(function() c:Disconnect() end) end
 	table.clear(KB.conns)
 	if KB.gui and KB.gui.Parent then KB.gui:Destroy() end
 	KB.gui, KB.panel, KB.boxStroke, KB.scale, KB.body = nil, nil, nil, nil, nil
 	KB.minBtn, KB.editBtn, KB.hdrLbl, KB.hdrDot = nil, nil, nil, nil
+	KB.grip, KB.gripDots = nil, nil
 end
 
 -- ===== Aim assist (встроен в меню: папки Aim / Targets / Hitbox / FOV) =====
@@ -6421,9 +6519,25 @@ function KB.buildUI(page, nextOrder, refreshers)
 		saveSoon()
 	end, "Плавающая панель поверх игры: добавляй/убирай любые функции и включай их одним нажатием")
 
-	local resetPos = button(page, "Reset keybinds position", {Size = U(1, 0, 0, 38), LayoutOrder = nextOrder()})
+	local _, paintScale = sliderCard(page, "Keybinds scale", nextOrder(), 0.65, 1.6,
+		function() return UICFG.KbScale end,
+		function(v) UICFG.KbScale = math.clamp(tonumber(string.format("%.2f", v)) or 1, 0.65, 1.6); KB.refresh() end,
+		function(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end, 0.05)
+
+	local _, paintW = sliderCard(page, "Keybinds width (px)", nextOrder(), 130, 340,
+		function() return UICFG.KbW end,
+		function(v) UICFG.KbW = math.clamp(math.floor(v + 0.5), 130, 340); KB.refresh() end,
+		function(v) return string.format("%d px", math.floor(v + 0.5)) end, 4)
+
+	local _, paintH = sliderCard(page, "Keybinds height (px)", nextOrder(), 0, 460,
+		function() return UICFG.KbH end,
+		function(v) UICFG.KbH = v < 60 and 0 or math.clamp(math.floor(v + 0.5), 60, 460); KB.refresh() end,
+		function(v) local n = math.floor(v + 0.5); return n < 60 and "Auto" or (n .. " px") end, 10)
+
+	local resetPos = button(page, "Reset keybinds pos & size", {Size = U(1, 0, 0, 38), LayoutOrder = nextOrder()})
 	on(resetPos.Activated, function()
 		UICFG.KbX, UICFG.KbY, UICFG.KbCollapsed = 0.025, 0.16, false
+		UICFG.KbW, UICFG.KbH, UICFG.KbScale = 176, 0, 1
 		KB.refresh()
 		saveSoon()
 	end)
@@ -6469,6 +6583,9 @@ function KB.buildUI(page, nextOrder, refreshers)
 
 	KB.refreshSettings = function()
 		paintShow(false)
+		paintScale()
+		paintW()
+		paintH()
 		for _, item in ipairs(KB.ITEMS) do
 			local added = KB.has(item.id)
 			local pb = pickBtns[item.id]
@@ -6492,8 +6609,8 @@ function KB.buildUI(page, nextOrder, refreshers)
 	end
 
 	new("TextLabel", {
-		Size = U(1, 0, 0, 44), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextOrder(),
-		Text = "На самой плавающей панели: нажимай на функцию чтобы включить/выключить её, кнопка «+» добавляет/убирает функции прямо в игре, «−» сворачивает панель.",
+		Size = U(1, 0, 0, 52), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextOrder(),
+		Text = "На самой плавающей панели: нажимай на функцию чтобы включить/выключить её, «+» добавляет/убирает функции, «−» сворачивает панель, правый нижний угол меняет ширину и высоту (двойное касание — сброс).",
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
 	}, page)
 

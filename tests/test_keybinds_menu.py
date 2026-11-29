@@ -16,13 +16,26 @@ VALID_PALETTE_KEYS = {
 class KeybindsMenu(unittest.TestCase):
     def test_uicfg_declares_and_normalizes_keybinds(self):
         ui_block = TEXT.split("local UICFG = {", 1)[1].split("local WIN_MIN_W", 1)[0]
-        for key in ("KbShow", "KbCollapsed", "KbX", "KbY", "KbItems", "KbKeys",
-                    "KbAimKey", "KbTrigKey", "KbEspKey", "KbRcsKey"):
+        for key in ("KbShow", "KbCollapsed", "KbX", "KbY", "KbW", "KbH", "KbScale",
+                    "KbItems", "KbKeys", "KbAimKey", "KbTrigKey", "KbEspKey", "KbRcsKey"):
             self.assertIn(key + " =", ui_block, key)
         self.assertIn('if type(UICFG.KbShow) ~= "boolean" then UICFG.KbShow = false end', TEXT)
         self.assertIn("UICFG.KbX = math.clamp", TEXT)
         self.assertIn("UICFG.KbY = math.clamp", TEXT)
+        self.assertIn("UICFG.KbW = math.clamp", TEXT)
+        self.assertIn("UICFG.KbScale = math.clamp", TEXT)
         self.assertIn('if type(UICFG.KbItems) ~= "table" then', TEXT)
+
+    def test_keybinds_resize_grip_and_sliders(self):
+        self.assertIn('Name = "KbResizeGrip"', TEXT)
+        self.assertIn("KB.grip = grip", TEXT)
+        self.assertIn("KB.rsMoveFn, KB.rsEndFn", TEXT)
+        kb_ui = TEXT.split("function KB.buildUI(", 1)[1].split("local function startMain()", 1)[0]
+        help_block = TEXT.split("helpUI.info = {", 1)[1].split("function helpUI.add", 1)[0]
+        for title in ("Keybinds scale", "Keybinds width (px)", "Keybinds height (px)"):
+            self.assertIn('"' + title + '"', kb_ui)
+            self.assertIn('["' + title + '"]', help_block)
+        self.assertIn("UICFG.KbW, UICFG.KbH, UICFG.KbScale = 176, 0, 1", kb_ui)
 
     def test_keybinds_uses_only_valid_palette_keys(self):
         # Check EVERY C.<key> across the whole script (prevents C.Bg / C.Bdr regressions anywhere)
