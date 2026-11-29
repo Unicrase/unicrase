@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.39: УЛУЧШЕНИЕ ИНТЕРФЕЙСА (UIPlus): (1) интерактивные бейджи быстрого переключения ESP / AIM / TB прямо в шапке окна (включение в одно касание с зелёным индикатором C.On и подсветкой рамки, без наложения даже при минимальной ширине 440 px); (2) система плавных всплывающих уведомлений UIPlus.toast (показывает смену режима IRTERCore, быстрые переключения из шапки и панели KEYBINDS, не перехватывая клики); (3) кнопка мгновенной очистки «×» внутри строки поиска (удобно на телефоне); (4) боковая панель с акцентной левой полосой активной вкладки и зелёными индикаторами активных разделов (ESP / Aim / FOV / Hitbox); (5) живая статусная точка на свёрнутой кнопке-логотипе, разделитель и сводка активных модулей в шапке страницы; (6) тактильный отклик ползунков (подсвечиваемая пилюля значения + увеличение бегунка при перетаскивании) и тонкие контуры у пилюль cycleCard.
 -- v4.7.38: КОМПЛЕКСНОЕ УЛУЧШЕНИЕ СТАБИЛЬНОСТИ И ФУНКЦИОНАЛЬНОСТИ ВСЕХ МОДУЛЕЙ: (1) ESP: исправлен расчёт высоты маркера далёкой цели (раньше b.Y - a.Y уходил в минус и рамка сжималась до 3 px), убрана утечка слотов Highlight при выходе/респавне игрока (полная зачистка esp в untrack и авто-очистка покинувших Workspace моделей в frame), самовосстановление o.root/o.hum, O(1)-раскраска нового персонажа в dohl и повторная проверка друзей через 20 с при сетевом сбое IsFriendsWith; (2) Aim Assist: 3-шаговый пробивной WallCheck (NX.rayVisible + IgnoreWater = true — пропускает невидимые неколлизионные барьеры, аксессуары и трупы, не пробивает стены), сброс цели при смерти игрока, защита камеры от NaN/Inf и очистка rayParams на CharacterRemoving; (3) RCS: истечение импульсов rcsPulses прямо в rcsStep и авто-сброс rcsCorr/rcsRef — отдача больше не «залипает» после последнего выстрела; (4) Hitbox ESP: мгновенное затухание при смерти цели; (5) Keybinds + IRTERCore: добавлена 13-я функция «Circle Mode» для смены режима круга (TopOverlay / InGameUI / InWorld3D) в одно касание или клавишей, плюс чистая выгрузка _G.IRTERCore и отмена отложенного сохранения после stop().
 -- v4.7.37: IRTERCore — РЕЖИМЫ ОТОБРАЖЕНИЯ КРУГА: добавлен модульный контроллер IRTERCore (и _G.IRTERCore) с методом IRTERCore:SetMode(mode) и циклом RunService.RenderStepped для чистого переключения круга без наложений и дубликатов между 3 режимами: (1) TopOverlay — поверх всех интерфейсов (ScreenGui с DisplayOrder = 2147483647 и IgnoreGuiInset = true); (2) InGameUI — внутри игрового интерфейса с управляемым DisplayOrder (-100…200, над или под игровыми кнопками); (3) InWorld3D — в 3D-пространстве Workspace (Part + двусторонний SurfaceGui с AlwaysOnTop = false, перекрывается стенами и объектами игры, привязка к Character / Camera / WorldPoint). Настройки вынесены в вкладку FOV → DISPLAY MODE (IRTERCORE).
 -- v4.7.36: МАКСИМАЛЬНАЯ СТАБИЛЬНОСТЬ ТРИГГЕРБОТА: (1) многопроходный Raycast (до 4 шагов, пропускает прозрачные невидимые части, аксессуары и трупы, не стреляет сквозь стены) + проверка всех основных частей тела (Head/UpperTorso/LowerTorso/Torso/HumanoidRootPart) в допуске TbRadius; (2) умный поиск кнопки под кругом (проверка всей цепочки Visible/ScreenGui.Enabled, поиск родительского GuiButton у вложенных иконок, 5 точек внутри круга, проверка getconnections чтобы Auto не «проваливался» в пустой сигнал, плюс фоллбэк mouse1press/mouse1release); (3) защита от залипания выстрела (мгновенное отпускание при смерти/исчезновении цели, респавне, фокусе текстового поля/чата, потере окна и таймауте) + анти-дребезг 45 мс только по живой цели; (4) переключатели Require weapon (Tool) и Skip ForceField, кнопка «Test fire signal», индикатор LOCK на круге и строка статуса.
@@ -108,7 +109,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.38" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.39" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -1878,17 +1879,203 @@ function Skin.header(parent)
 	return bar
 end
 
-function Skin.badge(bar, text, x, w, withDot)
-	local chip = new("Frame", {Size = O(w, 21), AnchorPoint = V2(0, 0.5), Position = U(0, x, 0.5, 0),
-		BackgroundColor3 = withDot and C.Sel or C.Card, Active = false}, bar)
-	rr(chip, 5, 7)
-	new("TextLabel", {Size = U(1, withDot and -11 or 0, 1, 0), Position = O(withDot and 11 or 0, 0),
-		BackgroundTransparency = 1, Text = text, FontFace = GM, TextSize = 11, TextColor3 = C.W}, chip)
-	if withDot then
-		local dot = new("Frame", {Size = O(5, 5), AnchorPoint = V2(0, 0.5), Position = U(0, 8, 0.5, 0), BackgroundColor3 = C.Mut}, chip)
-		round(dot, 3)
-		return dot
+function Skin.badge(bar, text, x, w, withDot, onClick)
+	local props = {
+		Size = O(w, 21), AnchorPoint = V2(0, 0.5), Position = U(0, x, 0.5, 0),
+		BackgroundColor3 = withDot and C.Sel or C.Card, Active = onClick ~= nil,
+	}
+	if onClick then props.Text, props.AutoButtonColor = "", false end
+	local chip = new(onClick and "TextButton" or "Frame", props, bar)
+	rr(chip, 6, 7)
+	local chipStroke = outline(chip, withDot and OUT.Soft or 0.78)
+	if onClick then
+		hoverable(chip, chipStroke, {bg = C.Sel, bgHover = C.Hi})
+		on(chip.Activated, onClick)
 	end
+	new("TextLabel", {Size = U(1, withDot and -11 or 0, 1, 0), Position = O(withDot and 11 or 0, 0),
+		BackgroundTransparency = 1, Text = text, FontFace = GM, TextSize = 11, TextColor3 = C.W, Active = false}, chip)
+	if withDot then
+		local dot = new("Frame", {Size = O(5, 5), AnchorPoint = V2(0, 0.5), Position = U(0, 7, 0.5, 0), BackgroundColor3 = C.Mut, Active = false}, chip)
+		round(dot, 3)
+		return dot, chip, chipStroke
+	end
+	return chip
+end
+
+-- ===== v4.7.39 UIPlus — уведомления (toast), быстрая очистка поиска, живая индикация и отделка интерфейса =====
+UIPlus = {
+	toastHost = nil,
+	toasts = {},
+	tbDot = nil,
+	tbStroke = nil,
+	espStroke = nil,
+	aimStroke = nil,
+	openDot = nil,
+	pageSummary = nil,
+}
+
+function UIPlus.ensureToastHost()
+	if UIPlus.toastHost and UIPlus.toastHost.Parent then return UIPlus.toastHost end
+	local host = new("Frame", {
+		Name = "EnkaisyToasts", Size = O(246, 160), AnchorPoint = V2(1, 0),
+		Position = U(1, -14, 0, 14), BackgroundTransparency = 1, Active = false, ZIndex = 90,
+	}, gui)
+	local sc = new("UIScale", {Scale = UICFG.UIScale or 1}, host)
+	GLB.floatScales[sc] = true
+	new("UIListLayout", {
+		Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Right,
+		VerticalAlignment = Enum.VerticalAlignment.Top, SortOrder = Enum.SortOrder.LayoutOrder,
+	}, host)
+	UIPlus.toastHost = host
+	return host
+end
+
+function UIPlus.toast(title, detail, tone)
+	if not alive then return end
+	local ok = pcall(function()
+		local host = UIPlus.ensureToastHost()
+		while #UIPlus.toasts >= 3 do
+			local old = table.remove(UIPlus.toasts, 1)
+			if old and old.Parent then old:Destroy() end
+		end
+		local barCol = tone == "on" and C.On or tone == "off" and C.Off or tone == "danger" and C.Danger or C.Acc
+		local card = new("CanvasGroup", {
+			Name = "Toast", Size = O(232, detail and detail ~= "" and 44 or 32),
+			BackgroundColor3 = C.Win, GroupTransparency = CFG.Anim and 1 or 0.06,
+			Active = false, ZIndex = 91,
+		}, host)
+		rr(card, 9)
+		outline(card, OUT.Soft)
+		local strip = new("Frame", {
+			Size = U(0, 3, 1, -10), Position = O(6, 5), BackgroundColor3 = barCol, Active = false, ZIndex = 92,
+		}, card)
+		round(strip, 2)
+		new("TextLabel", {
+			Size = U(1, -22, 0, 16), Position = O(16, detail and detail ~= "" and 5 or 8), BackgroundTransparency = 1,
+			Text = tostring(title or ""), TextColor3 = C.W, FontFace = GB, TextSize = 12,
+			TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false, ZIndex = 92,
+		}, card)
+		if detail and detail ~= "" then
+			new("TextLabel", {
+				Size = U(1, -22, 0, 14), Position = O(16, 22), BackgroundTransparency = 1,
+				Text = tostring(detail), TextColor3 = C.Mut, FontFace = GR, TextSize = 10,
+				TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false, ZIndex = 92,
+			}, card)
+		end
+		table.insert(UIPlus.toasts, card)
+		if CFG.Anim then
+			tween(card, fast, {GroupTransparency = 0.06})
+		end
+		task.delay(2.1, function()
+			if not card.Parent then return end
+			for i, t in ipairs(UIPlus.toasts) do
+				if t == card then table.remove(UIPlus.toasts, i) break end
+			end
+			if CFG.Anim then
+				tween(card, fast, {GroupTransparency = 1})
+				task.delay(0.18, function() if card.Parent then card:Destroy() end end)
+			else
+				card:Destroy()
+			end
+		end)
+	end)
+	return ok
+end
+
+function UIPlus.enhanceSearch(side, search)
+	local clr = new("TextButton", {
+		Name = "ClearSearch", Size = O(22, 22), AnchorPoint = V2(1, 0.5),
+		Position = U(1, -13, 1, -63), BackgroundColor3 = C.Sel, BackgroundTransparency = 0.25,
+		Text = "×", TextColor3 = C.W, FontFace = GB, TextSize = 13,
+		AutoButtonColor = false, Visible = false, ZIndex = 6,
+	}, side)
+	round(clr, 6)
+	local function syncClear()
+		clr.Visible = search.Text ~= ""
+	end
+	on(search:GetPropertyChangedSignal("Text"), syncClear)
+	on(clr.Activated, function()
+		search.Text = ""
+		syncClear()
+	end)
+	syncClear()
+end
+
+function UIPlus.enhanceHeader(panel, HDR, RAIL)
+	new("Frame", {
+		Name = "PageDivider", Size = U(1 - RAIL, -Skin.RailBase - 26, 0, 1),
+		Position = U(RAIL, Skin.RailBase + Skin.Inset, 0, HDR + 36),
+		BackgroundColor3 = C.Line, BackgroundTransparency = 0.35, Active = false,
+	}, panel)
+	local pill = new("TextLabel", {
+		Name = "PageSummary", Size = O(0, 20), AutomaticSize = Enum.AutomaticSize.X,
+		AnchorPoint = V2(1, 0), Position = U(1, -14, 0, HDR + 11),
+		BackgroundColor3 = C.Card, Text = "Idle", TextColor3 = C.Mut,
+		FontFace = GM, TextSize = 10, Active = false,
+	}, panel)
+	new("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, pill)
+	rr(pill, 6)
+	outline(pill, OUT.Soft)
+	UIPlus.pageSummary = pill
+end
+
+function UIPlus.enhanceOpenBtn(openBtn)
+	local dot = new("Frame", {
+		Name = "LiveDot", Size = O(10, 10), AnchorPoint = V2(1, 0),
+		Position = U(1, 2, 0, -2), BackgroundColor3 = C.Mut, Active = false, ZIndex = 12,
+	}, openBtn)
+	round(dot, 5)
+	stroke(dot, C.Win, 0, 2)
+	UIPlus.openDot = dot
+end
+
+function UIPlus.paintStatus()
+	local espOn, aimOn, tbOn = CFG.On == true, AIMCFG.Enabled == true, AIMCFG.TbEnabled == true
+	if UIPlus.espStroke then
+		UIPlus.espStroke.Color = espOn and C.On or C.Line
+		UIPlus.espStroke.Transparency = espOn and 0.35 or OUT.Soft
+	end
+	if UIPlus.aimStroke then
+		UIPlus.aimStroke.Color = aimOn and C.On or C.Line
+		UIPlus.aimStroke.Transparency = aimOn and 0.35 or OUT.Soft
+	end
+	if UIPlus.tbDot then
+		UIPlus.tbDot.BackgroundColor3 = tbOn and C.On or C.Mut
+	end
+	if UIPlus.tbStroke then
+		UIPlus.tbStroke.Color = tbOn and C.On or C.Line
+		UIPlus.tbStroke.Transparency = tbOn and 0.35 or OUT.Soft
+	end
+	if UIPlus.openDot then
+		UIPlus.openDot.BackgroundColor3 = (espOn or aimOn or tbOn) and C.On or C.Mut
+	end
+	if UIPlus.pageSummary and UIPlus.pageSummary.Parent then
+		local active = {}
+		if espOn then table.insert(active, "ESP") end
+		if aimOn then table.insert(active, "AIM") end
+		if tbOn then table.insert(active, "TB") end
+		if AIMCFG.Rcs then table.insert(active, "RCS") end
+		if #active > 0 then
+			UIPlus.pageSummary.Text = "● " .. table.concat(active, " · ")
+			UIPlus.pageSummary.TextColor3 = C.On
+		else
+			UIPlus.pageSummary.Text = "Idle"
+			UIPlus.pageSummary.TextColor3 = C.Mut
+		end
+	end
+end
+
+function UIPlus.stop()
+	for _, card in ipairs(UIPlus.toasts) do
+		if card and card.Parent then card:Destroy() end
+	end
+	table.clear(UIPlus.toasts)
+	if UIPlus.toastHost and UIPlus.toastHost.Parent then
+		UIPlus.toastHost:Destroy()
+	end
+	UIPlus.toastHost = nil
+	UIPlus.tbDot, UIPlus.tbStroke, UIPlus.espStroke, UIPlus.aimStroke = nil, nil, nil, nil
+	UIPlus.openDot, UIPlus.pageSummary = nil, nil
 end
 
 -- ===== Персональные настройки игроков =====
@@ -2902,6 +3089,7 @@ local function cycleCard(parent, text, order, getv, nextv, isOn)
 	}, b)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)}, pill)
 	rr(pill, 6)
+	outline(pill, OUT.Soft)
 	local function fitLabel()
 		if b.AbsoluteSize.X <= 0 then return end
 		-- Ширина значения в долях карточки остаётся верной при любом UIScale.
@@ -2938,9 +3126,13 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	}, f)
 	GLB.labels[label] = 12
 	local val = new("TextLabel", {
-		Name = "Value", Size = O(54, 18), AnchorPoint = V2(1, 0), Position = U(1, -Skin.Inset, 0, 5), BackgroundTransparency = 1, Text = "",
-		TextColor3 = C.Mut, FontFace = GM, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
+		Name = "Value", Size = O(0, 18), AutomaticSize = Enum.AutomaticSize.X, AnchorPoint = V2(1, 0), Position = U(1, -Skin.Inset, 0, 5),
+		BackgroundColor3 = C.Sel, BackgroundTransparency = 0.25, Text = "",
+		TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, Active = false,
 	}, f)
+	new("UIPadding", {PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, val)
+	rr(val, 5)
+	local valStroke = outline(val, 0.85)
 	helpUI.add(f, title, nil, label)
 	local hit = new("Frame", {Name = "SliderHit", Size = U(1, -2 * Skin.Inset, 0, 24), Position = O(Skin.Inset, 20), BackgroundTransparency = 1, Active = true}, f)
 	local track = new("Frame", {
@@ -2953,6 +3145,7 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	local knob = new("Frame", {Name = "Thumb", Size = O(13, 13), AnchorPoint = V2(0.5, 0.5), ZIndex = 3, Active = false}, track)
 	accent(knob, "BackgroundColor3")
 	round(knob, 7)
+	local knobStroke = stroke(knob, C.W, 0.75, 1.5)
 	local function paint()
 		local v = getv()
 		local x = math.clamp((v - min) / (max - min), 0, 1)
@@ -2967,6 +3160,10 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	end, function()
 		h.pressed = true
 		h.apply()
+		put(knob, {Size = O(16, 16)}, true)
+		put(knobStroke, {Transparency = 0.15}, true)
+		put(val, {BackgroundTransparency = 0, TextColor3 = C.W}, true)
+		put(valStroke, {Color = C.Acc, Transparency = 0.2}, true)
 		local sf = hit:FindFirstAncestorWhichIsA("ScrollingFrame")
 		if sf then
 			sf.ScrollingEnabled = false
@@ -2975,6 +3172,10 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	end, function()
 		h.pressed = false
 		h.apply()
+		put(knob, {Size = O(13, 13)}, true)
+		put(knobStroke, {Transparency = 0.75}, true)
+		put(val, {BackgroundTransparency = 0.25, TextColor3 = C.Mut}, true)
+		put(valStroke, {Color = C.Line, Transparency = 0.85}, true)
 		unlockSF()
 		saveSoon() -- конец перетаскивания = записать выбранное значение
 	end)
@@ -4173,6 +4374,10 @@ function KB.init(og)
 			local bound = KB.getKey(item.id)
 			if bound ~= "" and bound == name then
 				item.toggle()
+				if item.id ~= "CircleMode" then
+					local onNow = item.get()
+					UIPlus.toast(item.label .. " " .. (onNow and "ON" or "OFF"), "Keybind: " .. name, onNow and "on" or "off")
+				end
 			end
 		end
 	end))
@@ -4388,6 +4593,9 @@ function IRTERCore:SetMode(mode, silent)
 	end
 	if KB and KB.refresh and not silent then
 		pcall(KB.refresh)
+	end
+	if prev ~= norm and not silent then
+		UIPlus.toast("Circle: " .. norm, norm == "TopOverlay" and "Поверх всех интерфейсов" or norm == "InGameUI" and ("DisplayOrder: " .. tostring(AIMCFG.FovUiOrder or 0)) or ("3D Workspace · " .. tostring(AIMCFG.FovWorldAnchor or "Character")), "accent")
 	end
 	return true, norm
 end
@@ -7539,6 +7747,7 @@ local function startMain()
 	GLB.floatScales[new("UIScale", {Scale = UICFG.UIScale}, openBtn)] = true
 	local _, openStroke = logo(44, openBtn)
 	hoverable(openBtn, openStroke, {base = OUT.Window})
+	UIPlus.enhanceOpenBtn(openBtn)
 
 	-- окно (CanvasGroup: Menu Transparency = GroupTransparency, плавное появление)
 	local panel = new("CanvasGroup", {
@@ -7560,9 +7769,47 @@ local function startMain()
 
 	local titleBar = Skin.header(panel)
 	table.insert(bgFrames, titleBar)
-	local espDot = Skin.badge(titleBar, "ESP", 138, 46, true)
-	local aimDot = Skin.badge(titleBar, "AIM", 190, 46, true)
-	Skin.badge(titleBar, "v" .. GLB.BUILD .. " · Mobile", 242, 78)
+	local espDot
+	do
+		local _, es
+		espDot, _, es = Skin.badge(titleBar, "ESP", 136, 44, true, function()
+			CFG.On = not CFG.On
+			updAll()
+			if GLB.espRefresh then GLB.espRefresh() end
+			KB.refresh()
+			saveSoon()
+			espDot.BackgroundColor3 = CFG.On and C.On or C.Mut
+			UIPlus.paintStatus()
+			UIPlus.toast("ESP " .. (CFG.On and "ON" or "OFF"), CFG.On and "Подсветка целей активна" or "Подсветка отключена", CFG.On and "on" or "off")
+		end)
+		UIPlus.espStroke = es
+	end
+	local aimDot
+	do
+		local _, as
+		aimDot, _, as = Skin.badge(titleBar, "AIM", 184, 44, true, function()
+			AIMCFG.Enabled = not AIMCFG.Enabled
+			if GLB.aimRefresh then GLB.aimRefresh() end
+			KB.refresh()
+			saveSoon()
+			aimDot.BackgroundColor3 = AIMCFG.Enabled and C.On or C.Mut
+			UIPlus.paintStatus()
+			UIPlus.toast("Aim Assist " .. (AIMCFG.Enabled and "ON" or "OFF"), AIMCFG.Enabled and "Наведение активно" or "Наведение отключено", AIMCFG.Enabled and "on" or "off")
+		end)
+		UIPlus.aimStroke = as
+	end
+	do
+		local td, _, ts = Skin.badge(titleBar, "TB", 232, 40, true, function()
+			AIMCFG.TbEnabled = not AIMCFG.TbEnabled
+			if GLB.aimRefresh then GLB.aimRefresh() end
+			KB.refresh()
+			saveSoon()
+			UIPlus.paintStatus()
+			UIPlus.toast("Triggerbot " .. (AIMCFG.TbEnabled and "ON" or "OFF"), AIMCFG.TbEnabled and "Автовыстрел активен" or "Автовыстрел отключён", AIMCFG.TbEnabled and "on" or "off")
+		end)
+		UIPlus.tbDot, UIPlus.tbStroke = td, ts
+	end
+	Skin.badge(titleBar, "v" .. GLB.BUILD, 276, 58)
 	local chrome = {}
 	chrome.min = Skin.iconButton(titleBar, "Min", 66)
 	chrome.max, chrome.maxIcon = Skin.iconButton(titleBar, "Max", 36)
@@ -7779,16 +8026,18 @@ local function startMain()
 		FontFace = GM, TextSize = 12, TextXAlignment = XL, ClearTextOnFocus = false,
 	}, side)
 	Skin.field(search)
-	new("UIPadding", {PaddingLeft = UDim.new(0, 29), PaddingRight = UDim.new(0, 5)}, search)
+	new("UIPadding", {PaddingLeft = UDim.new(0, 29), PaddingRight = UDim.new(0, 26)}, search)
+	UIPlus.enhanceSearch(side, search)
 	local searchIcon = icon("Search", side, 13)
 	searchIcon.Position = U(0, 25, 1, -63)
 	local empty = new("TextLabel", {Size = U(1, -8, 0, 38), Position = O(4, 0), BackgroundTransparency = 1, TextWrapped = true,
 		Text = "Ничего не найдено", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, Visible = false}, tabsHolder)
 
 	local pTitle = new("TextLabel", {
-		Size = U(1 - RAIL, -Skin.RailBase - 54, 0, 24), Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
-		TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL,
+		Size = U(1 - RAIL, -Skin.RailBase - 148, 0, 24), Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
+		TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd,
 	}, panel)
+	UIPlus.enhanceHeader(panel, HDR, RAIL)
 	local pages, ptabs = {}, {}
 	local function paintTab(t, sel, anim)
 		t.selected = sel
@@ -7796,6 +8045,7 @@ local function startMain()
 		t.h.locked, t.h.over, t.h.pressed = sel, false, false
 		put(t.button, {BackgroundTransparency = sel and 0 or 1}, anim)
 		put(t.st, {Transparency = sel and OUT.Idle or 1}, anim)
+		if t.bar then put(t.bar, {BackgroundTransparency = sel and 0 or 1, BackgroundColor3 = C.Acc}, anim) end
 		-- «Dim inactive folders»: неактивные папки гаснут, открытая остаётся яркой.
 		local dim = UICFG.DimTabs and not sel
 		put(t.label, {TextColor3 = sel and C.W or C.Mut, TextTransparency = dim and 0.35 or 0}, anim)
@@ -7835,19 +8085,22 @@ local function startMain()
 		}, tabsHolder)
 		rr(tb, 8)
 		local st = outline(tb, 1)
-		local tile = new("Frame", {Size = O(24, 24), Position = U(0, 7, 0.5, 0), AnchorPoint = V2(0, 0.5), BackgroundColor3 = C.Card}, tb)
+		local bar = new("Frame", {Size = O(3, 16), AnchorPoint = V2(0, 0.5), Position = U(0, 2, 0.5, 0),
+			BackgroundColor3 = C.Acc, BackgroundTransparency = 1, Active = false}, tb)
+		round(bar, 2)
+		local tile = new("Frame", {Size = O(24, 24), Position = U(0, 8, 0.5, 0), AnchorPoint = V2(0, 0.5), BackgroundColor3 = C.Card}, tb)
 		rr(tile, 6, 8)
 		local _, icPaint = icon(n, tile, 15)
 		local headIcon = icon(n, panel, 18, C.W)
 		headIcon.Position, headIcon.Visible = U(RAIL, Skin.RailBase + 24, 0, HDR + 21), false
 		local lbl = new("TextLabel", {
-			Size = U(1, -49, 1, 0), Position = O(39, 0), BackgroundTransparency = 1, Text = folder.title or n, TextColor3 = C.Mut,
+			Size = U(1, -50, 1, 0), Position = O(40, 0), BackgroundTransparency = 1, Text = folder.title or n, TextColor3 = C.Mut,
 			FontFace = GM, TextSize = 13, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
 		}, tb)
-		local dot = new("Frame", {Size = O(4, 4), AnchorPoint = V2(1, 0.5), Position = U(1, -6, 0.5, 0),
-			BackgroundColor3 = C.W, BackgroundTransparency = 1, Active = false}, tb)
-		round(dot, 2)
-		ptabs[n] = {button = tb, st = st, tile = tile, label = lbl, dot = dot, headIcon = headIcon, paintIcon = icPaint, h = hoverable(tb, st, {base = 1})}
+		local dot = new("Frame", {Size = O(5, 5), AnchorPoint = V2(1, 0.5), Position = U(1, -6, 0.5, 0),
+			BackgroundColor3 = C.On, BackgroundTransparency = 1, Active = false}, tb)
+		round(dot, 3)
+		ptabs[n] = {button = tb, st = st, bar = bar, tile = tile, label = lbl, dot = dot, headIcon = headIcon, paintIcon = icPaint, h = hoverable(tb, st, {base = 1})}
 		local pg
 		if not folder.ownScroll then
 			pg = new("ScrollingFrame", {
@@ -7868,7 +8121,7 @@ local function startMain()
 		on(tb.Activated, function()
 			-- при активном поиске папка ведёт к ближайшему совпадению в ней, а не к началу страницы
 			show(n)
-			if #searchTerms() > 0 then
+			if searchTerms and #searchTerms() > 0 then
 				local i = nearestIn(n)
 				if i then showHit(i) end
 			end
@@ -7888,12 +8141,18 @@ local function startMain()
 		apply(v)
 	end
 	statusFn = function()
-		flag("hESP", CFG.On, function(o) espDot.BackgroundColor3 = o and C.W or C.Mut end)
-		flag("hAIM", AIMCFG.Enabled, function(o) aimDot.BackgroundColor3 = o and C.W or C.Mut end)
+		flag("hESP", CFG.On, function(o) espDot.BackgroundColor3 = o and C.On or C.Mut; UIPlus.paintStatus() end)
+		flag("hAIM", AIMCFG.Enabled, function(o) aimDot.BackgroundColor3 = o and C.On or C.Mut; UIPlus.paintStatus() end)
+		flag("hTB", AIMCFG.TbEnabled, function() UIPlus.paintStatus() end)
+		flag("hRCS", AIMCFG.Rcs, function() UIPlus.paintStatus() end)
 		flag("tMain", CFG.On, function(o) ptabs.Main.dot.BackgroundTransparency = o and 0 or 1 end)
-		flag("tAim", AIMCFG.Enabled, function(o) ptabs.Aim.dot.BackgroundTransparency = o and 0 or 1 end)
+		flag("tAim", AIMCFG.Enabled or AIMCFG.TbEnabled, function(o) ptabs.Aim.dot.BackgroundTransparency = o and 0 or 1 end)
 		flag("tFOV", AIMCFG.Enabled and AIMCFG.ShowFOV, function(o) ptabs.FOV.dot.BackgroundTransparency = o and 0 or 1 end)
+		flag("tHitbox", AIMCFG.Hitbox or AIMCFG.HeadHitbox or AIMCFG.HbVis, function(o)
+			if ptabs.Hitbox then ptabs.Hitbox.dot.BackgroundTransparency = o and 0 or 1 end
+		end)
 	end
+	UIPlus.paintStatus()
 
 	new("Frame", {Size = U(1, -20, 0, 1), Position = U(0, 10, 1, -41), BackgroundColor3 = C.Line}, side)
 	counterLbl = new("TextLabel", {Size = U(1, -20, 0, 16), Position = U(0, 12, 1, -38), BackgroundTransparency = 1,
@@ -9270,6 +9529,7 @@ stop = function()
 	saveNow()
 	if aim then pcall(aim.destroy) aim = nil end
 	pcall(function() IRTERCore:Stop() end)
+	pcall(UIPlus.stop)
 	_G.TH_Stop = nil
 	_G.IRTERCore = nil
 	plrHook = nil
