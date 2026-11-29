@@ -78,6 +78,37 @@ class FireCircleTriggerbot(unittest.TestCase):
         self.assertIn("targetGone", step_fn)
         self.assertIn('targetGone or AIMCFG.TbMode == "Hold"', step_fn)
 
+    def test_stability_upgrades_pierce_visibility_failsafes_and_diagnostics(self):
+        aim_block = TEXT.split("local AIMCFG = {", 1)[1].split("local UICFG =", 1)[0]
+        for key in ("TbNeedTool", "TbSkipShield"):
+            self.assertRegex(aim_block, r"\b" + key + r"\s*=", key)
+        self.assertIn("function TB.isGuiVisible(obj)", TEXT)
+        find_fn = TEXT.split("function TB.findButtonAt(", 1)[1].split("function TB.sendGui(", 1)[0]
+        self.assertIn('FindFirstAncestorWhichIsA("GuiButton")', find_fn)
+        self.assertIn("TB.isGuiVisible(btn)", find_fn)
+        send_gui = TEXT.split("function TB.sendGui(", 1)[1].split("function TB.sendTouch(", 1)[0]
+        self.assertIn("getconnections", send_gui)
+        send_mouse = TEXT.split("function TB.sendMouse(", 1)[1].split("function TB.sendTool(", 1)[0]
+        self.assertIn("mouse1press", send_mouse)
+        self.assertIn("mouse1release", send_mouse)
+        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
+        self.assertIn("TB.BODY_PARTS", det)
+        self.assertIn("IgnoreWater = true", det)
+        step_fn = TEXT.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
+        self.assertIn("GetFocusedTextBox", step_fn)
+        self.assertIn("TB.GRACE_HOLD", step_fn)
+        self.assertIn("hasTool", step_fn)
+        init_fn = TEXT.split("function TB.init(", 1)[1].split("function TB.stop()", 1)[0]
+        self.assertIn("CharacterRemoving", init_fn)
+        self.assertIn("WindowFocusReleased", init_fn)
+        ui = TEXT.split("function TB.buildUI(", 1)[1].split("local function startMain()", 1)[0]
+        help_block = TEXT.split("helpUI.info = {", 1)[1].split("function helpUI.add", 1)[0]
+        for title in ("Require weapon (Tool)", "Skip ForceField"):
+            self.assertIn('"' + title + '"', ui)
+            self.assertIn('["' + title + '"]', help_block)
+        self.assertIn("Test fire signal", ui)
+        self.assertIn("TB.testSignal()", ui)
+
 
 if __name__ == "__main__":
     unittest.main()
