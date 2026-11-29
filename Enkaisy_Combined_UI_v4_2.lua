@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.33: KEYBINDS: НАСТРАИВАЕМЫЙ СПИСОК ФУНКЦИЙ + ИСПРАВЛЕНО НАЖАТИЕ: (1) исправлен баг с несуществующими ключами палитры C.Bg/C.Bdr (теперь C.Win/C.Line), из-за которого панель KEYBINDS падала при отрисовке и нажатии; (2) панель вынесена в отдельный верхний ScreenGui (DisplayOrder = 101) и использует надёжный обработчик касаний/кликов (InputBegan/InputEnded + Activated с защитой от двойного срабатывания), поэтому каждая функция в панели включается/выключается одним нажатием; (3) теперь можно добавлять и убирать любые из 12 функций (Aim, Trigger, ESP, RCS, Instant Aim, Target Lock, FOV Circle, Hitbox, Head Hitbox, Hitbox ESP, Tracers, Skeleton) как прямо на плавающей панели (кнопка «+» в шапке), так и в Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП, с сохранением списка и клавиш.
 -- v4.7.32: ИСПРАВЛЕН TRIGGERBOT (не стреляет по мёртвым/пропавшим целям) + KEYBINDS МЕНЮ: (1) в RIG.alive добавлена проверка Workspace, состояния HumanoidStateType.Dead, NaN и атрибутов Dead/IsDead; TB.release отпускает ровно тот же канал, что и нажимал (activeChannel), больше не шлёт лишний Click/Activated при отпускании и мгновенно прекращает стрельбу, если цель убита, пропала или умер сам игрок; (2) добавлена плавающая перетаскиваемая панель KEYBINDS (Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП) для быстрого включения Aim, Trigger, ESP и RCS одним касанием или горячей клавишей на клавиатуре.
 -- v4.7.31: TRIGGERBOT (КРУГ ВЫСТРЕЛА): новый триггербот в Aim → TRIGGERBOT — FIRE CIRCLE. Создаёт настраиваемый круг на экране (перемещение пальцем/мышью поверх кнопки выстрела и изменение размера 24…220 px прямо на экране или ползунком). Когда цель попадает в прицел (прямой луч + допуск в пикселях, с учётом Team check / Wall check / Ignore friends), триггербот посылает сигнал нажатия в этот круг (Auto: кнопка под кругом / Touch / Mouse / Tool; режимы Hold и Tap, задержка и удержание в мс).
 -- v4.7.30: ESP FRIENDS + AIM FRIENDS: прямо в ESP → Friends добавлен выбор цвета друзей (6 быстрых пресетов + палитра HSV/HEX, синхронизировано с Color → PALETTE → Friend, цвет друзей не перебивается радугой/HP), а в Targets → WHO TO TARGET добавлен переключатель Ignore friends (Aim) — наводка, Target Lock и Hitbox ESP игнорируют друзей из Roblox (проверка друзей работает даже при ESP Friends = Off).
@@ -102,7 +103,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.32" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.33" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -647,8 +648,9 @@ local UICFG = {
 	-- живут в UICFG, чтобы попадать в сейв и не требовать новых глобальных таблиц.
 	LabelScale = 1, RowDensity = 1, DimTabs = false,
 	SideBright = 1, HudX = 0.5, HudY = 44, HudTone = "Auto", HudCustom = {h = 0, s = 0, v = 1},
-	-- v4.7.32 Keybinds: плавающая панель быстрого включения Aim / Trigger / ESP / RCS + горячие клавиши
+	-- v4.7.32-33 Keybinds: плавающая панель быстрого включения (настраиваемый список функций + горячие клавиши)
 	KbShow = false, KbCollapsed = false, KbX = 0.025, KbY = 0.16,
+	KbItems = {"Aim", "Trigger", "ESP", "RCS"}, KbKeys = {},
 	KbAimKey = "", KbTrigKey = "", KbEspKey = "", KbRcsKey = "",
 }
 local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
@@ -1071,6 +1073,41 @@ UICFG.KbX = math.clamp(tonumber(UICFG.KbX) or 0.025, 0.01, 0.90)
 UICFG.KbY = math.clamp(tonumber(UICFG.KbY) or 0.16, 0.04, 0.90)
 for _, k in {"KbAimKey", "KbTrigKey", "KbEspKey", "KbRcsKey"} do
 	if type(UICFG[k]) ~= "string" or #UICFG[k] > 20 then UICFG[k] = "" end
+end
+do
+	local validKb = {
+		Aim = true, Trigger = true, ESP = true, RCS = true,
+		InstantAim = true, TargetLock = true, FOV = true,
+		Hitbox = true, HeadHB = true, HitboxESP = true,
+		Tracers = true, Skeleton = true,
+	}
+	if type(UICFG.KbItems) ~= "table" then
+		UICFG.KbItems = {"Aim", "Trigger", "ESP", "RCS"}
+	else
+		local clean, seen = {}, {}
+		for _, id in ipairs(UICFG.KbItems) do
+			if type(id) == "string" and validKb[id] and not seen[id] then
+				seen[id] = true
+				table.insert(clean, id)
+			end
+		end
+		UICFG.KbItems = clean
+	end
+	local keys = {}
+	if type(UICFG.KbKeys) == "table" then
+		for id, v in pairs(UICFG.KbKeys) do
+			if validKb[id] and type(v) == "string" and #v <= 20 and v ~= "" then
+				keys[id] = v
+			end
+		end
+	end
+	local legacy = {Aim = "KbAimKey", Trigger = "KbTrigKey", ESP = "KbEspKey", RCS = "KbRcsKey"}
+	for id, fk in pairs(legacy) do
+		if (not keys[id] or keys[id] == "") and UICFG[fk] ~= "" then
+			keys[id] = UICFG[fk]
+		end
+	end
+	UICFG.KbKeys = keys
 end
 if not table.find({"Crop", "Fit", "Stretch"}, UICFG.BgImgFit) then UICFG.BgImgFit = "Crop" end
 UICFG.PanelW = math.clamp(math.floor(UICFG.PanelW), WIN_MIN_W, WIN_MAX_W)
@@ -2648,7 +2685,7 @@ helpUI.info = {
  ["Trigger radius (px)"] = {"Допуск вокруг прицела в пикселях: 0 — стрелять только при точном попадании луча, больше — запас вокруг точки прицела.", "Tolerance around the crosshair in pixels: 0 fires on direct raycast only, higher adds margin around the aim point."},
  ["Trigger mode"] = {"Hold — держит круг нажатым, пока цель в прицеле; Tap — нажимает короткими импульсами.", "Hold keeps the fire circle pressed while on target; Tap pulses discrete presses."},
  ["Signal method"] = {"Как посылать сигнал в круг: Auto сам выбирает лучший способ, Touch/Mouse кликают по координатам круга, Gui нажимает кнопку под кругом, Tool активирует оружие.", "How to send the fire signal to the circle: Auto picks the best method, Touch/Mouse click the circle coordinates, Gui triggers the button under the circle, Tool activates the equipped weapon."},
- ["Keybinds menu"] = {"Показывает компактную перетаскиваемую панель поверх экрана для быстрого включения Aim, Trigger, ESP и RCS одним касанием.", "Shows a compact draggable floating panel on screen to quickly toggle Aim, Trigger, ESP and RCS with one tap."},
+ ["Keybinds menu"] = {"Показывает компактную перетаскиваемую панель поверх игры: можно добавлять и убирать любые функции и включать их одним нажатием прямо на панели.", "Shows a compact draggable floating panel on screen: add or remove any features and tap them to toggle on or off."},
  ["Aim speed"] = {"Базовая скорость движения прицела к цели: большее значение — быстрее. Плавность и удержание настраиваются отдельно.", "Base speed of the crosshair moving to the target: higher is faster. Softness and hold are separate settings."},
  ["Aim smoothness"] = {"Мягкость движения: выше — прицел разгоняется и останавливается плавно, без рывков. 0 — резкий мгновенный отклик, скорость при этом не меняется.", "Motion softness: higher accelerates and settles smoothly, without jerks. 0 is an instant response; the speed itself does not change."},
  ["Manual predict (sec)"] = {"Ручное упреждение в секундах.", "Manual prediction time in seconds."},
@@ -2988,7 +3025,7 @@ function TB.findButtonAt(cx, cy)
 	for _, obj in list do
 		if obj:IsA("GuiButton") and obj.Visible then
 			local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
-			local own = sg and (sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or sg.Name == "EnkaisyProbe")
+			local own = sg and (sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or (KB and sg == KB.gui) or sg.Name == "EnkaisyProbe")
 			if not own then return obj end
 		end
 	end
@@ -3318,13 +3355,13 @@ function TB.stop()
 	TB.ctx = nil
 end
 
--- ===== v4.7.32 Keybinds: плавающая панель быстрого включения Aim / Trigger / ESP / RCS + горячие клавиши =====
-KB = {conns = {}, rows = {}, listening = nil}
+-- ===== v4.7.32-33 Keybinds: настраиваемая плавающая панель быстрого включения + горячие клавиши =====
+KB = {conns = {}, rowConns = {}, rows = {}, listening = nil, editing = false}
 GLB.KB = KB
 
 KB.ITEMS = {
 	{
-		id = "Aim", label = "Aim", keyField = "KbAimKey",
+		id = "Aim", label = "Aim",
 		get = function() return AIMCFG.Enabled end,
 		toggle = function()
 			AIMCFG.Enabled = not AIMCFG.Enabled
@@ -3334,7 +3371,7 @@ KB.ITEMS = {
 		end,
 	},
 	{
-		id = "Trigger", label = "Trigger", keyField = "KbTrigKey",
+		id = "Trigger", label = "Trigger",
 		get = function() return AIMCFG.TbEnabled end,
 		toggle = function()
 			AIMCFG.TbEnabled = not AIMCFG.TbEnabled
@@ -3345,7 +3382,7 @@ KB.ITEMS = {
 		end,
 	},
 	{
-		id = "ESP", label = "ESP", keyField = "KbEspKey",
+		id = "ESP", label = "ESP",
 		get = function() return CFG.On end,
 		toggle = function()
 			CFG.On = not CFG.On
@@ -3355,7 +3392,7 @@ KB.ITEMS = {
 		end,
 	},
 	{
-		id = "RCS", label = "RCS", keyField = "KbRcsKey",
+		id = "RCS", label = "RCS",
 		get = function() return AIMCFG.Rcs end,
 		toggle = function()
 			AIMCFG.Rcs = not AIMCFG.Rcs
@@ -3364,7 +3401,234 @@ KB.ITEMS = {
 			saveSoon()
 		end,
 	},
+	{
+		id = "InstantAim", label = "Instant Aim",
+		get = function() return AIMCFG.InstantAim end,
+		toggle = function()
+			AIMCFG.InstantAim = not AIMCFG.InstantAim
+			if GLB.aimRefresh then GLB.aimRefresh() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
+	{
+		id = "TargetLock", label = "Target Lock",
+		get = function() return AIMCFG.TargetLock end,
+		toggle = function()
+			AIMCFG.TargetLock = not AIMCFG.TargetLock
+			if GLB.aimRefresh then GLB.aimRefresh() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
+	{
+		id = "FOV", label = "FOV Circle",
+		get = function() return AIMCFG.ShowFOV end,
+		toggle = function()
+			AIMCFG.ShowFOV = not AIMCFG.ShowFOV
+			if GLB.aimRefresh then GLB.aimRefresh() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
+	{
+		id = "Hitbox", label = "Hitbox",
+		get = function() return AIMCFG.Hitbox end,
+		toggle = function()
+			AIMCFG.Hitbox = not AIMCFG.Hitbox
+			if GLB.aimRefresh then GLB.aimRefresh() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
+	{
+		id = "HeadHB", label = "Head Hitbox",
+		get = function() return AIMCFG.HeadHitbox end,
+		toggle = function()
+			AIMCFG.HeadHitbox = not AIMCFG.HeadHitbox
+			if GLB.aimRefresh then GLB.aimRefresh() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
+	{
+		id = "HitboxESP", label = "Hitbox ESP",
+		get = function() return AIMCFG.HitboxShow end,
+		toggle = function()
+			AIMCFG.HitboxShow = not AIMCFG.HitboxShow
+			if GLB.aimRefresh then GLB.aimRefresh() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
+	{
+		id = "Tracers", label = "Tracers",
+		get = function() return CFG.Tracers end,
+		toggle = function()
+			CFG.Tracers = not CFG.Tracers
+			if GLB.espRefresh then GLB.espRefresh() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
+	{
+		id = "Skeleton", label = "Skeleton",
+		get = function() return CFG.Skeleton end,
+		toggle = function()
+			CFG.Skeleton = not CFG.Skeleton
+			if GLB.espRefresh then GLB.espRefresh() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
 }
+
+KB.BY_ID = {}
+for _, it in ipairs(KB.ITEMS) do KB.BY_ID[it.id] = it end
+
+function KB.has(id)
+	if type(UICFG.KbItems) ~= "table" then return false end
+	return table.find(UICFG.KbItems, id) ~= nil
+end
+
+function KB.add(id)
+	if not KB.BY_ID[id] then return false end
+	if type(UICFG.KbItems) ~= "table" then UICFG.KbItems = {} end
+	if table.find(UICFG.KbItems, id) then return false end
+	table.insert(UICFG.KbItems, id)
+	KB.rebuildRows()
+	KB.refresh()
+	saveSoon()
+	return true
+end
+
+function KB.remove(id)
+	if type(UICFG.KbItems) ~= "table" then return false end
+	local idx = table.find(UICFG.KbItems, id)
+	if not idx then return false end
+	table.remove(UICFG.KbItems, idx)
+	KB.rebuildRows()
+	KB.refresh()
+	saveSoon()
+	return true
+end
+
+function KB.toggleInMenu(id)
+	if KB.has(id) then KB.remove(id) else KB.add(id) end
+end
+
+function KB.getKey(id)
+	if type(UICFG.KbKeys) ~= "table" then return "" end
+	local k = UICFG.KbKeys[id]
+	return type(k) == "string" and k or ""
+end
+
+function KB.setKey(id, name)
+	if type(UICFG.KbKeys) ~= "table" then UICFG.KbKeys = {} end
+	if type(name) == "string" and name ~= "" then
+		UICFG.KbKeys[id] = name
+	else
+		UICFG.KbKeys[id] = nil
+	end
+end
+
+-- Надёжное нажатие на телефоне и ПК: реагирует и на касание (с допуском 24 px), и на Activated, без двойного срабатывания
+function KB.bindTap(btn, connList, fn)
+	local downInput, downPos, lastFire = nil, nil, 0
+	local function fire()
+		local now = os.clock()
+		if now - lastFire < 0.12 then return end
+		lastFire = now
+		fn()
+	end
+	table.insert(connList, btn.InputBegan:Connect(function(i)
+		if press(i) then downInput, downPos = i, i.Position end
+	end))
+	table.insert(connList, btn.InputEnded:Connect(function(i)
+		if downInput and (i == downInput or i.UserInputType == UT.MouseButton1) then
+			local okDist = (not downPos) or ((i.Position - downPos).Magnitude < 24)
+			downInput, downPos = nil, nil
+			if okDist then fire() end
+		end
+	end))
+	table.insert(connList, btn.Activated:Connect(fire))
+end
+
+function KB.clearRows()
+	for _, c in ipairs(KB.rowConns) do pcall(function() c:Disconnect() end) end
+	table.clear(KB.rowConns)
+	table.clear(KB.rows)
+	if KB.body and KB.body.Parent then
+		for _, ch in ipairs(KB.body:GetChildren()) do
+			if not ch:IsA("UIListLayout") then ch:Destroy() end
+		end
+	end
+end
+
+function KB.rebuildRows()
+	KB.clearRows()
+	local body = KB.body
+	if not (body and body.Parent) then return end
+	local list = {}
+	if KB.editing then
+		for _, it in ipairs(KB.ITEMS) do table.insert(list, it) end
+	else
+		for _, id in ipairs(UICFG.KbItems or {}) do
+			if KB.BY_ID[id] then table.insert(list, KB.BY_ID[id]) end
+		end
+	end
+
+	if #list == 0 then
+		local emptyBtn = new("TextButton", {
+			Size = U(1, 0, 0, 28), BackgroundColor3 = C.Card, Text = "Пусто — нажми + добавить",
+			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, AutoButtonColor = false,
+			Active = true, ZIndex = 12, LayoutOrder = 1,
+		}, body)
+		round(emptyBtn, 7)
+		stroke(emptyBtn, C.Line, 0.45, 1)
+		KB.bindTap(emptyBtn, KB.rowConns, function()
+			KB.editing = true
+			KB.rebuildRows()
+			KB.refresh()
+		end)
+		KB.rowCount = 1
+		return
+	end
+
+	for idx, item in ipairs(list) do
+		local b = new("TextButton", {
+			Size = U(1, 0, 0, 28), BackgroundColor3 = C.Card, Text = "",
+			AutoButtonColor = false, Active = true, ZIndex = 12, LayoutOrder = idx,
+		}, body)
+		round(b, 7)
+		local stObj = stroke(b, C.Line, 0.45, 1)
+		local dot = new("Frame", {
+			Size = O(7, 7), Position = O(9, 11), BackgroundColor3 = C.Mut, Active = false, ZIndex = 13,
+		}, b)
+		round(dot, 4)
+		local lbl = new("TextLabel", {
+			Size = U(0.58, -14, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
+			Text = item.label, TextColor3 = C.Mut, FontFace = GM, TextSize = 11,
+			TextXAlignment = XL, Active = false, ZIndex = 13,
+		}, b)
+		local st = new("TextLabel", {
+			Size = U(0.42, -8, 1, 0), Position = U(0.58, 0, 0, 0), BackgroundTransparency = 1,
+			Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Right, Active = false, ZIndex = 13,
+		}, b)
+		KB.rows[item.id] = {btn = b, dot = dot, lbl = lbl, state = st, stroke = stObj}
+		if KB.editing then
+			KB.bindTap(b, KB.rowConns, function()
+				KB.toggleInMenu(item.id)
+			end)
+		else
+			KB.bindTap(b, KB.rowConns, function()
+				item.toggle()
+			end)
+		end
+	end
+	KB.rowCount = #list
+end
 
 function KB.refresh()
 	if KB.refreshSettings then KB.refreshSettings() end
@@ -3372,73 +3636,124 @@ function KB.refresh()
 	if not (box and box.Parent) then return end
 	setp(box, "Visible", UICFG.KbShow == true)
 	setp(box, "Position", S(UICFG.KbX, UICFG.KbY))
-	setp(box, "BackgroundColor3", C.Bg)
-	if KB.boxStroke then setp(KB.boxStroke, "Color", C.Bdr) end
+	setp(box, "BackgroundColor3", C.Win)
+	if KB.boxStroke then setp(KB.boxStroke, "Color", C.Line) end
 	if KB.scale then setp(KB.scale, "Scale", UICFG.UIScale) end
 	local collapsed = UICFG.KbCollapsed == true
-	setp(box, "Size", O(160, collapsed and 28 or (32 + #KB.ITEMS * 30 + 4)))
-	if KB.body then setp(KB.body, "Visible", not collapsed) end
+	local nRows = math.max(1, KB.rowCount or 1)
+	local contentH = nRows * 32 - 4
+	local bodyH = math.min(240, contentH)
+	setp(box, "Size", O(176, collapsed and 30 or (36 + bodyH + 6)))
+	if KB.body then
+		setp(KB.body, "Visible", not collapsed)
+		setp(KB.body, "Size", U(1, -12, 0, bodyH))
+		setp(KB.body, "CanvasSize", O(0, contentH))
+	end
 	if KB.minBtn then
 		setp(KB.minBtn, "Text", collapsed and "+" or "−")
 		setp(KB.minBtn, "TextColor3", C.Mut)
 	end
-	if KB.hdrLbl then setp(KB.hdrLbl, "TextColor3", C.W) end
+	if KB.editBtn then
+		setp(KB.editBtn, "Text", KB.editing and "✓" or "+")
+		setp(KB.editBtn, "TextColor3", KB.editing and C.Acc or C.Mut)
+	end
+	if KB.hdrLbl then
+		setp(KB.hdrLbl, "Text", KB.editing and "KEYBINDS · EDIT" or "KEYBINDS")
+		setp(KB.hdrLbl, "TextColor3", C.W)
+	end
 	if KB.hdrDot then setp(KB.hdrDot, "BackgroundColor3", C.Acc) end
-	for _, item in KB.ITEMS do
+
+	for _, item in ipairs(KB.ITEMS) do
 		local r = KB.rows[item.id]
-		if r then
-			local onNow = item.get() == true
-			local kname = UICFG[item.keyField] or ""
-			local badge = (kname ~= "" and ("[" .. kname .. "] ") or "") .. (onNow and "ON" or "OFF")
-			setp(r.btn, "BackgroundColor3", onNow and C.Sel or C.Card)
-			setp(r.dot, "BackgroundColor3", onNow and C.On or C.Mut)
-			setp(r.lbl, "TextColor3", onNow and C.W or C.Mut)
-			setp(r.state, "Text", badge)
-			setp(r.state, "TextColor3", onNow and C.On or C.Mut)
-			if r.stroke then setp(r.stroke, "Color", onNow and C.On or C.Bdr) end
+		if r and r.btn and r.btn.Parent then
+			if KB.editing then
+				local added = KB.has(item.id)
+				setp(r.btn, "BackgroundColor3", added and C.Sel or C.Card)
+				setp(r.dot, "BackgroundColor3", added and C.Acc or C.Mut)
+				setp(r.lbl, "TextColor3", added and C.W or C.Mut)
+				setp(r.state, "Text", added and "✓ Убрать" or "+ Добавить")
+				setp(r.state, "TextColor3", added and C.On or C.Mut)
+				if r.stroke then setp(r.stroke, "Color", added and C.Acc or C.Line) end
+			else
+				local onNow = item.get() == true
+				local kname = KB.getKey(item.id)
+				local badge = (kname ~= "" and ("[" .. kname .. "] ") or "") .. (onNow and "ON" or "OFF")
+				setp(r.btn, "BackgroundColor3", onNow and C.Sel or C.Card)
+				setp(r.dot, "BackgroundColor3", onNow and C.On or C.Mut)
+				setp(r.lbl, "TextColor3", onNow and C.W or C.Mut)
+				setp(r.state, "Text", badge)
+				setp(r.state, "TextColor3", onNow and C.On or C.Mut)
+				if r.stroke then setp(r.stroke, "Color", onNow and C.On or C.Line) end
+			end
 		end
 	end
 end
 
 function KB.init(og)
 	KB.stop()
+	-- Отдельный верхний ScreenGui (DisplayOrder = 101), чтобы панель KEYBINDS всегда нажималась поверх игры и меню
+	local kbgui = new("ScreenGui", {
+		Name = "EnkaisyKeybindsGui", ResetOnSpawn = false, DisplayOrder = 101,
+		IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, LP:WaitForChild("PlayerGui"))
+	pcall(function() kbgui.ScreenInsets = Enum.ScreenInsets.None end)
+	KB.gui = kbgui
+
 	local box = new("Frame", {
-		Name = "EnkaisyKeybinds", Size = O(160, 156), Position = S(UICFG.KbX, UICFG.KbY),
-		BackgroundColor3 = C.Bg, BackgroundTransparency = 0.08, Visible = UICFG.KbShow == true,
+		Name = "EnkaisyKeybinds", Size = O(176, 168), Position = S(UICFG.KbX, UICFG.KbY),
+		BackgroundColor3 = C.Win, BackgroundTransparency = 0.08, Visible = UICFG.KbShow == true,
 		Active = true, ZIndex = 10,
-	}, og)
+	}, kbgui)
 	round(box, 10)
-	KB.boxStroke = stroke(box, C.Bdr, 0.25, 1)
+	KB.boxStroke = stroke(box, C.Line, 0.25, 1)
 	KB.scale = new("UIScale", {Scale = UICFG.UIScale}, box)
 	KB.panel = box
 
 	local hdr = new("Frame", {
-		Size = U(1, 0, 0, 28), BackgroundTransparency = 1, Active = true,
+		Size = U(1, 0, 0, 30), BackgroundTransparency = 1, Active = true, ZIndex = 11,
 	}, box)
 	KB.hdrDot = new("Frame", {
-		Size = O(6, 6), Position = O(10, 11), BackgroundColor3 = C.Acc, Active = false,
+		Size = O(6, 6), Position = O(10, 12), BackgroundColor3 = C.Acc, Active = false, ZIndex = 12,
 	}, hdr)
 	round(KB.hdrDot, 3)
 	KB.hdrLbl = new("TextLabel", {
-		Size = U(1, -50, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
-		Text = "KEYBINDS", TextColor3 = C.W, FontFace = GB, TextSize = 11, TextXAlignment = XL, Active = false,
+		Size = U(1, -74, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
+		Text = "KEYBINDS", TextColor3 = C.W, FontFace = GB, TextSize = 11,
+		TextXAlignment = XL, Active = false, ZIndex = 12,
 	}, hdr)
+	local editBtn = new("TextButton", {
+		Size = O(24, 24), Position = U(1, -52, 0, 3), BackgroundTransparency = 1,
+		Text = "+", TextColor3 = C.Mut, FontFace = GB, TextSize = 15,
+		AutoButtonColor = false, Active = true, ZIndex = 12,
+	}, hdr)
+	KB.editBtn = editBtn
+	KB.bindTap(editBtn, KB.conns, function()
+		if UICFG.KbCollapsed then UICFG.KbCollapsed = false end
+		KB.editing = not KB.editing
+		KB.rebuildRows()
+		KB.refresh()
+	end)
+
 	local minBtn = new("TextButton", {
-		Size = O(24, 22), Position = U(1, -28, 0, 3), BackgroundTransparency = 1,
-		Text = "−", TextColor3 = C.Mut, FontFace = GB, TextSize = 14, AutoButtonColor = false,
+		Size = O(24, 24), Position = U(1, -26, 0, 3), BackgroundTransparency = 1,
+		Text = "−", TextColor3 = C.Mut, FontFace = GB, TextSize = 15,
+		AutoButtonColor = false, Active = true, ZIndex = 12,
 	}, hdr)
 	KB.minBtn = minBtn
-	table.insert(KB.conns, minBtn.Activated:Connect(function()
+	KB.bindTap(minBtn, KB.conns, function()
 		UICFG.KbCollapsed = not UICFG.KbCollapsed
+		if UICFG.KbCollapsed then KB.editing = false end
+		KB.rebuildRows()
 		KB.refresh()
 		saveSoon()
-	end))
+	end)
 
 	-- Перетаскивание панели за шапку (по дельте: не прыгает из-за GuiInset)
 	local dragAct, startPos, startX, startY
 	local function onMove(i)
 		if not (dragAct and move(i) and (i == dragAct or i.UserInputType == UT.MouseMovement)) then return end
-		local vp = og.AbsoluteSize
+		local vp = kbgui.AbsoluteSize
+		if vp.X <= 1 or vp.Y <= 1 then vp = og and og.AbsoluteSize or V2(1280, 720) end
 		if vp.X > 1 and vp.Y > 1 then
 			local d = i.Position - startPos
 			UICFG.KbX = math.clamp(startX + d.X / vp.X, 0.01, 0.90)
@@ -3460,46 +3775,24 @@ function KB.init(og)
 		dragMoves[onMove], dragEnds[onEnd] = true, true
 	end))
 
-	local body = new("Frame", {
-		Size = U(1, -12, 1, -34), Position = O(6, 30), BackgroundTransparency = 1,
+	local body = new("ScrollingFrame", {
+		Size = U(1, -12, 0, 128), Position = O(6, 32), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ScrollBarThickness = 2, ScrollingDirection = Enum.ScrollingDirection.Y,
+		CanvasSize = O(0, 128), Active = false, ZIndex = 11,
 	}, box)
 	new("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, body)
 	KB.body = body
 
-	for idx, item in KB.ITEMS do
-		local b = new("TextButton", {
-			Size = U(1, 0, 0, 26), BackgroundColor3 = C.Card, Text = "",
-			AutoButtonColor = false, LayoutOrder = idx,
-		}, body)
-		round(b, 7)
-		local stObj = stroke(b, C.Bdr, 0.45, 1)
-		local dot = new("Frame", {
-			Size = O(7, 7), Position = O(9, 10), BackgroundColor3 = C.Mut, Active = false,
-		}, b)
-		round(dot, 4)
-		local lbl = new("TextLabel", {
-			Size = U(0.55, -14, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
-			Text = item.label, TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL, Active = false,
-		}, b)
-		local st = new("TextLabel", {
-			Size = U(0.45, -8, 1, 0), Position = U(0.55, 0, 0, 0), BackgroundTransparency = 1,
-			Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 10,
-			TextXAlignment = Enum.TextXAlignment.Right, Active = false,
-		}, b)
-		KB.rows[item.id] = {btn = b, dot = dot, lbl = lbl, state = st, stroke = stObj}
-		table.insert(KB.conns, b.Activated:Connect(function() item.toggle() end))
-	end
-
-	-- Горячие клавиши на клавиатуре (работают и на ПК / внешней клавиатуре)
+	-- Горячие клавиши на клавиатуре (работают для всех 12 функций из каталога)
 	table.insert(KB.conns, UIS.InputBegan:Connect(function(i, gp)
 		if i.UserInputType ~= UT.Keyboard or i.KeyCode == Enum.KeyCode.Unknown then return end
 		if KB.listening then
-			local field = KB.listening
+			local id = KB.listening
 			KB.listening = nil
 			if i.KeyCode == Enum.KeyCode.Escape or i.KeyCode == Enum.KeyCode.Backspace then
-				UICFG[field] = ""
+				KB.setKey(id, "")
 			else
-				UICFG[field] = i.KeyCode.Name
+				KB.setKey(id, i.KeyCode.Name)
 			end
 			KB.refresh()
 			saveSoon()
@@ -3507,26 +3800,29 @@ function KB.init(og)
 		end
 		if gp then return end
 		local name = i.KeyCode.Name
-		for _, item in KB.ITEMS do
-			local bound = UICFG[item.keyField]
-			if bound and bound ~= "" and bound == name then
+		for _, item in ipairs(KB.ITEMS) do
+			local bound = KB.getKey(item.id)
+			if bound ~= "" and bound == name then
 				item.toggle()
 			end
 		end
 	end))
 
+	KB.rebuildRows()
 	KB.refresh()
 end
 
 function KB.stop()
 	KB.listening = nil
+	KB.editing = false
 	if KB.dragMoveFn then dragMoves[KB.dragMoveFn] = nil end
 	if KB.dragEndFn then dragEnds[KB.dragEndFn] = nil end
-	for _, c in KB.conns do pcall(function() c:Disconnect() end) end
+	KB.clearRows()
+	for _, c in ipairs(KB.conns) do pcall(function() c:Disconnect() end) end
 	table.clear(KB.conns)
-	table.clear(KB.rows)
-	if KB.panel and KB.panel.Parent then KB.panel:Destroy() end
-	KB.panel, KB.boxStroke, KB.scale, KB.body, KB.minBtn, KB.hdrLbl, KB.hdrDot = nil, nil, nil, nil, nil, nil, nil
+	if KB.gui and KB.gui.Parent then KB.gui:Destroy() end
+	KB.gui, KB.panel, KB.boxStroke, KB.scale, KB.body = nil, nil, nil, nil, nil
+	KB.minBtn, KB.editBtn, KB.hdrLbl, KB.hdrDot = nil, nil, nil, nil
 end
 
 -- ===== Aim assist (встроен в меню: папки Aim / Targets / Hitbox / FOV) =====
@@ -5797,6 +6093,7 @@ local function buildAim(page, api)
 			NX.animReset()
 			refreshAll(false)
 			TB.drawPad()
+			KB.rebuildRows()
 			KB.refresh()
 		end,
 		destroy = function()
@@ -6104,24 +6401,49 @@ function KB.buildUI(page, nextOrder, refreshers)
 		UICFG.KbShow = v
 		KB.refresh()
 		saveSoon()
-	end, "Компактная плавающая панель поверх игры для быстрого включения Aim, Trigger, ESP и RCS")
+	end, "Плавающая панель поверх игры: добавляй/убирай любые функции и включай их одним нажатием")
 
-	local resetPos = button(page, "Reset keybinds position", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+	local resetPos = button(page, "Reset keybinds position", {Size = U(1, 0, 0, 38), LayoutOrder = nextOrder()})
 	on(resetPos.Activated, function()
 		UICFG.KbX, UICFG.KbY, UICFG.KbCollapsed = 0.025, 0.16, false
 		KB.refresh()
 		saveSoon()
 	end)
 
+	-- Сетка 2 колонки: выбор какие функции показывать в плавающей панели KEYBINDS
+	sectionLabel(page, "ФУНКЦИИ В KEYBINDS (ДОБАВИТЬ / УБРАТЬ)", nextOrder())
+	local pickBtns = {}
+	for i = 1, #KB.ITEMS, 2 do
+		local r = row(page, 34, 6, nextOrder())
+		for j = 0, 1 do
+			local item = KB.ITEMS[i + j]
+			if item then
+				local b = new("TextButton", {
+					Size = U(0.5, -3, 1, 0), BackgroundColor3 = C.Card, Text = "+ " .. item.label,
+					TextColor3 = C.Mut, FontFace = GM, TextSize = 11, AutoButtonColor = false,
+					LayoutOrder = j + 1,
+				}, r)
+				rr(b, 8)
+				local bSt = outline(b)
+				pickBtns[item.id] = {btn = b, stroke = bSt}
+				on(b.Activated, function()
+					KB.toggleInMenu(item.id)
+				end)
+			end
+		end
+	end
+
+	-- Горячие клавиши (показываются только для функций, добавленных в KEYBINDS)
+	sectionLabel(page, "ГОРЯЧИЕ КЛАВИШИ (КЛАВИАТУРА)", nextOrder())
 	local bindBtns = {}
-	for _, item in KB.ITEMS do
-		local b = button(page, item.label .. " key: —", {Size = U(1, 0, 0, 36), TextSize = 11, LayoutOrder = nextOrder()})
+	for _, item in ipairs(KB.ITEMS) do
+		local b = button(page, item.label .. " key: —", {Size = U(1, 0, 0, 34), TextSize = 11, LayoutOrder = nextOrder()})
 		bindBtns[item.id] = b
 		on(b.Activated, function()
-			if KB.listening == item.keyField then
+			if KB.listening == item.id then
 				KB.listening = nil
 			else
-				KB.listening = item.keyField
+				KB.listening = item.id
 			end
 			KB.refresh()
 		end)
@@ -6129,13 +6451,22 @@ function KB.buildUI(page, nextOrder, refreshers)
 
 	KB.refreshSettings = function()
 		paintShow(false)
-		for _, item in KB.ITEMS do
+		for _, item in ipairs(KB.ITEMS) do
+			local added = KB.has(item.id)
+			local pb = pickBtns[item.id]
+			if pb and pb.btn and pb.btn.Parent then
+				pb.btn.Text = (added and "✓ " or "+ ") .. item.label
+				pb.btn.BackgroundColor3 = added and C.Sel or C.Card
+				pb.btn.TextColor3 = added and C.On or C.Mut
+				if pb.stroke then pb.stroke.Color = added and C.On or C.Line end
+			end
 			local b = bindBtns[item.id]
 			if b and b.Parent then
-				if KB.listening == item.keyField then
+				b.Visible = added
+				if KB.listening == item.id then
 					b.Text = item.label .. " key: [нажми клавишу… Esc — убрать]"
 				else
-					local k = UICFG[item.keyField] or ""
+					local k = KB.getKey(item.id)
 					b.Text = item.label .. " key: " .. (k ~= "" and k or "— (только тач)")
 				end
 			end
@@ -6143,8 +6474,8 @@ function KB.buildUI(page, nextOrder, refreshers)
 	end
 
 	new("TextLabel", {
-		Size = U(1, 0, 0, 40), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextOrder(),
-		Text = "Панель KEYBINDS перетаскивается за шапку и сворачивается кнопкой «−». Клавиши выше работают и на клавиатуре.",
+		Size = U(1, 0, 0, 44), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextOrder(),
+		Text = "На самой плавающей панели: нажимай на функцию чтобы включить/выключить её, кнопка «+» добавляет/убирает функции прямо в игре, «−» сворачивает панель.",
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
 	}, page)
 
@@ -6563,7 +6894,10 @@ local function startMain()
 		updAll()
 		KB.refresh()
 	end)
-	GLB.espRefresh = function() updAll(); paintToggle(false) end
+	GLB.espRefresh = function()
+		updAll()
+		for _, fn in repaints do fn() end
+	end
 	table.insert(repaints, function() paintToggle(false); KB.refresh() end)
 
 	sectionLabel(pm, "ЦЕЛИ ПОДСВЕТКИ", 2)
