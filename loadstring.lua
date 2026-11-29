@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.37: IRTERCore — РЕЖИМЫ ОТОБРАЖЕНИЯ КРУГА: добавлен модульный контроллер IRTERCore (и _G.IRTERCore) с методом IRTERCore:SetMode(mode) и циклом RunService.RenderStepped для чистого переключения круга без наложений и дубликатов между 3 режимами: (1) TopOverlay — поверх всех интерфейсов (ScreenGui с DisplayOrder = 2147483647 и IgnoreGuiInset = true); (2) InGameUI — внутри игрового интерфейса с управляемым DisplayOrder (-100…200, над или под игровыми кнопками); (3) InWorld3D — в 3D-пространстве Workspace (Part + двусторонний SurfaceGui с AlwaysOnTop = false, перекрывается стенами и объектами игры, привязка к Character / Camera / WorldPoint). Настройки вынесены в вкладку FOV → DISPLAY MODE (IRTERCORE).
 -- v4.7.36: МАКСИМАЛЬНАЯ СТАБИЛЬНОСТЬ ТРИГГЕРБОТА: (1) многопроходный Raycast (до 4 шагов, пропускает прозрачные невидимые части, аксессуары и трупы, не стреляет сквозь стены) + проверка всех основных частей тела (Head/UpperTorso/LowerTorso/Torso/HumanoidRootPart) в допуске TbRadius; (2) умный поиск кнопки под кругом (проверка всей цепочки Visible/ScreenGui.Enabled, поиск родительского GuiButton у вложенных иконок, 5 точек внутри круга, проверка getconnections чтобы Auto не «проваливался» в пустой сигнал, плюс фоллбэк mouse1press/mouse1release); (3) защита от залипания выстрела (мгновенное отпускание при смерти/исчезновении цели, респавне, фокусе текстового поля/чата, потере окна и таймауте) + анти-дребезг 45 мс только по живой цели; (4) переключатели Require weapon (Tool) и Skip ForceField, кнопка «Test fire signal», индикатор LOCK на круге и строка статуса.
 -- v4.7.35: ИЗМЕНЕНИЕ РАЗМЕРА МЕНЮ KEYBINDS: добавлена возможность менять размер плавающей панели KEYBINDS двумя способами — (1) перетаскиванием угловой ручки в правом нижнем углу самой панели (меняет ширину 130…340 px и высоту 60…460 px в реальном времени; двойное касание ручки возвращает размер по умолчанию и автовысоту); (2) ползунками в Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП: Keybinds scale (65…160%), Keybinds width (130…340 px) и Keybinds height (Auto / 60…460 px), плюс сброс позиции и размера. Все размеры сохраняются в настройках.
 -- v4.7.34: ЗАЩИТА ИНИЦИАЛИЗАЦИИ AIM + FOV И ИСПРАВЛЕНИЕ ЦВЕТОВ TRIGGERBOT: (1) исправлены оставшиеся несуществующие ключи палитры C.Bg/C.Bdr в панели настройки триггербота TB.init (теперь C.Win/C.Line); (2) циклы Aim (EnkaisyAimAssist) и RCS (EnkaisyRCS) привязываются ДО инициализации дополнительных панелей Triggerbot и Keybinds; (3) TB.buildUI, KB.buildUI, TB.init, KB.init и их перерисовка/выгрузка изолированы в pcall с предупреждением в консоль — любая ошибка в Triggerbot или Keybinds больше никогда не сможет остановить Aim или скрыть круг FOV.
@@ -526,6 +527,8 @@ Rpx = true,
 	MPEdges = true, MPHead = true, MPTorso = true, MPArms = false, MPLegs = false,
 StepPx = 10, CircleThick = 1.5,
 FovAlpha = 0.35, FovFill = true, FovFillAlpha = 0.94, FovCol = {h = 0, s = 0, v = 0.94}, FovTarget = true,
+-- v4.7.37 IRTERCore: режим отображения круга (TopOverlay / InGameUI / InWorld3D) и параметры слоёв/3D
+FovRenderMode = "TopOverlay", FovUiOrder = 0, FovWorldAnchor = "Character", FovWorldDist = 12, FovWorldScale = 1,
 -- v4.0 Dynamic FOV: радиусы в пикселях (как FovR), дистанции в студах; DynSmooth: 0 = мгновенно, выше = плавнее
 DynFov = false, DynInvert = false, DynMode = "Smooth", DynMin = 60, DynMax = 240, DynNear = 25, DynFar = 250, DynSmooth = 0.9,
 -- v4.0 Target Animation
@@ -1024,6 +1027,11 @@ if not table.find({"Hold", "Tap"}, AIMCFG.TbMode) then AIMCFG.TbMode = "Hold" en
 if not table.find({"Auto", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal) then AIMCFG.TbSignal = "Auto" end
 if type(AIMCFG.TbNeedTool) ~= "boolean" then AIMCFG.TbNeedTool = false end
 if type(AIMCFG.TbSkipShield) ~= "boolean" then AIMCFG.TbSkipShield = true end
+if not table.find({"TopOverlay", "InGameUI", "InWorld3D"}, AIMCFG.FovRenderMode) then AIMCFG.FovRenderMode = "TopOverlay" end
+AIMCFG.FovUiOrder = math.clamp(math.floor((tonumber(AIMCFG.FovUiOrder) or 0) + 0.5), -100, 200)
+if not table.find({"Character", "Camera", "WorldPoint"}, AIMCFG.FovWorldAnchor) then AIMCFG.FovWorldAnchor = "Character" end
+AIMCFG.FovWorldDist = math.clamp(tonumber(AIMCFG.FovWorldDist) or 12, 2, 80)
+AIMCFG.FovWorldScale = math.clamp(tonumber(AIMCFG.FovWorldScale) or 1, 0.2, 3)
 if not TC.FP[CFG.TcFP] then CFG.TcFP = "Custom" end
 if not TC.EP[CFG.TcEP] then CFG.TcEP = "Custom" end
 TC.sync()
@@ -2744,6 +2752,11 @@ helpUI.info = {
  ["FOV Transparency"] = {"Прозрачность контура круга FOV.", "Transparency of the FOV circle outline."},
  ["FOV Thickness"] = {"Толщина контура круга FOV.", "Thickness of the FOV circle outline."},
  ["Fill Transparency"] = {"Прозрачность заливки круга FOV.", "Transparency of the FOV circle fill."},
+ ["Circle render mode"] = {"Режим отображения круга (IRTERCore): TopOverlay — поверх всех меню и интерфейсов (макс. DisplayOrder), InGameUI — внутри игрового интерфейса с настраиваемым DisplayOrder, InWorld3D — в 3D-мире Workspace (перекрывается стенами и объектами).", "Circle display mode (IRTERCore): TopOverlay renders above all UI (max DisplayOrder), InGameUI renders inside game UI with configurable DisplayOrder, InWorld3D renders in Workspace 3D space occluded by walls and objects."},
+ ["In-Game UI DisplayOrder"] = {"Порядок слоя DisplayOrder в режиме InGameUI (-100…200): отрицательные значения прячут круг под игровыми кнопками, положительные поднимают над ними.", "DisplayOrder layer for InGameUI mode (-100 to 200): negative values place the circle behind game buttons, positive values place it above them."},
+ ["3D world anchor"] = {"Привязка 3D-круга в режиме InWorld3D: Character — к позиции персонажа, Camera — перед камерой по линии прицела, WorldPoint — к закреплённой точке в мире.", "3D circle anchor in InWorld3D mode: Character attaches to the player character, Camera follows the aim ray in front of the camera, WorldPoint pins to a world position."},
+ ["3D circle distance (studs)"] = {"Дистанция до 3D-круга перед камерой в студах (режим InWorld3D + Camera).", "Distance of the 3D circle in front of the camera in studs (InWorld3D + Camera anchor)."},
+ ["3D circle scale"] = {"Множитель размера 3D-круга в пространстве Workspace (0.2×…3.0×).", "Size multiplier for the 3D circle in Workspace (0.2x–3.0x)."},
  ["Invert (far = bigger)"] = {"Меняет направление динамического FOV: дальше — больше радиус.", "Reverses dynamic FOV: greater distance means a larger radius."},
  ["Change mode"] = {"Выбирает линейное или плавное изменение динамического FOV.", "Selects linear or smooth dynamic FOV interpolation."},
  ["Min radius, px"] = {"Минимальный радиус динамического FOV в пикселях: ближе DynNear круг уходит к этому значению.", "Minimum dynamic FOV radius in pixels: near DynNear the circle goes to this value."},
@@ -4130,6 +4143,430 @@ function KB.stop()
 	KB.grip, KB.gripDots = nil, nil
 end
 
+-- ===== v4.7.37 IRTERCore — режимы отображения круга (TopOverlay / InGameUI / InWorld3D) =====
+-- Модульный контроллер отображения круга на базе RunService.RenderStepped.
+-- В любой момент активна строго одна визуализация без дубликатов и наложений.
+IRTERCore = {
+	MODES = {"TopOverlay", "InGameUI", "InWorld3D"},
+	ANCHORS = {"Character", "Camera", "WorldPoint"},
+	TOP_DISPLAY_ORDER = 2147483647,
+	mode = "TopOverlay",
+	inited = false,
+	topGui = nil,
+	inGameGui = nil,
+	fov = nil,
+	fovStroke = nil,
+	worldPart = nil,
+	worldFront = nil,
+	worldBack = nil,
+	worldFrontStroke = nil,
+	worldBackStroke = nil,
+	worldPoint = nil,
+	renderConn = nil,
+	isEditing = nil,
+	listeners = {},
+	statusLbl = nil,
+	refreshUI = nil,
+	state = {
+		visible = false,
+		center = V2(0, 0),
+		radius = 120,
+		vp = V2(1280, 720),
+		color = C.W,
+	},
+}
+_G.IRTERCore = IRTERCore
+
+local IRTER_ALIASES = {
+	topoverlay = "TopOverlay", top_overlay = "TopOverlay", top = "TopOverlay", overlay = "TopOverlay", ["1"] = "TopOverlay",
+	ingameui = "InGameUI", in_game_ui = "InGameUI", ingame = "InGameUI", ui = "InGameUI", ["2"] = "InGameUI",
+	inworld3d = "InWorld3D", in_world_3d = "InWorld3D", inworld = "InWorld3D", world = "InWorld3D", ["3d"] = "InWorld3D", ["3"] = "InWorld3D",
+}
+
+function IRTERCore:NormalizeMode(mode)
+	if type(mode) == "number" then
+		return self.MODES[mode]
+	end
+	if type(mode) ~= "string" then return nil end
+	if table.find(self.MODES, mode) then return mode end
+	local key = mode:lower():gsub("[%s%-]+", "")
+	return IRTER_ALIASES[key]
+end
+
+function IRTERCore:GetMode()
+	return self.mode
+end
+
+function IRTERCore:OnModeChanged(fn)
+	if type(fn) ~= "function" then return function() end end
+	self.listeners[fn] = true
+	return function() self.listeners[fn] = nil end
+end
+
+function IRTERCore:UpdateStatus()
+	local lbl = self.statusLbl
+	if not (lbl and lbl.Parent) then return end
+	local mode = self.mode
+	local detail
+	if mode == "TopOverlay" then
+		detail = "DisplayOrder: MAX · поверх всех меню"
+	elseif mode == "InGameUI" then
+		detail = string.format("DisplayOrder: %d · уровень HUD игры", AIMCFG.FovUiOrder or 0)
+	else
+		detail = string.format("3D Workspace · якорь: %s · перекрывается стенами", tostring(AIMCFG.FovWorldAnchor or "Character"))
+	end
+	lbl.Text = string.format("IRTERCore: %s (%s)", mode, detail)
+end
+
+function IRTERCore:EnsureWorld3D()
+	if self.worldPart then return end
+	local part = new("Part", {
+		Name = "IRTERCore_WorldCircle",
+		Size = Vector3.new(4, 4, 0.05),
+		Anchored = true,
+		CanCollide = false,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+		Transparency = 1,
+	})
+	self.worldPart = part
+
+	local function makeFace(faceEnum, tag)
+		local sg = new("SurfaceGui", {
+			Name = tag,
+			Face = faceEnum,
+			AlwaysOnTop = false,
+			LightInfluence = 0,
+			ClipsDescendants = false,
+			SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
+			PixelsPerStud = 64,
+			Enabled = true,
+		}, part)
+		local fr = new("Frame", {
+			Name = "Ring",
+			AnchorPoint = V2(0.5, 0.5),
+			Position = S(0.5, 0.5),
+			Size = S(0.92, 0.92),
+			BackgroundColor3 = C.W,
+			BackgroundTransparency = 0.94,
+			BorderSizePixel = 0,
+			Active = false,
+		}, sg)
+		new("UICorner", {CornerRadius = UDim.new(0.5, 0)}, fr)
+		local st = stroke(fr, C.W, 0.35, 2)
+		return fr, st
+	end
+
+	self.worldFront, self.worldFrontStroke = makeFace(Enum.NormalId.Front, "FrontCircle")
+	self.worldBack, self.worldBackStroke = makeFace(Enum.NormalId.Back, "BackCircle")
+end
+
+function IRTERCore:HideAll()
+	if self.fov then setp(self.fov, "Visible", false) end
+	if self.topGui and self.topGui.Enabled then self.topGui.Enabled = false end
+	if self.inGameGui and self.inGameGui.Enabled then self.inGameGui.Enabled = false end
+	if self.worldPart and self.worldPart.Parent ~= nil then
+		self.worldPart.Parent = nil
+	end
+end
+
+function IRTERCore:CaptureDefaultWorldPoint()
+	local ch = LP.Character
+	local root = ch and (ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChild("Head") or ch.PrimaryPart)
+	if root and root:IsA("BasePart") then
+		return root.Position
+	end
+	local cam = Workspace.CurrentCamera
+	if cam then
+		return cam.CFrame.Position + cam.CFrame.LookVector * (AIMCFG.FovWorldDist or 12)
+	end
+	return Vector3.new(0, 5, 0)
+end
+
+function IRTERCore:SetMode(mode, silent)
+	local norm = self:NormalizeMode(mode)
+	if not norm then
+		return false, "Unknown IRTERCore mode: " .. tostring(mode)
+	end
+	local prev = self.mode
+	self:HideAll()
+	self.mode = norm
+	AIMCFG.FovRenderMode = norm
+
+	if self.inited then
+		if norm == "TopOverlay" then
+			if self.topGui then
+				self.topGui.DisplayOrder = self.TOP_DISPLAY_ORDER
+				self.topGui.IgnoreGuiInset = true
+				self.topGui.Enabled = true
+				if self.fov and self.fov.Parent ~= self.topGui then
+					self.fov.Parent = self.topGui
+				end
+			end
+		elseif norm == "InGameUI" then
+			if self.inGameGui then
+				self.inGameGui.DisplayOrder = math.clamp(math.floor((tonumber(AIMCFG.FovUiOrder) or 0) + 0.5), -100, 200)
+				self.inGameGui.IgnoreGuiInset = true
+				self.inGameGui.Enabled = true
+				if self.fov and self.fov.Parent ~= self.inGameGui then
+					self.fov.Parent = self.inGameGui
+				end
+			end
+		elseif norm == "InWorld3D" then
+			self:EnsureWorld3D()
+			if AIMCFG.FovWorldAnchor == "WorldPoint" and not self.worldPoint then
+				self.worldPoint = self:CaptureDefaultWorldPoint()
+			end
+		end
+		self:Render(0)
+	end
+
+	self:UpdateStatus()
+	if prev ~= norm and not silent then
+		for fn in self.listeners do
+			pcall(fn, norm, prev)
+		end
+	end
+	if self.refreshUI and not silent then
+		pcall(self.refreshUI)
+	end
+	return true, norm
+end
+
+function IRTERCore:CycleMode()
+	local idx = table.find(self.MODES, self.mode) or 1
+	local nextMode = self.MODES[idx % #self.MODES + 1]
+	return self:SetMode(nextMode)
+end
+
+function IRTERCore:SetDisplayOrder(order)
+	local val = math.clamp(math.floor((tonumber(order) or 0) + 0.5), -100, 200)
+	AIMCFG.FovUiOrder = val
+	if self.inGameGui then
+		self.inGameGui.DisplayOrder = val
+	end
+	self:UpdateStatus()
+	return val
+end
+
+function IRTERCore:SetWorldAnchor(anchor)
+	if not table.find(self.ANCHORS, anchor) then return false end
+	AIMCFG.FovWorldAnchor = anchor
+	if anchor == "WorldPoint" and not self.worldPoint then
+		self.worldPoint = self:CaptureDefaultWorldPoint()
+	end
+	self:UpdateStatus()
+	if self.inited and self.mode == "InWorld3D" then
+		self:Render(0)
+	end
+	return true
+end
+
+function IRTERCore:SetWorldPoint(pos)
+	if typeof(pos) == "Vector3" then
+		self.worldPoint = pos
+	else
+		self.worldPoint = self:CaptureDefaultWorldPoint()
+	end
+	AIMCFG.FovWorldAnchor = "WorldPoint"
+	self:UpdateStatus()
+	if self.inited and self.mode == "InWorld3D" then
+		self:Render(0)
+	end
+	return self.worldPoint
+end
+
+function IRTERCore:UpdateState(visible, center, radius, vp, color)
+	local st = self.state
+	if visible ~= nil then st.visible = visible and true or false end
+	if center then st.center = center end
+	if radius then st.radius = radius end
+	if vp then st.vp = vp end
+	if color then st.color = color end
+end
+
+function IRTERCore:Render(_dt)
+	if not self.inited then return end
+	local st = self.state
+	local A = AIMCFG
+	local col = st.color or hsv(A.FovCol)
+	local thick = math.clamp(tonumber(A.CircleThick) or 1.5, 0.5, 6)
+	local alpha = math.clamp(tonumber(A.FovAlpha) or 0.35, 0, 1)
+	local fillAlpha = A.FovFill and math.clamp(tonumber(A.FovFillAlpha) or 0.94, 0, 1) or 1
+	local editingNow = self.isEditing and self.isEditing() or false
+	local activeMode = editingNow and "TopOverlay" or self.mode
+
+	if activeMode == "TopOverlay" or activeMode == "InGameUI" then
+		if self.worldPart and self.worldPart.Parent ~= nil then
+			self.worldPart.Parent = nil
+		end
+		local activeGui = activeMode == "TopOverlay" and self.topGui or self.inGameGui
+		local otherGui = activeMode == "TopOverlay" and self.inGameGui or self.topGui
+		if otherGui and otherGui.Enabled then otherGui.Enabled = false end
+		if activeGui then
+			if not activeGui.Enabled then activeGui.Enabled = true end
+			if self.fov and self.fov.Parent ~= activeGui then
+				self.fov.Parent = activeGui
+			end
+		end
+		if self.fov then
+			setp(self.fov, "Visible", st.visible)
+			if st.visible then
+				local v = st.vp
+				local d = math.max(4, 2 * (st.radius or A.FovR))
+				setp(self.fov, "Size", O(d, d))
+				if v and v.X >= 2 and v.Y >= 2 then
+					setp(self.fov, "Position", S(st.center.X / v.X, st.center.Y / v.Y))
+				end
+				setp(self.fov, "BackgroundColor3", col)
+				setp(self.fov, "BackgroundTransparency", fillAlpha)
+				if self.fovStroke then
+					setp(self.fovStroke, "Thickness", thick)
+					setp(self.fovStroke, "Transparency", alpha)
+					setp(self.fovStroke, "Color", col)
+				end
+			end
+		end
+		return
+	end
+
+	-- Режим InWorld3D: 2D-слои выключены, круг отображается в 3D-пространстве Workspace
+	if self.fov then setp(self.fov, "Visible", false) end
+	if self.topGui and self.topGui.Enabled then self.topGui.Enabled = false end
+	if self.inGameGui and self.inGameGui.Enabled then self.inGameGui.Enabled = false end
+
+	if not st.visible then
+		if self.worldPart and self.worldPart.Parent ~= nil then
+			self.worldPart.Parent = nil
+		end
+		return
+	end
+
+	self:EnsureWorld3D()
+	local part = self.worldPart
+	local cam = Workspace.CurrentCamera
+	if not (part and cam) then return end
+
+	local anchor = A.FovWorldAnchor or "Character"
+	local scale = math.clamp(tonumber(A.FovWorldScale) or 1, 0.2, 3)
+	local dist = math.clamp(tonumber(A.FovWorldDist) or 12, 2, 80)
+	local rPx = math.max(4, tonumber(st.radius) or A.FovR)
+	local pos, diam
+
+	if anchor == "Camera" then
+		local c = st.center
+		local ray = cam:ViewportPointToRay(c.X, c.Y)
+		pos = ray.Origin + ray.Direction.Unit * dist
+		local vpH = math.max(1, st.vp and st.vp.Y or 720)
+		local halfFov = math.rad(math.clamp(tonumber(cam.FieldOfView) or 70, 20, 120)) * 0.5
+		local studsPerPx = (2 * dist * math.tan(halfFov)) / vpH
+		diam = math.clamp(2 * rPx * studsPerPx * scale, 0.5, 120)
+	elseif anchor == "WorldPoint" then
+		pos = self.worldPoint or self:CaptureDefaultWorldPoint()
+		self.worldPoint = pos
+		diam = math.clamp((rPx / 24) * scale, 1.2, 48)
+	else
+		local ch = LP.Character
+		local root = ch and (ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChild("Head") or ch.PrimaryPart)
+		if root and root:IsA("BasePart") then
+			pos = root.Position
+		else
+			pos = cam.CFrame.Position + cam.CFrame.LookVector * dist
+		end
+		diam = math.clamp((rPx / 24) * scale, 1.2, 48)
+	end
+
+	local camPos = cam.CFrame.Position
+	local cf = (camPos - pos).Magnitude > 0.05 and CFrame.lookAt(pos, camPos) or CFrame.new(pos)
+	part.Size = Vector3.new(diam, diam, 0.05)
+	part.CFrame = cf
+	if part.Parent ~= Workspace then
+		part.Parent = Workspace
+	end
+
+	local stroke3D = math.clamp(thick * 2.2, 1, 16)
+	if self.worldFront then
+		setp(self.worldFront, "BackgroundColor3", col)
+		setp(self.worldFront, "BackgroundTransparency", fillAlpha)
+	end
+	if self.worldBack then
+		setp(self.worldBack, "BackgroundColor3", col)
+		setp(self.worldBack, "BackgroundTransparency", fillAlpha)
+	end
+	if self.worldFrontStroke then
+		setp(self.worldFrontStroke, "Color", col)
+		setp(self.worldFrontStroke, "Thickness", stroke3D)
+		setp(self.worldFrontStroke, "Transparency", alpha)
+	end
+	if self.worldBackStroke then
+		setp(self.worldBackStroke, "Color", col)
+		setp(self.worldBackStroke, "Thickness", stroke3D)
+		setp(self.worldBackStroke, "Transparency", alpha)
+	end
+end
+
+function IRTERCore:Init(cfg)
+	self:Stop()
+	local pg = (cfg and cfg.playerGui) or LP:WaitForChild("PlayerGui")
+	self.fov = cfg and cfg.fov or nil
+	self.fovStroke = cfg and cfg.fovStroke or nil
+	self.isEditing = cfg and cfg.isEditing or nil
+
+	local topGui = new("ScreenGui", {
+		Name = "IRTERCore_TopOverlay",
+		ResetOnSpawn = false,
+		DisplayOrder = self.TOP_DISPLAY_ORDER,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Enabled = false,
+	}, pg)
+	pcall(function() topGui.ScreenInsets = Enum.ScreenInsets.None end)
+	self.topGui = topGui
+
+	local inGameGui = new("ScreenGui", {
+		Name = "IRTERCore_InGameUI",
+		ResetOnSpawn = false,
+		DisplayOrder = math.clamp(math.floor((tonumber(AIMCFG.FovUiOrder) or 0) + 0.5), -100, 200),
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Enabled = false,
+	}, pg)
+	pcall(function() inGameGui.ScreenInsets = Enum.ScreenInsets.None end)
+	self.inGameGui = inGameGui
+
+	self.inited = true
+	self.renderConn = RS.RenderStepped:Connect(function(dt)
+		pcall(function() self:Render(dt) end)
+	end)
+	self:SetMode(AIMCFG.FovRenderMode or "TopOverlay", true)
+end
+
+function IRTERCore:Stop()
+	if self.renderConn then
+		pcall(function() self.renderConn:Disconnect() end)
+		self.renderConn = nil
+	end
+	self.inited = false
+	self:HideAll()
+	if self.worldPart then
+		pcall(function() self.worldPart:Destroy() end)
+		self.worldPart = nil
+	end
+	self.worldFront, self.worldBack = nil, nil
+	self.worldFrontStroke, self.worldBackStroke = nil, nil
+	if self.topGui then
+		pcall(function() self.topGui:Destroy() end)
+		self.topGui = nil
+	end
+	if self.inGameGui then
+		pcall(function() self.inGameGui:Destroy() end)
+		self.inGameGui = nil
+	end
+	self.fov, self.fovStroke, self.isEditing = nil, nil, nil
+	table.clear(self.listeners)
+end
+
 -- ===== Aim assist (встроен в меню: папки Aim / Targets / Hitbox / FOV) =====
 local aim
 local function buildAim(page, api)
@@ -5207,6 +5644,10 @@ local function buildAim(page, api)
 			{"Fill circle", "FovFill", nil, "Заливка внутри круга"},
 			{"Highlight on target", "FovTarget", nil, "Круг зеленеет, когда цель захвачена"},
 		})
+		do
+			local okI, errI = pcall(function() IRTERCore.buildUI(tgt, nextOrder, refreshers) end)
+			if not okI then warn("[Enkaisy] IRTERCore UI error: " .. tostring(errI)) end
+		end
 		section("SIZE AND LOOK")
 		do
 			-- диаметр в пикселях: сразу видно реальный размер круга на экране
@@ -6239,11 +6680,15 @@ local function buildAim(page, api)
 		else
 			NX.cc = circleCol
 		end
-		setp(fovStroke, "Thickness", A.CircleThick)
-		setp(fovStroke, "Transparency", A.FovAlpha)
-		setp(fovStroke, "Color", circleCol)
-		setp(fov, "BackgroundColor3", circleCol)
-		setp(fov, "BackgroundTransparency", A.FovFill and A.FovFillAlpha or 1)
+		if IRTERCore.inited then
+			IRTERCore:UpdateState(nil, nil, nil, nil, circleCol)
+		else
+			setp(fovStroke, "Thickness", A.CircleThick)
+			setp(fovStroke, "Transparency", A.FovAlpha)
+			setp(fovStroke, "Color", circleCol)
+			setp(fov, "BackgroundColor3", circleCol)
+			setp(fov, "BackgroundTransparency", A.FovFill and A.FovFillAlpha or 1)
+		end
 
 		hud.Visible = A.DebugHUD and A.Enabled and not editing
 		if hud.Visible then
@@ -6408,6 +6853,16 @@ local function buildAim(page, api)
 		if not ok then warn("[Enkaisy] Triggerbot init error: " .. tostring(err)) end
 	end
 	do
+		local ok, err = pcall(function()
+			IRTERCore:Init({
+				fov = fov, fovStroke = fovStroke,
+				playerGui = LP:WaitForChild("PlayerGui"),
+				isEditing = function() return editing end,
+			})
+		end)
+		if not ok then warn("[Enkaisy] IRTERCore init error: " .. tostring(err)) end
+	end
+	do
 		local ok, err = pcall(function() KB.init(og) end)
 		if not ok then warn("[Enkaisy] Keybinds init error: " .. tostring(err)) end
 	end
@@ -6423,11 +6878,14 @@ local function buildAim(page, api)
 			NX.dynR, NX.dynBack, NX.wasDyn, NX.cc = A.FovR, false, false, nil
 			NX.animReset()
 			refreshAll(false)
+			pcall(function() IRTERCore:SetDisplayOrder(A.FovUiOrder or 0) end)
+			pcall(function() IRTERCore:SetMode(A.FovRenderMode or "TopOverlay", true) end)
 			pcall(function() TB.drawPad() end)
 			pcall(function() KB.rebuildRows() end)
 			pcall(function() KB.refresh() end)
 		end,
 		destroy = function()
+			pcall(function() IRTERCore:Stop() end)
 			pcall(function() TB.stop() end)
 			pcall(function() KB.stop() end)
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
@@ -6749,6 +7207,88 @@ function TB.buildUI(page, nextOrder, refreshers)
 	table.insert(refreshers, repaintTB)
 	paintDim()
 	TB.updateStatus(true)
+end
+
+-- UI раздела FOV → DISPLAY MODE (IRTERCORE): переключение TopOverlay / InGameUI / InWorld3D.
+function IRTERCore.buildUI(page, nextOrder, refreshers)
+	local A = AIMCFG
+	local paints = {}
+	local uiOrderCard, anchorCard, distCard, scaleCard, pinBtn
+
+	local function paintVisibility()
+		local mode = IRTERCore:GetMode()
+		if uiOrderCard then uiOrderCard.Visible = (mode == "InGameUI") end
+		local is3D = (mode == "InWorld3D")
+		if anchorCard then anchorCard.Visible = is3D end
+		if distCard then distCard.Visible = is3D and (A.FovWorldAnchor == "Camera") end
+		if scaleCard then scaleCard.Visible = is3D end
+		if pinBtn then pinBtn.Visible = is3D end
+	end
+
+	local function repaint()
+		for _, fn in paints do fn() end
+		paintVisibility()
+		IRTERCore:UpdateStatus()
+	end
+	IRTERCore.refreshUI = repaint
+
+	sectionLabel(page, "DISPLAY MODE (IRTERCORE)", nextOrder())
+
+	local _, paintMode = cycleCard(page, "Circle render mode", nextOrder(), function()
+		return IRTERCore:GetMode()
+	end, function()
+		IRTERCore:CycleMode()
+		saveSoon()
+	end)
+	table.insert(paints, paintMode)
+
+	local oCard, paintOrder = sliderCard(page, "In-Game UI DisplayOrder", nextOrder(), -100, 200,
+		function() return A.FovUiOrder end,
+		function(v) IRTERCore:SetDisplayOrder(v); saveSoon() end,
+		function(v) return string.format("%d", math.floor(v + 0.5)) end, 1)
+	uiOrderCard = oCard
+	table.insert(paints, paintOrder)
+
+	local aCard, paintAnchor = cycleCard(page, "3D world anchor", nextOrder(), function()
+		return A.FovWorldAnchor or "Character"
+	end, function()
+		local order = IRTERCore.ANCHORS
+		local nextA = order[(table.find(order, A.FovWorldAnchor) or 1) % #order + 1]
+		IRTERCore:SetWorldAnchor(nextA)
+		paintVisibility()
+		saveSoon()
+	end)
+	anchorCard = aCard
+	table.insert(paints, paintAnchor)
+
+	local dCard, paintDist = sliderCard(page, "3D circle distance (studs)", nextOrder(), 2, 80,
+		function() return A.FovWorldDist end,
+		function(v) A.FovWorldDist = math.clamp(v, 2, 80); saveSoon() end,
+		function(v) return string.format("%d st", math.floor(v + 0.5)) end, 1)
+	distCard = dCard
+	table.insert(paints, paintDist)
+
+	local sCard, paintScale = sliderCard(page, "3D circle scale", nextOrder(), 0.2, 3,
+		function() return A.FovWorldScale end,
+		function(v) A.FovWorldScale = math.clamp(v, 0.2, 3); saveSoon() end,
+		function(v) return string.format("%.1fx", v) end, 0.1)
+	scaleCard = sCard
+	table.insert(paints, paintScale)
+
+	pinBtn = button(page, "Pin 3D circle here", {Size = U(1, 0, 0, 38), LayoutOrder = nextOrder()})
+	on(pinBtn.Activated, function()
+		IRTERCore:SetWorldPoint()
+		repaint()
+		saveSoon()
+	end)
+
+	IRTERCore.statusLbl = new("TextLabel", {
+		Size = U(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+		Text = "", TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL,
+	}, page)
+
+	table.insert(refreshers, repaint)
+	repaint()
 end
 
 -- UI раздела Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП (вынесен из buildAim из-за лимита 200 локалей).
