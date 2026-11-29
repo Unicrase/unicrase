@@ -1,4 +1,6 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.24: ИСПРАВЛЕНО: на объект интерфейса ставилось своё поле (hud.style) — Roblox отвечает style is not a valid member of TextLabel, модуль наводки падал целиком, и папки Aim/Targets/FOV оставались пустыми. Теперь состояние живёт в GLB.hudStyle; добавлен тест и строгий эмулятор, которые ловят этот класс ошибок
+-- v4.7.24: ИСПРАВЛЕНО: на объект интерфейса ставилось своё поле (hud.style) — Roblox отвечает style is not a valid member of TextLabel, и модуль наводки падал целиком, оставляя Aim/Targets/FOV пустыми. Теперь состояние в GLB; эмулятор и тест ловят этот класс ошибок
 -- v4.7.23: Модуль наводки при ошибке теперь пишет причину прямо в окно (Aim / Targets / FOV), а не в консоль. Добавлена проверка геометрии страниц в эмуляторе: раскладка подтверждена числами
 -- v4.7.22: ИСПРАВЛЕНО по-настоящему: в список покраски попала кнопка вместо функции (скобки вокруг вызова отрезали возвраты), из-за чего падала вся перерисовка — папки Aim/Targets/FOV выглядели пустыми. Эмулятор теперь ловит такие ошибки
 -- v4.7.21: ИСПРАВЛЕНА раскладка после 4.7.19: страницы Aim/Targets/FOV уезжали вниз и накрывали карточки (папки выглядели пустыми), а поиск оказывался поверх заголовка. Ширина боковой панели по-прежнему настраивается, но размеры страниц и положение поиска больше не перезаписываются
@@ -88,7 +90,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.23" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.24" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -2711,7 +2713,7 @@ end
 -- слайдер: название и значение сверху, дорожка и бегунок акцентного цвета, зона касания 32 px
 -- Живое применение настроек HUD (модуль наводки создаётся позже этой страницы).
 function hudLive()
-	if GLB.hudObj then GLB.hudObj.style() end
+	if GLB.hudStyle then GLB.hudStyle() end
 end
 local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	local f, h = Skin.setting(parent, order, false)
@@ -2936,18 +2938,17 @@ local function buildAim(page, api)
 		TextColor3 = C.W, TextSize = 12, FontFace = GM, Text = "", Visible = false,
 	}, og)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4)}, hud)
-	GLB.hudObj = hud -- ссылка для Appearance: строка диагностики создаётся здесь
 	rr(hud, 7) outline(hud, OUT.Soft)
 	-- Позиция, размер и цвет HUD — живые настройки Appearance (HUD ON SCREEN).
 	-- Определяется после объявления hud: локальные переменные в Lua не поднимаются.
-	hud.style = function()
+	GLB.hudStyle = function() -- не поле объекта: у инстансов Roblox нельзя заводить свои члены
 		hud.Position = U(UICFG.HudX, 0, 0, UICFG.HudY)
 		hud.TextSize = math.floor(12 * (UICFG.HudScale or 1) + 0.5)
 		if UICFG.HudTone == "Accent" then hud.TextColor3 = C.Acc
 		elseif UICFG.HudTone == "Custom" then hud.TextColor3 = Color3.fromHSV(UICFG.HudCol.h, UICFG.HudCol.s, UICFG.HudCol.v)
 		else hud.TextColor3 = C.W end
 	end
-	hud.style()
+	GLB.hudStyle()
 	do
 		local sc = new("UIScale", {Scale = UICFG.UIScale}, hud)
 		GLB.floatScales[sc] = true

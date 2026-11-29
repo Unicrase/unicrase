@@ -65,8 +65,10 @@ class SidePanelAndHud(unittest.TestCase):
     def test_hud_position_and_color(self):
         for key in ("HudX", "HudY", "HudScale", "HudTone", "HudCol"):
             self.assertIn(key, TEXT, key)
-        self.assertIn("hud.style = function()", TEXT)
-        self.assertIn("GLB.hudObj = hud", TEXT)
+        self.assertIn("GLB.hudStyle = function()", TEXT,
+                      "своё поле на объекте Roblox — ошибка \"not a valid member\"")
+        code = "\n".join(l for l in TEXT.split("\n") if not l.startswith("--"))
+        self.assertNotIn("hud.style", code)
 
     def test_new_fields_are_normalised_for_old_saves(self):
         for line in ('if type(UICFG.MuteTabs) ~= "boolean"',

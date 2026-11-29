@@ -197,6 +197,72 @@ end }
 -- ============================ инстансы ============================
 local created, parents = {}, {}
 CREATED = created -- глобальная ссылка для стресс-теста интерфейса
+-- Свойства, которые эмулятор считает настоящими (как у Roblox-инстанса).
+ALLOWED_PROPS = {}
+for _, k in ipairs({
+    "Visible", "Text", "Size", "Position", "AnchorPoint", "BackgroundColor3", "BackgroundTransparency",
+    "TextColor3", "TextSize", "TextTransparency", "TextStrokeTransparency", "TextStrokeColor3", "FontFace",
+    "TextXAlignment", "TextYAlignment", "TextWrapped", "TextScaled", "TextTruncate", "RichText", "LineHeight",
+    "ZIndex", "Active", "AutoButtonColor", "Selectable", "Image", "ImageTransparency", "ImageColor3", "ScaleType",
+    "Rotation", "ClipsDescendants", "BorderSizePixel", "BorderColor3", "LayoutOrder", "AutomaticSize",
+    "PlaceholderText", "PlaceholderColor3", "ClearTextOnFocus", "CanvasSize", "CanvasPosition", "ScrollingDirection",
+    "ScrollBarThickness", "ScrollingEnabled", "ScrollBarImageColor3", "ScrollBarImageTransparency", "ElasticBehavior",
+    "Adornee", "StudsOffset", "AlwaysOnTop", "Enabled", "Brightness", "GroupTransparency", "DisplayOrder",
+    "IgnoreGuiInset", "ResetOnSpawn", "ScreenInsets", "Scale", "Thickness", "Color", "ApplyStrokeMode",
+    "LineJoinMode", "CornerRadius", "CellSize", "CellPadding", "SortOrder", "Padding", "FillDirection",
+    "Transparency", "Value", "ClockTime", "MaxVisibleGraphemes", "SizeConstraint", "ItemLineAlignment",
+    "PaddingLeft", "Archivable", "RunContext", "Speed", "Pitch", "FieldOfView", "Ambient",
+    "ZIndexBehavior", "ScreenInsets", "IgnoreGuiInset", "DisplayOrder", "ResetOnSpawn", "AutoLocalize",
+    "SelectionGroup", "SelectionBehaviorUp", "SelectionBehaviorDown", "SelectionBehaviorLeft",
+    "SelectionBehaviorRight", "SelectionBehaviorFront", "SelectionBehaviorBack", "SurfaceGuiSizingMode",
+    -- служебные поля эмулятора для игроков и сервисов
+    "UserId", "DisplayName", "Team", "Character", "CharacterAppearanceId", "AccountAge",
+    "MembershipType", "LocalPlayer", "CurrentCamera", "Raycast", "GetServers",
+    "GetPlayergui", "LoadCharacter", "TouchEnabled", "OnScreenKeyboardVisible",
+    "PaddingLeft",
+    "PaddingRight",
+    "PaddingTop",
+    "PaddingBottom",
+    "AspectRatio",
+    "AspectType",
+    "DominantAxis",
+    "TileSize",
+    "ScaleType",
+    "Blur",
+    "Brightness",
+    "Contrast",
+    "Saturation",
+    "On",
+    "Condition",
+    "Amount",
+    "FocusDistance",
+    "InFocusRadius",
+    "FarIntensity",
+    "NearIntensity",
+    "Keypoints",
+    "TimeOfDay",
+    "FillColor",
+    "FillTransparency",
+    "AutomaticCanvasSize",
+}) do ALLOWED_PROPS[k] = true end
+
+-- Классы, у которых Roblox-инстанс действительно не принимает чужих полей.
+-- Ошибка «X is not a valid member of Y» в игре появлялась именно на них (TextLabel и т.п.).
+STRICT_CLASS = {}
+for _, k in ipairs({"Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ScreenGui",
+        "CanvasGroup", "UIStroke", "UICorner", "UIGradient", "UIListLayout", "UIGridLayout", "UIPadding",
+        "UIScale", "ScrollingFrame", "BlurEffect", "BillboardGui", "Frame", "Folder"}) do
+    STRICT_CLASS[k] = true
+end
+
+-- методы, которые эмулятор подменяет на инстансах (в Roblox это настоящие члены)
+EMU_METHOD = {}
+for _, k in ipairs({"WaitForChild", "FindFirstChild", "FindFirstChildOfClass", "GetChildren", "GetDescendants",
+        "GetAttribute", "SetAttribute", "GetPropertyChangedSignal", "IsA", "IsDescendantOf", "Clone", "Destroy",
+        "FindFirstAncestorOfClass", "GetPlayers", "GetService", "Connect", "Once", "Wait", "GetMouseLocation"}) do
+    EMU_METHOD[k] = true
+end
+
 local function newInstance(cls)
     local o
     o = {
@@ -205,6 +271,17 @@ local function newInstance(cls)
     }
     -- универсальный __index: свойства, дети, методы
     setmetatable(o, {
+        -- Roblox: у инстанса НЕТ настраиваемых полей. Запись своего поля — не «тихо
+        -- проигнорировать», а ошибка "X is not a valid member of Y" и падение модуля.
+        -- Разрешаем только внутренние ключи эмулятора и известные свойства/методы.
+        __newindex = function(t, k, v)
+            if type(k) == "string" and (k:sub(1, 1) == "_" or k == "children" or k == "ClassName" or k == "Name"
+                or k == "Parent" or ALLOWED_PROPS[k]) then
+                rawset(t, k, v)
+                return
+            end
+            error(string.format("%s is not a valid member of %s", tostring(k), tostring(rawget(t, "ClassName"))), 2)
+        end,
         __index = function(t, k)
             local raw = rawget(t, k)
             if raw ~= nil then return raw end
@@ -397,6 +474,17 @@ local function newInstance(cls)
                 if v and v.children then table.insert(v.children, t) end
                 return
             end
+            -- Roblox: у инстанса нет настраиваемых полей. Своё поле — не «тихо проглотить»,
+            -- а ошибка "X is not a valid member of Y" и падение того кода, что его ставит.
+            -- строгость только для GUI-инстансов: сервисы, игроки и камеры эмулятор
+            -- настраивает сам, и подменять там члены — нормальный приём заглушки
+            local strict = STRICT_CLASS[tostring(rawget(t, "ClassName"))]
+            if strict and type(k) == "string" and not ALLOWED_PROPS[k] and k:sub(1, 1) ~= "_"
+                and k ~= "children" and k ~= "ClassName" and k ~= "Name"
+                and type(v) ~= "function" and not EMU_METHOD[k] then
+                error(string.format("%s is not a valid member of %s", tostring(k),
+                    tostring(rawget(t, "ClassName"))), 2)
+            end
             rawset(t, k, v)
         end,
     })
@@ -538,7 +626,19 @@ print = function(...)
     end
     __py_print(table.concat(parts, " "))
 end
-warn = print
+warn = function(...)
+    local parts = { "[warn] " }
+    local n = select("#", ...)
+    for i = 1, n do parts[#parts + 1] = tostring(select(i, ...)) end
+    __py_print(table.concat(parts, " "))
+end
+-- pcall/xpcall в Roblox-скрипте глушат ошибки: печатаем их, иначе баг не видно
+local __pcall = pcall
+pcall = function(f, ...)
+    local ok, err = __pcall(f, ...)
+    if not ok then __py_print("[pcall error] " .. tostring(err)) end
+    return ok, err
+end
 
 -- ============================ Luau-расширения стандартной библиотеки ============================
 -- В Luau у table есть find/clear/create, у math — clamp, у string — split. В Lua 5.5 их нет,
