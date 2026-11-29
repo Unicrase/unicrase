@@ -605,13 +605,13 @@ local UICFG = {
 	Theme = "Dark", Accent = {h = 0, s = 0, v = 0.94},
 	-- окно: размер (логические px до UIScale), центр в долях экрана (-1 = по умолчанию: справа по центру), вкладка
 	PanelW = 672, PanelH = 448, PanelCX = -1, PanelCY = -1, Tab = "Main",
-	BgImage = "", BgImgAlpha = 0.25, BgImgFit = "Crop", CardAlpha = 0.5, -- фон окна: ссылка / ID картинки, прозрачность, режим
+	BgImage = "", BgImgAlpha = 0.25, BgImgFit = "Crop", CardAlpha = 0.5, ButtonHeight = 36, -- фон окна: ссылка / ID картинки, прозрачность, режим
 }
 local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
 
 -- Общая геометрия панели, окна ключа и оверлеев (логические px, до UIScale).
 -- Цвета поверхностей задаются только в THEMES; цвета мира / палитр игроков независимы.
-local Skin = {Header = 54, Rail = 0.125, RailBase = 88, Tab = 30, Gap = 6, Inset = 14, Row = 56, Radius = 11}
+local Skin = {Header = 54, Rail = 0.125, RailBase = 88, Tab = 30, Gap = 6, Inset = 14, Row = 56, ActionRow = 36, ActionButtons = setmetatable({}, {__mode = "k"}), Radius = 11}
 local C = {
 	On = Color3.fromRGB(120, 225, 155), Off = Color3.fromRGB(215, 85, 85),
 	Danger = Color3.fromRGB(226, 159, 159), DangerBg = Color3.fromRGB(70, 43, 46), B = Color3.new(),
@@ -801,6 +801,8 @@ UICFG.MenuAlpha = math.clamp(UICFG.MenuAlpha, 0, 0.6)
 UICFG.BgAlpha = math.clamp(UICFG.BgAlpha, 0, 0.8)
 UICFG.UIScale = math.clamp(UICFG.UIScale, 0.8, 1.3)
 UICFG.Corner = math.clamp(math.floor(UICFG.Corner), 0, 16)
+UICFG.ButtonHeight = math.clamp(math.floor(UICFG.ButtonHeight + 0.5), 28, 48)
+Skin.ActionRow = UICFG.ButtonHeight
 if type(UICFG.BgImage) ~= "string" or #UICFG.BgImage > 600 then UICFG.BgImage = "" end
 -- нет файла настроек (writefile) — берём картинку, выбранную в этой сессии (чтобы окно ключа тоже её показало)
 if UICFG.BgImage == "" and type(_G.TH_BgImage) == "string" and #_G.TH_BgImage <= 600 then UICFG.BgImage = _G.TH_BgImage end
@@ -950,6 +952,10 @@ local function button(parent, text, props, opt)
 	props.TextColor3 = props.TextColor3 or (opt.danger and C.Danger or C.W)
 	props.BackgroundColor3 = props.BackgroundColor3 or C.Input
 	local b = new("TextButton", props, parent)
+	if opt.action then
+		b.Size = U(b.Size.X.Scale, b.Size.X.Offset, 0, Skin.ActionRow)
+		Skin.ActionButtons[b] = true
+	end
 	rr(b, 8)
 	if opt.primary then
 		accent(b, "BackgroundColor3")
@@ -2069,6 +2075,7 @@ end
 -- Справка общих карточек; окно создаётся главным меню. Реестр также служит поиску.
 local helpUI = {items = {}}
 helpUI.info = {
+ ["Action button height"] = {"Меняет высоту кнопок действий: меньше — компактнее, больше — удобнее нажимать.", "Changes action button height: smaller is more compact; larger is easier to tap."},
  ["Enable ESP"] = {"Включает подсветку игроков и NPC.", "Enables highlights for players and NPCs."},
  ["Aim on"] = {"Включает помощь в наведении.", "Enables aim assistance."},
  ["Auto predict"] = {"Автоматически рассчитывает упреждение движущейся цели.", "Automatically predicts a moving target's position."},
@@ -2981,7 +2988,7 @@ local function buildAim(page, api)
 	chips({
 		{"Target lock", "TargetLock", function(v) A.TargetLock = v; lockedModel = nil end, "Держит цель; смена — кнопкой ниже"},
 	})
-	local switchBtn = button(scroll, "Switch locked target", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+	local switchBtn = button(scroll, "Switch locked target", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextOrder()}, {action = true})
 	on(switchBtn.Activated, function() if switchTarget then switchTarget() end end)
 	slider("Lock release radius, %", "LockR", 5, 90, 1, 0)
 
@@ -2993,13 +3000,13 @@ local function buildAim(page, api)
 
 	section("AIM POINT")
 	cycle("Aim center", "AimMode", {"Auto", "Center", "Touch", "Custom", "Crosshair"})
-	local editBtn = button(scroll, "Edit aim point", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+	local editBtn = button(scroll, "Edit aim point", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextOrder()}, {action = true})
 	on(editBtn.Activated, function() editTarget = "Aim"; paintEdit(); setEditing(true) end)
 	note("Точка наведения — куда поворачивается камера. Круг FOV настраивается в папке FOV.", 28)
 
 	section("DIAGNOSTICS")
 	chips({{"Debug HUD", "DebugHUD"}})
-	local testBtn = button(scroll, "Check coordinates", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+	local testBtn = button(scroll, "Check coordinates", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextOrder()}, {action = true})
 	local selfLabel = new("TextLabel", {
 		Size = U(1, 0, 0, 62), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextOrder(), Text = "",
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
@@ -3063,7 +3070,7 @@ local function buildAim(page, api)
 		updAll()
 	end)
 	table.insert(refreshers, function() if not modelBox:IsFocused() then modelBox.Text = CFG.ModelNames end end)
-	local modelPick = button(tgt, "Выбрать модель: все", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+	local modelPick = button(tgt, "Выбрать модель: все", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextOrder()}, {action = true})
 	modelPick.TextTruncate = Enum.TextTruncate.AtEnd
 	local function paintModelPick()
 		modelPick.Text = CFG.ModelNames:match("^%s*$") and "Выбрать модель: все" or ("Модель: " .. CFG.ModelNames)
@@ -3275,7 +3282,7 @@ local function buildAim(page, api)
 		table.insert(refreshers, paint)
 		table.insert(partPaint, paint)
 	end
-	local resetParts = button(tgt, "Reset body part priority", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+	local resetParts = button(tgt, "Reset body part priority", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextOrder()}, {action = true})
 	on(resetParts.Activated, function()
 		A.PartOrder, A.PartOn, A.TargetPart = deepCopy(DEF.AIM.PartOrder), deepCopy(DEF.AIM.PartOn), DEF.AIM.TargetPart
 		partsChanged()
@@ -3325,13 +3332,13 @@ local function buildAim(page, api)
 		chips({{"Circle = aim area", "CircleFollow", function(v)
 			if v then A.CircleFollow = true else unlinkCircle() end
 		end, "Выкл — круг двигается отдельно, точка наведения не меняется"}})
-		local editCircle = button(tgt, "Edit circle position", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+		local editCircle = button(tgt, "Edit circle position", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextOrder()}, {action = true})
 		connect(editCircle.Activated, function()
 			editTarget = "Circle"
 			paintEdit()
 			setEditing(true)
 		end)
-		local centerCircle = button(tgt, "Reset circle to center", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+		local centerCircle = button(tgt, "Reset circle to center", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextOrder()}, {action = true})
 		connect(centerCircle.Activated, function()
 			unlinkCircle()
 			A.CircleX, A.CircleY = 0.5, 0.5
@@ -3362,7 +3369,7 @@ local function buildAim(page, api)
 		})
 		cycleKeep("Animation style", "AnimStyle", {"Ring", "Square", "Dot"})
 		slider("Animation speed", "AnimSpeed", 0.25, 3, 0.05, 2)
-		local demoBtn = button(tgt, "Preview animation", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+		local demoBtn = button(tgt, "Preview animation", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextOrder()}, {action = true})
 		on(demoBtn.Activated, function() NX.demo = os.clock() end)
 	end
 
@@ -5265,7 +5272,7 @@ local function startMain()
 			refreshHL()
 			for _, fn in paints do fn() end
 		end, tabsPaint)
-		local resetTC = button(pc, "Reset Team Colors", {Size = U(1, 0, 0, 40), LayoutOrder = nx()})
+		local resetTC = button(pc, "Reset Team Colors", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nx()}, {action = true})
 		on(resetTC.Activated, function() TC.reset() apply() end)
 		pickRefresh()
 	end
@@ -5516,7 +5523,7 @@ local function startMain()
 		CFG.EspHz = HZ_STEPS[(table.find(HZ_STEPS, CFG.EspHz) or 0) % #HZ_STEPS + 1]
 	end)
 	table.insert(repaints, paintHz)
-	local lowBtn = button(pv2, "Low-end preset", {Size = U(1, 0, 0, 40), LayoutOrder = 4})
+	local lowBtn = button(pv2, "Low-end preset", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = 4}, {action = true})
 	on(lowBtn.Activated, function()
 		CFG.Anim, CFG.DistScale, CFG.Limit, CFG.LimitN, CFG.EspHz = false, false, true, 12, 20
 		for _, fn in repaints do fn() end
@@ -5674,7 +5681,16 @@ local function startMain()
 	local function aSlider(title, key, min, max, step, fmt)
 		local _, paint = sliderCard(pa, title, nextA(), min, max,
 			function() return UICFG[key] end,
-			function(v) UICFG[key] = math.clamp(tonumber(string.format("%.3f", v)), min, max); applyLook() end,
+			function(v)
+			UICFG[key] = math.clamp(tonumber(string.format("%.3f", v)), min, max)
+			if key == "ButtonHeight" then
+				Skin.ActionRow = math.floor(UICFG.ButtonHeight + 0.5)
+				for b in Skin.ActionButtons do
+					if b.Parent then b.Size = U(b.Size.X.Scale, b.Size.X.Offset, 0, Skin.ActionRow) else Skin.ActionButtons[b] = nil end
+				end
+			end
+			applyLook()
+		end,
 			fmt, step)
 		table.insert(repaints, paint)
 	end
@@ -5682,7 +5698,8 @@ local function startMain()
 	aSlider("Menu Scale (zoom)", "MenuScale", 0.7, 1.2, 0.05, function(v) return string.format("%.2fx", v) end)
 	aSlider("Menu Transparency", "MenuAlpha", 0, 0.6, 0.05, pct)
 	aSlider("Background Transparency", "BgAlpha", 0, 0.8, 0.05, pct)
-	local winReset = button(pa, "Reset window size & position", {Size = U(1, 0, 0, 40), LayoutOrder = nextA()})
+	aSlider("Action button height", "ButtonHeight", 28, 48, 2, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
+	local winReset = button(pa, "Reset window size & position", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextA()}, {action = true})
 	on(winReset.Activated, function()
 		UICFG.PanelW, UICFG.PanelH, UICFG.PanelCX, UICFG.PanelCY = PW, PH, -1, -1
 		chrome.maximize(false)
@@ -5818,7 +5835,7 @@ local function startMain()
 
 	-- ----- сброс: сначала оформление, затем полный сброс всех настроек (с подтверждением) -----
 	sectionLabel(pa, "RESET / СБРОС", nextA())
-	local appReset = button(pa, "Reset appearance", {Size = U(1, 0, 0, 40), LayoutOrder = nextA()}, {danger = true})
+	local appReset = button(pa, "Reset appearance", {Size = U(1, 0, 0, Skin.ActionRow), LayoutOrder = nextA()}, {danger = true, action = true})
 	on(appReset.Activated, function()
 		for k, v in DEF.UI do UICFG[k] = type(v) == "table" and deepCopy(v) or v end
 		applyUIAll()

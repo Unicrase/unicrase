@@ -50,6 +50,15 @@ class SkinTests(unittest.TestCase):
                 self.assertGreaterEqual((colors["Mut"] + 0.05) / (colors[surface] + 0.05), 4.5,
                                         f"{theme}: muted text on {surface}")
 
+    def test_action_button_height_is_user_configurable_and_live(self):
+        self.assertIn('ButtonHeight = 36', SOURCE)
+        self.assertIn('UICFG.ButtonHeight = math.clamp(math.floor(UICFG.ButtonHeight + 0.5), 28, 48)', SOURCE)
+        self.assertIn('aSlider("Action button height", "ButtonHeight", 28, 48, 2', SOURCE)
+        self.assertIn('if key == "ButtonHeight" then', SOURCE)
+        self.assertIn('Skin.ActionButtons[b] = true', SOURCE)
+        self.assertIn('b.Size = U(b.Size.X.Scale, b.Size.X.Offset, 0, Skin.ActionRow)', SOURCE)
+        self.assertIn('{danger = true, action = true}', SOURCE)
+
     def test_text_fields_share_focus_treatment(self):
         fields = set(re.findall(r'local (\w+) = new\("TextBox",', SOURCE))
         styled = set(re.findall(r'Skin\.field\((\w+)\)', SOURCE.split("local function row(", 1)[1]))
