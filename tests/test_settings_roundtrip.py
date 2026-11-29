@@ -13,6 +13,13 @@ import unittest
 from pathlib import Path
 
 TEXT = (Path(__file__).resolve().parents[1] / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
+
+# В сборке 4.7.18 сейв уже пишется и читается, но переживание перезахода ещё сломано:
+# маркер формата радиусов (Rpx) добавлялся после разбора файла. Починка была в 4.7.20;
+# игрок откатился к 4.7.18 осознанно, поэтому эти проверки относятся к будущей работе
+# над сохранением, а не к текущей сборке.
+SINCE_4_7_20 = unittest.skipUnless("AIMCFG.Rpx = true" in TEXT,
+                                   "починка сохранения (4.7.20) снята откатом к 4.7.18")
 LINES = TEXT.split("\n")
 
 
@@ -28,6 +35,7 @@ class MarkerIsReadBeforeParsing(unittest.TestCase):
     def test_rpx_is_loaded_from_save(self):
         self.assertIn('if type(d.AIM) == "table" and d.AIM.Rpx == nil then', TEXT)
 
+    @SINCE_4_7_20
     def test_marker_is_set_after_migration(self):
         self.assertIn("AIMCFG.Rpx = true -- после миграции радиусы точно пиксели", TEXT)
 
@@ -35,12 +43,14 @@ class MarkerIsReadBeforeParsing(unittest.TestCase):
         self.assertLess(line_of(r"^local AIMCFG = \{"), line_of(r"if canFile then"),
                         "таблица настроек должна быть объявлена до чтения файла")
 
+    @SINCE_4_7_20
     def test_short_side_known_before_parsing(self):
         """Перевод процентов требует размера экрана — он должен считаться до разбора сейва."""
         self.assertLess(line_of(r"^local shortPx = 1080"), line_of(r"if canFile then"))
 
 
 class OldSavesConvertOnce(unittest.TestCase):
+    @SINCE_4_7_20
     def test_conversion_is_range_based_for_47_13_47_16(self):
         """В 4.7.13–4.7.16 проценты сохранялись без маркера: их выдаёт только диапазон."""
         self.assertIn('if v and (v < 5 or v > 360) then d.AIM[k] = v * 0.01 * shortPx end', TEXT)

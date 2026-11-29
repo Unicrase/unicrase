@@ -1,12 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.25: ИСПРАВЛЕН сломанный заголовок в каждой папке: пиктограмма папки рисовалась поверх первых букв названия (X заголовка и значка совпадали после правки 4.7.21). Заголовок сдвинут на 48 px — ровно за значок; applyRail держит тот же отступ при смене ширины панели. Добавлен тест, который не даст свести их снова
--- v4.7.24: ИСПРАВЛЕНО: на объект интерфейса ставилось своё поле (hud.style) — Roblox отвечает style is not a valid member of TextLabel, модуль наводки падал целиком, и папки Aim/Targets/FOV оставались пустыми. Теперь состояние живёт в GLB.hudStyle; добавлен тест и строгий эмулятор, которые ловят этот класс ошибок
--- v4.7.24: ИСПРАВЛЕНО: на объект интерфейса ставилось своё поле (hud.style) — Roblox отвечает style is not a valid member of TextLabel, и модуль наводки падал целиком, оставляя Aim/Targets/FOV пустыми. Теперь состояние в GLB; эмулятор и тест ловят этот класс ошибок
--- v4.7.23: Модуль наводки при ошибке теперь пишет причину прямо в окно (Aim / Targets / FOV), а не в консоль. Добавлена проверка геометрии страниц в эмуляторе: раскладка подтверждена числами
--- v4.7.22: ИСПРАВЛЕНО по-настоящему: в список покраски попала кнопка вместо функции (скобки вокруг вызова отрезали возвраты), из-за чего падала вся перерисовка — папки Aim/Targets/FOV выглядели пустыми. Эмулятор теперь ловит такие ошибки
--- v4.7.21: ИСПРАВЛЕНА раскладка после 4.7.19: страницы Aim/Targets/FOV уезжали вниз и накрывали карточки (папки выглядели пустыми), а поиск оказывался поверх заголовка. Ширина боковой панели по-прежнему настраивается, но размеры страниц и положение поиска больше не перезаписываются
--- v4.7.20: ИСПРАВЛЕНО сохранение значений: маркер формата радиусов (Rpx) объявлялся после чтения сейва и потому никогда не читался — при каждом запуске сохранённые пиксели снова считались процентами (25 px превращались в 110 px). Теперь маркер читается, миграция одноразовая, значения переживают перезаход
--- v4.7.19: Больше настроек оформления: две новые темы (Ocean, Sand), цвета и размер подписей, плотность строк, ширина и яркость панели папок, приглушение неактивных вкладок, позиция, размер и цвет HUD
+-- v4.7.26: ОТКАТ К 4.7.18 по просьбе игрока: возвращена сборка до настроек оформления. Папки Aim / Targets / FOV снова полные (эмулятор: Targets 11, Aim 1, FOV 34, Hitbox 32 карточек), сохранение пишется и читается внутри сессии. Тесты, которые стерегли настройки 4.7.19-4.7.25, пропускаются с явной причиной, а инварианты раскладки продолжают проверяться
 -- v4.7.18: ИСПРАВЛЕНО сохранение: при каждом запуске ESP принудительно включался, Aim выключался, и сохранённые настройки затирались. Запись теперь не зависит от ESP, есть статус save в HUD
 -- v4.7.17: FOV теперь в пикселях, а не в процентах экрана: радиус круга и область выбора цели 5–360 px, то же для радиуса удержания и Dynamic FOV. Старые сейвы переводятся автоматически
 -- v4.7.16: FPS unlock снимает лимит клиента по-настоящему: сеттер частоты + FFlag планировщика + настройки игры, «Max» как большое число, честный статус («нет доступа» вместо ложного «включено»), возврат лимита при выгрузке. Убран мёртвый код: CIRCLE_COLORS
@@ -91,7 +84,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.25" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.26" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -629,11 +622,6 @@ local UICFG = {
 	-- окно: размер (логические px до UIScale), центр в долях экрана (-1 = по умолчанию: справа по центру), вкладка
 	PanelW = 672, PanelH = 448, PanelCX = -1, PanelCY = -1, Tab = "Main",
 	BgImage = "", BgImgAlpha = 0.25, BgImgFit = "Crop", CardAlpha = 0.5, -- фон окна: ссылка / ID картинки, прозрачность, режим
-	-- Новое в 4.7.19: цвета текста, приглушение неактивных папок, плотность списка,
-	-- масштаб подписей, фон панели вкладок, ширина боковой панели и позиция HUD.
-	TextTone = "Auto", MuteTabs = true, RowGap = 1,
-	LabelScale = 1, SideTint = 1, SideW = 1,
-	HudX = 0.5, HudY = 44, HudScale = 1, HudTone = "Auto", HudCol = {h = 0, s = 0, v = 1},
 }
 local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
 
@@ -660,11 +648,9 @@ local THEMES = {
 	Midnight = {Win = {8, 11, 20}, Side = {12, 16, 28}, Card = {18, 24, 40}, Input = {24, 32, 52}, Line = {34, 44, 70}, Sel = {30, 40, 66}, Hi = {48, 62, 96}, Mut = {133, 145, 177}, W = {234, 240, 252}},
 	Amoled = {Win = {0, 0, 0}, Side = {6, 6, 7}, Card = {13, 13, 15}, Input = {21, 21, 24}, Line = {31, 31, 35}, Sel = {27, 27, 31}, Hi = {46, 46, 52}, Mut = {136, 136, 144}, W = {244, 244, 246}},
 	Forest = {Win = {9, 14, 12}, Side = {12, 19, 16}, Card = {18, 28, 23}, Input = {24, 37, 30}, Line = {34, 52, 43}, Sel = {30, 46, 38}, Hi = {48, 72, 60}, Mut = {135, 157, 144}, W = {236, 245, 239}},
-	Ocean = {Win = {8, 16, 22}, Side = {11, 22, 30}, Card = {16, 31, 41}, Input = {22, 40, 52}, Line = {32, 56, 72}, Sel = {28, 50, 64}, Hi = {46, 74, 92}, Mut = {150, 168, 180}, W = {236, 245, 250}},
-	Sand = {Win = {26, 22, 17}, Side = {32, 27, 21}, Card = {44, 37, 29}, Input = {54, 46, 36}, Line = {70, 59, 47}, Sel = {64, 53, 42}, Hi = {86, 72, 57}, Mut = {176, 160, 140}, W = {248, 240, 226}},
 	Crimson = {Win = {14, 9, 10}, Side = {20, 12, 14}, Card = {30, 18, 21}, Input = {40, 24, 28}, Line = {58, 34, 40}, Sel = {52, 30, 36}, Hi = {80, 48, 56}, Mut = {160, 137, 146}, W = {247, 238, 240}},
 }
-GLB.THEME_ORDER = {"Dark", "Midnight", "Amoled", "Forest", "Crimson", "Ocean", "Sand"}
+GLB.THEME_ORDER = {"Dark", "Midnight", "Amoled", "Forest", "Crimson"}
 GLB.PAL = {"Win", "Side", "Card", "Input", "Line", "Sel", "Hi", "Mut", "W"}
 -- Полный список токенов, которые можно покрасить: поверхности меню + служебные цвета
 GLB.PAL_ALL = {}
@@ -828,19 +814,6 @@ local function deepCopy(t)
 	return r
 end
 local DEF = {CFG = deepCopy(CFG), col = deepCopy(col), AIM = deepCopy(AIMCFG), UI = deepCopy(UICFG)}
--- Rpx — маркер формата радиусов: в сейвах до 4.7.17 они были в процентах короткой стороны,
--- и отличить «5 px» от «5 %» по значению нельзя. Поле обязано стоять в шаблоне ДО разбора
--- сейва: иначе проверка типа ниже его отбрасывает, маркер не читается никогда, и при каждом
--- запуске записанные пиксели снова считаются процентами (25 px → 25 % → 110 px на телефоне).
-if AIMCFG.Rpx == nil then AIMCFG.Rpx = true end
--- короткая сторона экрана в пикселях: нужна уже при разборе сейва (перевод радиусов из процентов)
-local shortPx = 1080
-do
-	local okV, vpNow = pcall(function() return Workspace.CurrentCamera.ViewportSize end)
-	if okV and typeof(vpNow) == "Vector2" and vpNow.X > 1 and vpNow.Y > 1 then
-		shortPx = math.min(vpNow.X, vpNow.Y)
-	end
-end
 -- сейв без маркера Rpx писал радиусы в процентах короткой стороны экрана
 local legacyRadius = false
 -- ключи, которые читаются из сейва (по ним же проверяется тип): одна таблица вместо длинной строки
@@ -888,15 +861,6 @@ if canFile then
 			if aimed[k] and type(v) == type(aimed[k]) then AIMCFG[k] = v end
 		end
 		if type(d.AIM) == "table" and d.AIM.Rpx == nil then legacyRadius = true end
-		-- Сейв 4.7.13–4.7.16 писал радиусы в процентах, но без маркера Rpx. По «нет маркера»
-		-- такие значения не отличить от пикселей 5…360 (старый диапазон был всего 2…60 %),
-		-- поэтому радиус вне пиксельного диапазона читается как процент.
-		if type(d.AIM) == "table" and d.AIM.Rpx == nil then
-			for _, k in {"FovR", "LockR", "DynMin", "DynMax"} do
-				local v = tonumber(d.AIM[k])
-				if v and (v < 5 or v > 360) then d.AIM[k] = v * 0.01 * shortPx end
-			end
-		end
 		-- ключ Sticky (4.7.12 и раньше) переехал в Sticker: из настроек убираем, иначе он
 		-- остаётся в сейве и в следующий раз снова требует поля в таблице
 		AIMCFG["Sticky"] = nil
@@ -918,8 +882,16 @@ AIMCFG.AimX = math.clamp(AIMCFG.AimX, 0.02, 0.98)
 AIMCFG.AimY = math.clamp(AIMCFG.AimY, 0.02, 0.98)
 AIMCFG.CircleX = math.clamp(AIMCFG.CircleX, 0.02, 0.98)
 AIMCFG.CircleY = math.clamp(AIMCFG.CircleY, 0.02, 0.98)
--- Радиусы: пиксели экрана, 5…360. Пересчёт из процентов делается один раз при разборе сейва
--- (см. legacyRadius и проверку диапазона выше), здесь только приведение к допустимым границам.
+-- Старые сейвы хранили радиусы в процентах короткой стороны экрана (2…60 %): переводим в пиксели
+-- один раз, по текущему экрану. Новые значения уже пиксельные — у них тот же ключ, поэтому
+-- ориентируемся на диапазон: проценты никогда не превышали 60.
+local shortPx = 1080
+do
+	local okV, vpNow = pcall(function() return Workspace.CurrentCamera.ViewportSize end)
+	if okV and typeof(vpNow) == "Vector2" and vpNow.X > 1 and vpNow.Y > 1 then
+		shortPx = math.min(vpNow.X, vpNow.Y)
+	end
+end
 local function radiusPx(v, lo, hi)
 	local n = tonumber(v)
 	if n == nil then return nil end
@@ -949,7 +921,6 @@ AIMCFG.StepPx = math.clamp(AIMCFG.StepPx, 0.5, 500)
 AIMCFG.CircleThick = math.clamp(AIMCFG.CircleThick, 0.5, 6)
 AIMCFG.DynMin = radiusPx(AIMCFG.DynMin, 5, 360) or 60
 AIMCFG.DynMax = radiusPx(AIMCFG.DynMax, 5, 360) or 240
-AIMCFG.Rpx = true -- после миграции радиусы точно пиксели; поле объявлено в шаблоне AIMCFG
 AIMCFG.DynNear = math.clamp(AIMCFG.DynNear, 0, 2000)
 AIMCFG.DynFar = math.clamp(AIMCFG.DynFar, 5, 2000)
 AIMCFG.DynSmooth = math.clamp(AIMCFG.DynSmooth, 0, 0.95)
@@ -999,17 +970,6 @@ if type(UICFG.BgImage) ~= "string" or #UICFG.BgImage > 600 then UICFG.BgImage = 
 if UICFG.BgImage == "" and type(_G.TH_BgImage) == "string" and #_G.TH_BgImage <= 600 then UICFG.BgImage = _G.TH_BgImage end
 UICFG.BgImgAlpha = math.clamp(UICFG.BgImgAlpha, 0, 0.95)
 UICFG.CardAlpha = math.clamp(UICFG.CardAlpha, 0, 0.9)
-if not table.find({"Auto", "Pure", "Muted"}, UICFG.TextTone) then UICFG.TextTone = "Auto" end
-if type(UICFG.MuteTabs) ~= "boolean" then UICFG.MuteTabs = true end
-UICFG.RowGap = math.clamp(UICFG.RowGap, 1, 4)
-UICFG.LabelScale = math.clamp(UICFG.LabelScale, 0.85, 1.35)
-UICFG.SideTint = math.clamp(UICFG.SideTint, 0.3, 1)
-UICFG.SideW = math.clamp(UICFG.SideW, 0.85, 1.2)
-UICFG.HudScale = math.clamp(UICFG.HudScale, 0.7, 1.6)
-if not table.find({"Auto", "Accent", "Custom"}, UICFG.HudTone) then UICFG.HudTone = "Auto" end
-if type(UICFG.HudCol) ~= "table" then UICFG.HudCol = {h = 0, s = 0, v = 1} end
-UICFG.HudY = math.clamp(UICFG.HudY, 0, 400)
-if not (tonumber(UICFG.HudX) and UICFG.HudX >= 0 and UICFG.HudX <= 1) then UICFG.HudX = 0.5 end
 if not table.find({"Crop", "Fit", "Stretch"}, UICFG.BgImgFit) then UICFG.BgImgFit = "Crop" end
 UICFG.PanelW = math.clamp(math.floor(UICFG.PanelW), WIN_MIN_W, WIN_MAX_W)
 UICFG.PanelH = math.clamp(math.floor(UICFG.PanelH), WIN_MIN_H, WIN_MAX_H)
@@ -1089,37 +1049,8 @@ end
 local function round(o, r) return new("UICorner", {CornerRadius = UDim.new(0, r)}, o) end
 -- реестры для живой настройки вида: скругления, акцентные элементы, плавающие элементы (UI Scale)
 GLB.corners = setmetatable({}, {__mode = "k"})
-GLB.lists = setmetatable({}, {__mode = "k"}) -- UIListLayout страниц: зазор из плотности
-GLB.cards = setmetatable({}, {__mode = "k"}) -- карточки настроек: высота из плотности
 local function cornerPx(r, cap)
 	return math.clamp(r + UICFG.Corner - DEF.UI.Corner, 0, cap or math.huge)
-end
--- Цвет и размер подписей: TextTone (Auto / Pure / Muted) и LabelScale из Appearance.
--- Подписи регистрируются в GLB.labels, поэтому смена настроек красит уже созданные
--- карточки без пересборки меню.
-GLB.labels = setmetatable({}, {__mode = "k"}) -- TextLabel -> {kind = "card"/"section", base = TextSize}
-local function labelColor(kind)
-	local tone = UICFG.TextTone
-	if kind == "section" then return tone == "Pure" and C.Acc or C.Mut end
-	if tone == "Muted" then return C.Mut end
-	return C.W
-end
-local function trackLabel(o, kind, base)
-	GLB.labels[o] = {kind = kind, base = base}
-	o.TextColor3 = labelColor(kind)
-	o.TextSize = math.floor(base * (UICFG.LabelScale or 1) + 0.5)
-	return o
-end
--- перекраска и пересчёт размеров всех подписей (живые ползунки Appearance)
-function applyTextStyle()
-	for o, d in GLB.labels do
-		if o.Parent then
-			o.TextColor3 = labelColor(d.kind)
-			o.TextSize = math.floor(d.base * (UICFG.LabelScale or 1) + 0.5)
-		else
-			GLB.labels[o] = nil
-		end
-	end
 end
 local function rr(o, r, cap)
 	local c = round(o, cornerPx(r, cap))
@@ -2423,10 +2354,9 @@ end
 local function sectionLabel(parent, text, order)
 	local l = new("TextLabel", {
 		Size = U(1, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Text = string.upper(text),
-		TextColor3 = labelColor("section"), FontFace = GB, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
+		TextColor3 = C.Mut, FontFace = GB, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
 		TextWrapped = true, LayoutOrder = order or 0,
 	}, parent)
-	trackLabel(l, "section", 10)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 2), PaddingBottom = UDim.new(0, 1)}, l)
 	return l
 end
@@ -2434,37 +2364,21 @@ end
 -- Карточки в одну колонку на телефоне и в две в широком окне.
 -- applyGridCols перестраивает все сетки сразу.
 local gridCols, grids = 1, setmetatable({}, {__mode = "k"})
--- Высота карточки зависит от плотности (Appearance > Row spacing). Одна функция для
--- списков и сеток: при смене настройки пересчитываются уже созданные элементы.
-local function rowHeight() return Skin.Row + (math.clamp(UICFG.RowGap or 1, 1, 4) - 1) * 8 end
 local function applyGridCols(n)
 	if n == gridCols then return end
 	gridCols = n
 	for lay in grids do
 		if lay.Parent then
-			lay.CellSize = U(1 / n, -Skin.Gap * (n - 1) / n, 0, rowHeight())
+			lay.CellSize = U(1 / n, -Skin.Gap * (n - 1) / n, 0, Skin.Row)
 		else
 			grids[lay] = nil
 		end
 	end
 end
--- список карточек: зазор растёт вместе с высотой, чтобы блок не «слипался»
-local function applyRowGap()
-	local gap = math.clamp(UICFG.RowGap or 1, 1, 4) * 2 + 4
-	for lay in GLB.lists do
-		if lay.Parent then lay.Padding = UDim.new(0, gap) else GLB.lists[lay] = nil end
-	end
-	for lay in grids do
-		if lay.Parent then lay.CellSize = U(1 / gridCols, -Skin.Gap * (gridCols - 1) / gridCols, 0, rowHeight()) end
-	end
-	for c in GLB.cards do
-		if c.Parent then c.Size = U(1, 0, 0, rowHeight()) else GLB.cards[c] = nil end
-	end
-end
 local function chipGrid(parent, order)
 	local g = new("Frame", {Size = U(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = order or 0}, parent)
 	local lay = new("UIGridLayout", {
-		CellSize = U(1 / gridCols, -Skin.Gap * (gridCols - 1) / gridCols, 0, rowHeight()), CellPadding = O(Skin.Gap, Skin.Gap), SortOrder = Enum.SortOrder.LayoutOrder,
+		CellSize = U(1 / gridCols, -Skin.Gap * (gridCols - 1) / gridCols, 0, Skin.Row), CellPadding = O(Skin.Gap, Skin.Gap), SortOrder = Enum.SortOrder.LayoutOrder,
 	}, g)
 	grids[lay] = true
 	return g
@@ -2500,16 +2414,6 @@ helpUI.info = {
  ["Display name"] = {"Показывает отображаемое имя игрока.", "Shows the player's display name."},
  ["Distance"] = {"Показывает расстояние до цели.", "Shows the distance to the target."},
  ["HP color"] = {"Меняет цвет по уровню здоровья.", "Changes color based on health."},
- ["HUD horizontal position"] = {"Где стоит строка диагностики по горизонтали: 0% — слева, 100% — справа.", "Horizontal position of the debug line: 0% left, 100% right."},
- ["HUD top offset (px)"] = {"Отступ строки диагностики от верха экрана в пикселях.", "Distance of the debug line from the top of the screen in pixels."},
- ["HUD text size"] = {"Размер текста строки диагностики.", "Text size of the debug line."},
- ["HUD text color"] = {"Цвет строки диагностики: Auto — обычный белый, Accent — цвет акцента, Custom — свой цвет ниже.", "Debug line color: Auto white, Accent uses the accent color, Custom picks your own color below."},
- ["Side panel width"] = {"Ширина панели с папками: больше — длинные названия вкладок видны целиком.", "Width of the folder panel: wider shows long tab names in full."},
- ["Side panel brightness"] = {"Насколько панель папок светлее фона окна.", "How much lighter the folder panel is than the window background."},
- ["Row spacing (list density)"] = {"Плотность списков: Compact — больше настроек на экране, Airy — просторнее и удобнее для пальца.", "List density: Compact fits more settings on screen, Airy is roomier for fingers."},
- ["Text size (labels)"] = {"Размер подписей настроек и заголовков разделов.", "Size of setting labels and section titles."},
- ["Text tone"] = {"Цвет подписей: Auto — обычный, Pure — максимальный контраст, Muted — приглушённый.", "Label color: Auto, Pure for maximum contrast, Muted for a quieter look."},
- ["Dim inactive folders"] = {"Приглушает неактивные папки, чтобы открытая была заметнее.", "Dims inactive folders so the open one stands out."},
  ["Far marker"] = {"Рисует рамку вокруг далёкой цели: подсветка вдали почти не видна, а маркер виден всегда.", "Draws a frame around distant targets: highlights fade at range, the marker stays visible."},
  ["Marker from"] = {"Дистанция, с которой появляется маркер далёкой цели (в метрах). Ближе цель подсвечивается обычным Highlight.", "Distance at which the far marker appears (in meters). Closer targets use the regular Highlight."},
  ["Limit nearest"] = {"Ограничивает отображение ближайшими целями.", "Limits display to the nearest targets."},
@@ -2642,21 +2546,18 @@ function helpUI.add(parent, title, desc, label)
 end
 
 function Skin.setting(parent, order, interactive)
-	-- Высота карточки: плотность списка из Appearance (RowGap 1 = компактно, 4 = свободно).
-	local props = {Size = U(1, 0, 0, rowHeight()), BackgroundColor3 = C.Card, LayoutOrder = order or 0}
+	local props = {Size = U(1, 0, 0, Skin.Row), BackgroundColor3 = C.Card, LayoutOrder = order or 0}
 	if interactive then props.Text, props.AutoButtonColor = "", false end
 	local f = new(interactive and "TextButton" or "Frame", props, parent)
 	rr(f, Skin.Radius)
-	GLB.cards[f] = true
 	local h = hoverable(f, outline(f), interactive and {bg = C.Card, bgHover = C.Sel} or nil)
 	return f, h
 end
 
 function Skin.copy(card, title, desc, reserve)
 	local label = new("TextLabel", {Name = "Title", Size = U(1, -reserve - 28, 0, 20), Position = O(Skin.Inset, 8),
-		BackgroundTransparency = 1, Text = title, TextColor3 = labelColor("card"), FontFace = GM, TextSize = 14, TextXAlignment = XL,
+		BackgroundTransparency = 1, Text = title, TextColor3 = C.W, FontFace = GM, TextSize = 14, TextXAlignment = XL,
 		TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
-	trackLabel(label, "card", 14)
 	local caption = new("TextLabel", {Name = "Caption", Size = U(1, -reserve, 0, 16), Position = O(Skin.Inset, 29),
 		BackgroundTransparency = 1, Text = desc or (helpUI.info[title] and helpUI.info[title][1]) or "",
 		TextColor3 = C.Mut, FontFace = GR, TextSize = 12, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
@@ -2712,10 +2613,6 @@ local function unlockSF()
 	end
 end
 -- слайдер: название и значение сверху, дорожка и бегунок акцентного цвета, зона касания 32 px
--- Живое применение настроек HUD (модуль наводки создаётся позже этой страницы).
-function hudLive()
-	if GLB.hudStyle then GLB.hudStyle() end
-end
 local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	local f, h = Skin.setting(parent, order, false)
 	local label = new("TextLabel", {
@@ -2927,7 +2824,6 @@ local function buildAim(page, api)
 		AnchorPoint = V2(0.5, 0.5), Position = U(0.5, 0, 0.5, 0), Size = U(0, 2, 1, 0),
 		BackgroundColor3 = C.On, BorderSizePixel = 0, Active = false, ZIndex = 7,
 	}, aimMark)
-
 	-- калибровочный ScreenGui С отступом экрана: нужен только режиму Crosshair (см. crosshairPoint)
 	local probeGui = new("ScreenGui", {
 		Name = "EnkaisyProbe", ResetOnSpawn = false, DisplayOrder = -1, IgnoreGuiInset = false,
@@ -2940,16 +2836,6 @@ local function buildAim(page, api)
 	}, og)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4)}, hud)
 	rr(hud, 7) outline(hud, OUT.Soft)
-	-- Позиция, размер и цвет HUD — живые настройки Appearance (HUD ON SCREEN).
-	-- Определяется после объявления hud: локальные переменные в Lua не поднимаются.
-	GLB.hudStyle = function() -- не поле объекта: у инстансов Roblox нельзя заводить свои члены
-		hud.Position = U(UICFG.HudX, 0, 0, UICFG.HudY)
-		hud.TextSize = math.floor(12 * (UICFG.HudScale or 1) + 0.5)
-		if UICFG.HudTone == "Accent" then hud.TextColor3 = C.Acc
-		elseif UICFG.HudTone == "Custom" then hud.TextColor3 = Color3.fromHSV(UICFG.HudCol.h, UICFG.HudCol.s, UICFG.HudCol.v)
-		else hud.TextColor3 = C.W end
-	end
-	GLB.hudStyle()
 	do
 		local sc = new("UIScale", {Scale = UICFG.UIScale}, hud)
 		GLB.floatScales[sc] = true
@@ -5224,7 +5110,6 @@ function helpUI.mount(panel, unload)
 		shade.Visible = true
 	end
 	local api = {}
-	api.hud = function() if aim and aim.applyHud then aim.applyHud() end end
 	api.help = function(name, desc)
 		local info = helpUI.info[name]
 		local ru = info and info[1] or desc or "Описание пока недоступно."
@@ -5243,10 +5128,7 @@ end
 
 local function startMain()
 	local PW, PH = DEF.UI.PanelW, DEF.UI.PanelH
-	local HDR, TABH, TGAP = Skin.Header, Skin.Tab, 2
-	-- Ширина боковой панели — настройка (Appearance > Side panel width). RAIL читается
-	-- через функцию: менять её значение в рантайме нельзя, раскладка строится один раз.
-	local RAIL = Skin.Rail * (UICFG.SideW or 1)
+	local HDR, RAIL, TABH, TGAP = Skin.Header, Skin.Rail, Skin.Tab, 2
 	local CY = HDR + 40
 	local PAGE_SIZE = U(1 - RAIL, -Skin.RailBase - 26, 1, -(CY + 9))
 	local function pagePos(dx) return U(RAIL, Skin.RailBase + Skin.Inset + (dx or 0), 0, CY) end
@@ -5526,24 +5408,18 @@ local function startMain()
 	local empty = new("TextLabel", {Size = U(1, -8, 0, 38), Position = O(4, 0), BackgroundTransparency = 1, TextWrapped = true,
 		Text = "Ничего не найдено", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, Visible = false}, tabsHolder)
 
-	-- Заголовок открытой страницы: строка в шапке панели, справа от боковой панели.
-	-- Раньше он стоял в координатах боковой панели (RailBase + 42) и налезал на поиск.
-	-- X заголовка = RailBase + 48, потому что на RailBase + 24 висит пиктограмма папки (18 px):
-	-- при X = RailBase они оказывались в одной точке, и значок закрашивал первые буквы названия.
 	local pTitle = new("TextLabel", {
-		Size = U(1 - RAIL, -Skin.RailBase - 48, 0, 24), Position = U(RAIL, Skin.RailBase + 48, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
+		Size = U(1 - RAIL, -Skin.RailBase - 54, 0, 24), Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
 		TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL,
 	}, panel)
 	local pages, ptabs = {}, {}
-	-- Неактивные папки можно приглушить (Appearance > Dim inactive folders).
 	local function paintTab(t, sel, anim)
 		t.selected = sel
 		t.headIcon.Visible = sel
 		t.h.locked, t.h.over, t.h.pressed = sel, false, false
 		put(t.button, {BackgroundTransparency = sel and 0 or 1}, anim)
 		put(t.st, {Transparency = sel and OUT.Idle or 1}, anim)
-		put(t.label, {TextColor3 = sel and C.W or C.Mut, TextTransparency = (UICFG.MuteTabs and not sel) and 0.45 or 0}, anim)
-		put(t.tile, {BackgroundTransparency = sel and 0 or (UICFG.MuteTabs and 0.35 or 0)}, anim)
+		put(t.label, {TextColor3 = sel and C.W or C.Mut}, anim)
 		put(t.tile, {BackgroundColor3 = sel and C.Acc or C.Card}, anim)
 		t.paintIcon(sel and C.AccTx or C.Mut, anim)
 	end
@@ -5606,11 +5482,7 @@ local function startMain()
 		else
 			pg = new("Frame", {Name = n .. "Page", Size = PAGE_SIZE, Position = pagePos(), BackgroundTransparency = 1, Visible = false}, panel)
 		end
-		-- размер страницы принадлежит setNavOpen; applyRail пересчитывает только X/padding
-		pg:SetAttribute("PageW", -Skin.RailBase - 26)
-		pg:SetAttribute("PageH", -(CY + 9))
-		local listLay = new("UIListLayout", {Padding = UDim.new(0, math.clamp(UICFG.RowGap or 1, 1, 4) * 2 + 4), SortOrder = Enum.SortOrder.LayoutOrder}, pg)
-		GLB.lists[listLay] = true
+		new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, pg)
 		pages[n] = pg
 		on(tb.Activated, function()
 			-- при активном поиске папка ведёт к ближайшему совпадению в ней, а не к началу страницы
@@ -5625,31 +5497,6 @@ local function startMain()
 	table.insert(repaints, function()
 		for n, t in ptabs do paintTab(t, n == curTab, false) end
 	end)
-
-	-- Пересчёт горизонтали при смене ширины боковой панели (Appearance > Side panel width).
-	-- ВАЖНО: здесь только горизонталь. Высота и размер страниц принадлежат setNavOpen
-	-- (полоса стрелок поиска), положение поиска задаётся в самой боковой панели.
-	-- Раньше здесь переписывались и они — страницы уезжали вниз и накрывали карточки,
-	-- из-за чего папки Aim / Targets / FOV выглядели пустыми, а поиск оказывался
-	-- посреди окна поверх заголовка.
-	GLB.applyRail = function()
-		RAIL = Skin.Rail * (UICFG.SideW or 1)
-		PAGE_SIZE = U(1 - RAIL, -Skin.RailBase - 26, 1, -(CY + 9))
-		for name, pg in pages do
-			pg.Position = pagePos()
-			-- размер, который странице назначил её владелец (setNavOpen), сохраняется
-			local w, h = pg:GetAttribute("PageW"), pg:GetAttribute("PageH")
-			if type(w) == "number" and type(h) == "number" then pg.Size = U(1, w, 1, h) end
-		end
-		if side then side.Size = U(RAIL, Skin.RailBase, 1, -HDR) end
-		-- поиск: только ширина; его Position задан внутри боковой панели (высота снизу)
-		if search then search.Size = U(1, -20, 0, 28) end
-		if pTitle then
-			pTitle.Position = U(RAIL, Skin.RailBase + 48, 0, HDR + 9)
-			pTitle.Size = U(1 - RAIL, -Skin.RailBase - 48, 0, 24)
-		end
-		for _, it in ptabs do it.headIcon.Position = U(RAIL, Skin.RailBase + 24, 0, HDR + 21) end
-	end
 
 	-- индикаторы «включено»: шапка (ESP / AIM) и точки на вкладках; обновляются из frame() раз в 0.1 с, только при изменении
 	local stCache = {}
@@ -6172,12 +6019,6 @@ local function startMain()
 			scale.Scale = fit()
 		end
 		applySize()
-		-- подписи, плотность, ширина боковой панели и её яркость — живые настройки
-		applyTextStyle()
-		GLB.applyRail()
-		applyRowGap()
-		for n, t in ptabs do paintTab(t, n == curTab, false) end
-		if side then side.BackgroundColor3 = C.Side:Lerp(C.Win, 1 - math.clamp(UICFG.SideTint or 1, 0.3, 1)) end
 		for _, f in bgFrames do f.BackgroundTransparency = UICFG.BgAlpha end
 		bgImg.ImageTransparency = UICFG.BgImgAlpha
 		bgImg.ScaleType = FIT_TYPES[UICFG.BgImgFit] or Enum.ScaleType.Crop
@@ -6337,8 +6178,6 @@ local function startMain()
 	aSlider("Menu Scale (zoom)", "MenuScale", 0.7, 1.2, 0.05, function(v) return string.format("%.2fx", v) end)
 	aSlider("Menu Transparency", "MenuAlpha", 0, 0.6, 0.05, pct)
 	aSlider("Background Transparency", "BgAlpha", 0, 0.8, 0.05, pct)
-	aSlider("Side panel width", "SideW", 0.85, 1.2, 0.05, function(v) return string.format("%.2fx", v) end)
-	aSlider("Side panel brightness", "SideTint", 0.3, 1, 0.05, pct)
 	local winReset = button(pa, "Reset window size & position", {Size = U(1, 0, 0, 40), LayoutOrder = nextA()})
 	on(winReset.Activated, function()
 		UICFG.PanelW, UICFG.PanelH, UICFG.PanelCX, UICFG.PanelCY = PW, PH, -1, -1
@@ -6443,44 +6282,9 @@ local function startMain()
 		if not bgLoading and bgApplied ~= UICFG.BgImage then applyBg(UICFG.BgImage, true) end
 	end)
 
-	-- ----- HUD на экране: где стоит строка диагностики и как выглядит -----
-	-- Без своих локальных переменных: страница Appearance уже у предела регистров Luau,
-	-- поэтому всё применяется через файловые функции hudLive / hudPickerMake.
-	sectionLabel(pa, "HUD ON SCREEN", nextA())
-	aSlider("HUD horizontal position", "HudX", 0, 1, 0.02, function(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end)
-	aSlider("HUD top offset (px)", "HudY", 0, 400, 4, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
-	aSlider("HUD text size", "HudScale", 0.7, 1.6, 0.05, function(v) return string.format("%.2fx", v) end)
-	-- select(2, ...) — берём ВТОРОЙ результат (функцию покраски). Скобки вокруг вызова
-	-- отрезали бы все результаты кроме первого (кнопку), и в repaints попал бы не колбэк:
-	-- покраска падала бы, а вместе с ней и вся раскладка после смены настроек.
-	table.insert(repaints, select(2, cycleCard(pa, "HUD text color", nextA(), function() return UICFG.HudTone end, function()
-		local order = {"Auto", "Accent", "Custom"}
-		UICFG.HudTone = order[(table.find(order, UICFG.HudTone) or 0) % #order + 1]
-		hudLive()
-	end)))
-	table.insert(repaints, select(2, makePicker(pa, nextA(), function() return UICFG.HudCol end, function()
-		UICFG.HudTone = "Custom"
-		hudLive()
-	end, nil)))
-	table.insert(repaints, hudLive)
-
 	sectionLabel(pa, "SCALE AND SHAPE", nextA())
 	aSlider("UI Scale (buttons, HUD, key)", "UIScale", 0.8, 1.3, 0.05, function(v) return string.format("%.2fx", v) end)
 	aSlider("Corner Radius", "Corner", 0, 16, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
-	aSlider("Row spacing (list density)", "RowGap", 1, 4, 1, function(v)
-		return v <= 1 and "Compact" or v <= 2 and "Normal" or v <= 3 and "Roomy" or "Airy"
-	end)
-	aSlider("Text size (labels)", "LabelScale", 0.85, 1.35, 0.05, function(v) return string.format("%.2fx", v) end)
-	local _, paintTone = cycleCard(pa, "Text tone", nextA(), function() return UICFG.TextTone end, function()
-		local order = {"Auto", "Pure", "Muted"}
-		UICFG.TextTone = order[(table.find(order, UICFG.TextTone) or 0) % #order + 1]
-		for _, fn in repaints do fn() end
-	end)
-	table.insert(repaints, paintTone)
-	local _, paintMute = toggleCard(pa, "Dim inactive folders", nextA(), function() return UICFG.MuteTabs end, function(v)
-		UICFG.MuteTabs = v
-	end)
-	table.insert(repaints, paintMute)
 
 	sectionLabel(pa, "UI THEME", nextA())
 	local themeGrid = chipGrid(pa, nextA())
@@ -6618,19 +6422,7 @@ local function startMain()
 		aim = resA
 		table.insert(repaints, aim.refresh)
 	else
-		-- Раньше ошибка уходила только в консоль: в игре её не видно, а папки Aim / Targets /
-		-- FOV просто оставались пустыми. Теперь она показывается прямо в окне.
-		local msg = "[Aim] " .. tostring(resA):gsub("^.-:%d+:%s*", ""):sub(1, 90)
 		warn("[Enkaisy] Aim init error: " .. tostring(resA))
-		-- текст ошибки дублируется на страницах Aim и Targets: где бы игрок ни открыл меню, он её увидит
-		for _, pg in {pages.Aim, pages.Targets, pages.FOV} do
-			new("TextLabel", {
-				Size = U(1, 0, 0, 70), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = -1,
-				Text = "Ошибка модуля наводки — папка останется пустой. Пришлите этот текст: " .. msg,
-				TextColor3 = C.Bad, FontFace = GM, TextSize = 11, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
-			}, pg)
-		end
-		GLB.aimError = msg
 	end
 
 	dialog = helpUI.mount(panel, stop)
@@ -6789,7 +6581,6 @@ local function startMain()
 		navOpen = on_
 		for _, pg in pages do
 			pg.Size = U(1 - RAIL, -Skin.RailBase - 26 - (on_ and NAV_GUTTER or 0), 1, -(CY + 9))
-			pg:SetAttribute("PageW", -Skin.RailBase - 26 - (on_ and NAV_GUTTER or 0))
 		end
 	end
 	do

@@ -21,6 +21,8 @@ TOOL = ROOT / "tools" / "emulate.py"
 
 @unittest.skipUnless(TOOL.exists(), "нет tools/emulate.py")
 class EmulatorCatchesCustomField(unittest.TestCase):
+    @unittest.skipUnless("GLB.hudStyle" in SCRIPT.read_text(encoding="utf-8"),
+                         "в 4.7.18 поля на объектах нет — ломать нечего")
     def test_field_on_instance_fails_the_run(self):
         try:
             import lupa  # noqa: F401

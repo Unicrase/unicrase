@@ -58,6 +58,8 @@ class NoCustomFieldsOnInstances(unittest.TestCase):
                     bad.append("%d: %s" % (n, line.strip()[:90]))
         self.assertEqual(bad, [], "своё поле на объекте Roblox → 'not a valid member' и падение модуля")
 
+    @unittest.skipUnless("GLB.hudStyle" in TEXT or "hud.style" in TEXT,
+                         "в 4.7.18 HUD-стиля нет: падение hud.style появилось в 4.7.19")
     def test_hud_style_lives_in_globals(self):
         self.assertIn("GLB.hudStyle = function()", TEXT)
         # в шапке версии допустимо упоминание в тексте заметки — проверяем код
