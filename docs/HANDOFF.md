@@ -34,10 +34,15 @@ https://raw.githubusercontent.com/Unicrase/unicrase/<commit>/Enkaisy_Combined_UI
 ## Грабли (проверено)
 
 - `release.sh` трогает `docs/UPSTREAM.md` → `git checkout docs/UPSTREAM.md`.
+- Эмулятор: `__newindex` ругается на не-Roblox поле только у GUI-классов (`STRICT_CLASS`).
+  Исключение для функций убрано в 4.7.24 — иначе `obj.style = function()` проходил молча.
+  `tools/emulate.py` печатает `[pcall error]` (уникальные), `[warn]` и хвост повторов.
 - Лимит Luau: 200 локальных переменных в функции. Замер на 4.7.19 (`python3 tools/locals_left.py`):
   `buildAim` — **200/200, свободных нет**, `startMain` — ~192/200 (2–8 свободных).
-  Значит: ни одного нового `local` в этих двух функциях. Новое состояние — в `GLB.*` или в поля объекта
-  (`hud.style = function() ... end`), новые хелперы — файловыми `function name()` (глобальные, не считаются).
+  Значит: ни одного нового `local` в этих двух функциях. Новое состояние
+  — **только в `GLB.*`**: у инстансов Roblox своих полей не бывает (`hud.style = function() ... end`
+  даёт `style is not a valid member of TextLabel` и роняет весь модуль, оставляя Aim/Targets/FOV
+  пустыми). Новые хелперы — файловыми `function name()` (глобальные, не считаются).
 - `local` в Lua не поднимается: использовать переменную до объявления — `nil` (в эмуляторе видно как «attempt to index a nil value»).
 - Вставка текста в файл может обрезать строку и оставить обрывок — после каждой правки смотреть `luau_check`.
 - Тесты на отсутствие кода должны фильтровать строки-комментарии (шапка упоминает удалённое).

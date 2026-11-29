@@ -481,7 +481,11 @@ local function newInstance(cls)
             local strict = STRICT_CLASS[tostring(rawget(t, "ClassName"))]
             if strict and type(k) == "string" and not ALLOWED_PROPS[k] and k:sub(1, 1) ~= "_"
                 and k ~= "children" and k ~= "ClassName" and k ~= "Name"
-                and type(v) ~= "function" and not EMU_METHOD[k] then
+                and not EMU_METHOD[k] then
+                -- Раньше здесь стояло ещё `type(v) ~= "function"`, и тогда
+                -- `obj.style = function() ... end` проходил молча: эмулятор
+                -- зеленел там, где Roblox падал. Исключение теперь только по
+                -- именам из EMU_METHOD (подмена готовых методов заглушками).
                 error(string.format("%s is not a valid member of %s", tostring(k),
                     tostring(rawget(t, "ClassName"))), 2)
             end
@@ -634,11 +638,27 @@ warn = function(...)
 end
 -- pcall/xpcall в Roblox-скрипте глушат ошибки: печатаем их, иначе баг не видно
 local __pcall = pcall
+-- Повторы одной и той же ошибки не печатаем подряд: в скрипте есть законные
+-- «попробуй и откатись» места (палитра Custom, Image API), и без этого 40 строк
+-- вывода забивались одинаковым `invalid hex`, скрывая настоящую ошибку.
+__pcall_seen = {}
 pcall = function(f, ...)
     local ok, err = __pcall(f, ...)
-    if not ok then __py_print("[pcall error] " .. tostring(err)) end
+    if not ok then
+        local key = tostring(err)
+        if not __pcall_seen[key] then
+            __pcall_seen[key] = 1
+            __py_print("[pcall error] " .. key)
+        else
+            __pcall_seen[key] = __pcall_seen[key] + 1
+        end
+    end
     return ok, err
 end
+-- getfenv: скрипт ищет в окружении исполнителя (getfenv().getfpscap). В Lua 5.5 такой
+-- функции нет, и каждая такая попытка давала [pcall error] в общем выводе, за которым
+-- не видно настоящих ошибок. Отдаём пустое окружение — как в ROBLOX без исполнителя.
+getfenv = function() return {} end
 
 -- ============================ Luau-расширения стандартной библиотеки ============================
 -- В Luau у table есть find/clear/create, у math — clamp, у string — split. В Lua 5.5 их нет,
@@ -1047,8 +1067,19 @@ end""")()
         print("RUNTIME ERROR:", str(e)[:2000])
         traceback.print_exc()
     print("--- printed output ---")
-    for line in log[:40]:
+    for line in log[:60]:
         print("  ", line)
+    if len(log) > 60:
+        print("   ... ещё %d строк" % (len(log) - 60))
+    try:
+        seen = L.eval("(function() local out = {} for k, v in pairs(__pcall_seen) do "
+                      "if v > 1 then out[#out + 1] = v .. 'x: ' .. k end end "
+                      "return table.concat(out, ' ; ') end)()")
+    except Exception:  # noqa: BLE001
+        seen = ""
+    if seen:
+        print("--- повторяющиеся перехваченные ошибки ---")
+        print("  ", seen[:1500])
 
 
 if __name__ == "__main__":
