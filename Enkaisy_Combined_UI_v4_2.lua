@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.38: КОМПЛЕКСНОЕ УЛУЧШЕНИЕ СТАБИЛЬНОСТИ И ФУНКЦИОНАЛЬНОСТИ ВСЕХ МОДУЛЕЙ: (1) ESP: исправлен расчёт высоты маркера далёкой цели (раньше b.Y - a.Y уходил в минус и рамка сжималась до 3 px), убрана утечка слотов Highlight при выходе/респавне игрока (полная зачистка esp в untrack и авто-очистка покинувших Workspace моделей в frame), самовосстановление o.root/o.hum, O(1)-раскраска нового персонажа в dohl и повторная проверка друзей через 20 с при сетевом сбое IsFriendsWith; (2) Aim Assist: 3-шаговый пробивной WallCheck (NX.rayVisible + IgnoreWater = true — пропускает невидимые неколлизионные барьеры, аксессуары и трупы, не пробивает стены), сброс цели при смерти игрока, защита камеры от NaN/Inf и очистка rayParams на CharacterRemoving; (3) RCS: истечение импульсов rcsPulses прямо в rcsStep и авто-сброс rcsCorr/rcsRef — отдача больше не «залипает» после последнего выстрела; (4) Hitbox ESP: мгновенное затухание при смерти цели; (5) Keybinds + IRTERCore: добавлена 13-я функция «Circle Mode» для смены режима круга (TopOverlay / InGameUI / InWorld3D) в одно касание или клавишей, плюс чистая выгрузка _G.IRTERCore и отмена отложенного сохранения после stop().
 -- v4.7.37: IRTERCore — РЕЖИМЫ ОТОБРАЖЕНИЯ КРУГА: добавлен модульный контроллер IRTERCore (и _G.IRTERCore) с методом IRTERCore:SetMode(mode) и циклом RunService.RenderStepped для чистого переключения круга без наложений и дубликатов между 3 режимами: (1) TopOverlay — поверх всех интерфейсов (ScreenGui с DisplayOrder = 2147483647 и IgnoreGuiInset = true); (2) InGameUI — внутри игрового интерфейса с управляемым DisplayOrder (-100…200, над или под игровыми кнопками); (3) InWorld3D — в 3D-пространстве Workspace (Part + двусторонний SurfaceGui с AlwaysOnTop = false, перекрывается стенами и объектами игры, привязка к Character / Camera / WorldPoint). Настройки вынесены в вкладку FOV → DISPLAY MODE (IRTERCORE).
 -- v4.7.36: МАКСИМАЛЬНАЯ СТАБИЛЬНОСТЬ ТРИГГЕРБОТА: (1) многопроходный Raycast (до 4 шагов, пропускает прозрачные невидимые части, аксессуары и трупы, не стреляет сквозь стены) + проверка всех основных частей тела (Head/UpperTorso/LowerTorso/Torso/HumanoidRootPart) в допуске TbRadius; (2) умный поиск кнопки под кругом (проверка всей цепочки Visible/ScreenGui.Enabled, поиск родительского GuiButton у вложенных иконок, 5 точек внутри круга, проверка getconnections чтобы Auto не «проваливался» в пустой сигнал, плюс фоллбэк mouse1press/mouse1release); (3) защита от залипания выстрела (мгновенное отпускание при смерти/исчезновении цели, респавне, фокусе текстового поля/чата, потере окна и таймауте) + анти-дребезг 45 мс только по живой цели; (4) переключатели Require weapon (Tool) и Skip ForceField, кнопка «Test fire signal», индикатор LOCK на круге и строка статуса.
 -- v4.7.35: ИЗМЕНЕНИЕ РАЗМЕРА МЕНЮ KEYBINDS: добавлена возможность менять размер плавающей панели KEYBINDS двумя способами — (1) перетаскиванием угловой ручки в правом нижнем углу самой панели (меняет ширину 130…340 px и высоту 60…460 px в реальном времени; двойное касание ручки возвращает размер по умолчанию и автовысоту); (2) ползунками в Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП: Keybinds scale (65…160%), Keybinds width (130…340 px) и Keybinds height (Auto / 60…460 px), плюс сброс позиции и размера. Все размеры сохраняются в настройках.
@@ -107,7 +108,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.36" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.38" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -864,7 +865,10 @@ GLB.saveSoon = function()
 	if now - GLB.saveAt < 1 then
 		if not GLB.savePending then
 			GLB.savePending = true
-			task.delay(1, function() GLB.savePending = false saveNow() end)
+			task.delay(1, function()
+				GLB.savePending = false
+				if alive then saveNow() end
+			end)
 		end
 		return
 	end
@@ -1098,7 +1102,7 @@ end
 do
 	local validKb = {
 		Aim = true, Trigger = true, ESP = true, RCS = true,
-		InstantAim = true, TargetLock = true, FOV = true,
+		InstantAim = true, TargetLock = true, FOV = true, CircleMode = true,
 		Hitbox = true, HeadHB = true, HitboxESP = true,
 		Tracers = true, Skeleton = true,
 	}
@@ -1962,8 +1966,10 @@ local function markPaint(o, a, b, dist, color)
 		new("UIStroke", {Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, m)
 		o.mk = m
 	end
+	local h = math.abs(b.Y - a.Y)
+	local w = math.max(math.abs(b.X - a.X), h * 0.55)
 	m.Position = O((a.X + b.X) / 2, (a.Y + b.Y) / 2)
-	m.Size = O(math.max(b.X - a.X + MARK_PAD * 2, MARK_MIN), math.max(b.Y - a.Y + MARK_PAD * 2, MARK_MIN))
+	m.Size = O(math.max(w + MARK_PAD * 2, MARK_MIN), math.max(h + MARK_PAD * 2, MARK_MIN))
 	m.Visible = true
 	local st = m:FindFirstChildOfClass("UIStroke")
 	if st then st.Color = color end
@@ -2147,31 +2153,35 @@ local function paintHL(o)
 	h.OutlineTransparency = 1 - alphaFor(o.plr, "Outline", CFG.Outline, 0.8)
 end
 
+local function paintEntryColor(o)
+	local fc = pcol(o.plr, "Fill")
+	if not fc then
+		local tcf = TC.get(o.plr, "Team")
+		if o.plr then
+			local id, tm = o.plr.UserId, o.plr.Team
+			if marks[id] == "Mark" then
+				fc = hsv(col.Mark)
+			elseif CFG.FriendMode == "Color" and friendCache[id] then
+				fc = hsv(col.Friend)
+			elseif tcf then
+				fc = tcf
+			elseif CFG.TeamColors and tm then
+				fc = tm.TeamColor.Color
+			else
+				fc = hsv(col.Fill)
+			end
+		else
+			fc = tcf or hsv(col.NPC)
+		end
+	end
+	o.fill = fc
+	o.line = pcol(o.plr, "Outline") or TC.get(o.plr, "Box") or hsv(col.Outline)
+	paintHL(o)
+end
+
 local function refreshHL()
 	for _, o in esp do
-		local fc = pcol(o.plr, "Fill")
-		if not fc then
-			local tcf = TC.get(o.plr, "Team")
-			if o.plr then
-				local id, tm = o.plr.UserId, o.plr.Team
-				if marks[id] == "Mark" then
-					fc = hsv(col.Mark)
-				elseif CFG.FriendMode == "Color" and friendCache[id] then
-					fc = hsv(col.Friend)
-				elseif tcf then
-					fc = tcf
-				elseif CFG.TeamColors and tm then
-					fc = tm.TeamColor.Color
-				else
-					fc = hsv(col.Fill)
-				end
-			else
-				fc = tcf or hsv(col.NPC)
-			end
-		end
-		o.fill = fc
-		o.line = pcol(o.plr, "Outline") or TC.get(o.plr, "Box") or hsv(col.Outline)
-		paintHL(o)
+		paintEntryColor(o)
 	end
 end
 
@@ -2215,7 +2225,7 @@ local function dohl(char, plr)
 	if not allowed(plr, char) then return end
 	local o = {plr = plr}
 	esp[char] = o
-	refreshHL() -- считает цвет в o.fill / o.line; сам Highlight создаст frame() у видимых
+	paintEntryColor(o) -- считает цвет только для нового персонажа O(1); Highlight создаст frame() у видимых
 	local function setup()
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		local root = RIG.root(char)
@@ -2266,17 +2276,26 @@ local function upd(char, plr)
 end
 
 GLB.friendPending = {}
+GLB.friendRetry = {}
 local function checkFriend(p)
 	local id = p.UserId
 	if friendCache[id] ~= nil or GLB.friendPending[id] then return end
+	local now = os.clock()
+	if (GLB.friendRetry[id] or 0) > now then return end
 	GLB.friendPending[id] = true
 	task.spawn(function()
 		local ok, res = pcall(function() return LP:IsFriendsWith(id) end)
 		GLB.friendPending[id] = nil
-		friendCache[id] = ok and res == true
-		if CFG.FriendMode ~= "Off" and p.Parent then
-			upd(p.Character, p)
-			refreshHL()
+		if ok then
+			friendCache[id] = (res == true)
+			GLB.friendRetry[id] = nil
+			if CFG.FriendMode ~= "Off" and p.Parent then
+				upd(p.Character, p)
+				refreshHL()
+			end
+		else
+			-- Временный сетевой сбой не кешируем навсегда как false: повторим через 20 с
+			GLB.friendRetry[id] = os.clock() + 20
 		end
 	end)
 end
@@ -2308,8 +2327,26 @@ local function updAll()
 	refreshHL()
 end
 
+local function untrack(p)
+	unhl(p.Character)
+	-- Полная зачистка: если игрок вышел после респавна или с уже удалённым Character, не оставляем висячий Highlight
+	local stale
+	for ch, o in esp do
+		if o.plr == p then
+			stale = stale or {}
+			table.insert(stale, ch)
+		end
+	end
+	if stale then
+		for _, ch in stale do unhl(ch) end
+	end
+	for _, c in pconn[p] or {} do c:Disconnect() end
+	pconn[p] = nil
+end
+
 local function track(p)
 	if p == LP then return end
+	if pconn[p] then untrack(p) end
 	pconn[p] = {
 		p.CharacterAdded:Connect(function(c)
             npcs[c] = nil
@@ -2334,12 +2371,6 @@ local function track(p)
         if npcConn[p.Character] then npcConn[p.Character]:Disconnect(); npcConn[p.Character] = nil end
         dohl(p.Character, p)
     end
-end
-
-local function untrack(p)
-	unhl(p.Character)
-	for _, c in pconn[p] or {} do c:Disconnect() end
-	pconn[p] = nil
 end
 
 local function addNpc(inst)
@@ -2403,7 +2434,15 @@ local function frame()
 	if doLbl then lastLbl = now end
 	local hideNative = CFG.On and CFG.Names and CFG.HideNative
 	local pc, nc = 0, 0
+	local staleChars
 	for char, o in esp do
+		if not char.Parent or not char:IsDescendantOf(Workspace) then
+			staleChars = staleChars or {}
+			table.insert(staleChars, char)
+			continue
+		end
+		if not (o.root and o.root.Parent) then o.root = RIG.root(char) end
+		if o.hum and not o.hum.Parent then o.hum = char:FindFirstChildOfClass("Humanoid") end
 		if o.plr then pc += 1 else nc += 1 end
 		local dist = (camPos and o.root) and (o.root.Position - camPos).Magnitude or 0
 		o.dist = dist
@@ -2478,6 +2517,9 @@ local function frame()
 				setp(o.pct, "TextColor3", c)
 			end
 		end
+	end
+	if staleChars then
+		for _, ch in staleChars do unhl(ch) end
 	end
 	if list then
 		table.sort(list, function(a, b) return a.dist < b.dist end)
@@ -3712,6 +3754,19 @@ KB.ITEMS = {
 			saveSoon()
 		end,
 	},
+	{
+		id = "CircleMode", label = "Circle Mode",
+		get = function()
+			local core = _G.IRTERCore
+			return core ~= nil and core:GetMode() ~= "TopOverlay"
+		end,
+		toggle = function()
+			local core = _G.IRTERCore
+			if core then core:CycleMode() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
 }
 
 KB.BY_ID = {}
@@ -4331,6 +4386,9 @@ function IRTERCore:SetMode(mode, silent)
 	if self.refreshUI and not silent then
 		pcall(self.refreshUI)
 	end
+	if KB and KB.refresh and not silent then
+		pcall(KB.refresh)
+	end
 	return true, norm
 end
 
@@ -4600,9 +4658,11 @@ local function buildAim(page, api)
 
 	local rayParams = RaycastParams.new()
 	rayParams.FilterType = Enum.RaycastFilterType.Exclude
+	rayParams.IgnoreWater = true
 	local function updateRayFilter(ch) rayParams.FilterDescendantsInstances = ch and {ch} or {} end
 	updateRayFilter(LP.Character)
 	connect(LP.CharacterAdded, updateRayFilter)
+	connect(LP.CharacterRemoving, function() rayParams.FilterDescendantsInstances = {} end)
 
 	local lastTouchN -- последнее касание в долях экрана (0..1): не зависит от поворота и разрешения
 	local function rememberTouch(touch, processed)
@@ -4998,7 +5058,12 @@ local function buildAim(page, api)
 				rcsCorr = CFrame.new()
 			end
 		end
-		-- 1. подавление отрисовки дрожания: снимаем ровно то, что добавила игра
+		-- 1. подавление отрисовки дрожания: очищаем истёкшие импульсы каждый кадр (иначе последний выстрел «залипал» навсегда)
+		if #rcsPulses > 0 then
+			for i = #rcsPulses, 1, -1 do
+				if now - rcsPulses[i].t > RCS_PULSE_LIFE then table.remove(rcsPulses, i) end
+			end
+		end
 		if A.RcsSuppress and #rcsPulses > 0 then
 			local want = CFrame.new()
 			for _, q in rcsPulses do
@@ -5009,6 +5074,8 @@ local function buildAim(page, api)
 			rcsCorr = want
 			rcsLast = camera.CFrame - camera.CFrame.Position
 			changed = true
+		elseif #rcsPulses == 0 and rcsCorr ~= CFrame.new() then
+			rcsCorr = CFrame.new()
 		end
 		if changed then cf = camera.CFrame end -- дальше считаем от камеры, которую уже поправили
 		-- 2. возврат к прицелу после отдачи.
@@ -5024,8 +5091,8 @@ local function buildAim(page, api)
 			else
 				rcsRef.recoil = rcsRef.recoil or 0
 			end
-			-- игрок увёл прицел намного дальше самой отдачи — это уже не отдача, отпускаем камеру
-			if (rcsRef.recoil or 0) > 0 and ang > (rcsRef.recoil or 0) * 2 + math.rad(2) then
+			-- истёк таймаут или игрок увёл прицел намного дальше самой отдачи — отпускаем камеру
+			if age > 2.5 or ((rcsRef.recoil or 0) > 0 and ang > (rcsRef.recoil or 0) * 2 + math.rad(2)) then
 				rcsRef = nil
 			elseif toRef > 0.999999 then -- камера уже ровно на прицеле
 				rcsRef = nil
@@ -5998,13 +6065,41 @@ local function buildAim(page, api)
 		end
 		return nil
 	end
+	-- 3-шаговый пробивной WallCheck: пропускает невидимые неколлизионные барьеры, аксессуары и трупы, но останавливается на реальных стенах
+	NX.visParams = RaycastParams.new()
+	NX.visParams.FilterType = Enum.RaycastFilterType.Exclude
+	NX.visParams.IgnoreWater = true
+	NX.rayVisible = function(model, targetPos)
+		local o = eyePos()
+		local dir = targetPos - o
+		if dir.Magnitude < 0.05 then return true end
+		local r = Workspace:Raycast(o, dir, rayParams)
+		if not r then return false end
+		if r.Instance:IsDescendantOf(model) then return true end
+		local excl
+		for _ = 1, 2 do
+			local inst = r.Instance
+			local hitMdl = humModel(inst)
+			local pierce = (hitMdl and hitMdl ~= model and not RIG.alive(hitMdl))
+				or (inst:IsA("BasePart") and not inst.CanCollide and (inst.Transparency >= 0.95 or inst:FindFirstAncestorOfClass("Accessory") ~= nil))
+			if not pierce then return false end
+			if not excl then
+				excl = LP.Character and {LP.Character} or {}
+			end
+			table.insert(excl, hitMdl or inst)
+			NX.visParams.FilterDescendantsInstances = excl
+			r = Workspace:Raycast(o, dir, NX.visParams)
+			if not r then return false end
+			if r.Instance:IsDescendantOf(model) then return true end
+		end
+		return false
+	end
+
 	-- при Multipoint видимость проверяет сам Multipoint (он тоже умеет переходить на запасные группы тела)
 	local function partAvailable(model, p)
 		if not A.WallCheck then return true end
 		if A.Multipoint then return scanPoint(model, p) ~= nil end
-		local o = eyePos()
-		local r = Workspace:Raycast(o, p.Position - o, rayParams)
-		return r ~= nil and r.Instance:IsDescendantOf(model)
+		return NX.rayVisible(model, p.Position)
 	end
 	NX.resolve = function(model)
 		local now = os.clock()
@@ -6186,9 +6281,7 @@ local function buildAim(page, api)
 	local function isVisible(model, part)
 		if not A.WallCheck then return true end
 		if A.Multipoint then return scanPoint(model, part) ~= nil end
-		local origin = eyePos()
-		local result = Workspace:Raycast(origin, part.Position - origin, rayParams)
-		return result ~= nil and result.Instance:IsDescendantOf(model)
+		return NX.rayVisible(model, part.Position)
 	end
 
 	-- byPrio: вернуть оценку по выбранному приоритету (в масштабе радиуса), иначе расстояние до прицела в px
@@ -6271,6 +6364,7 @@ local function buildAim(page, api)
 	-- E / кнопка: сбросить захват и перейти к следующей ближайшей к прицелу цели
 	switchTarget = function()
 		if not A.TargetLock then return end
+		if UIS:GetFocusedTextBox() ~= nil then return end
 		skipModel, skipUntil = lockedModel, os.clock() + 1.5
 		lockedModel, currentTarget = nil, nil
 	end
@@ -6356,18 +6450,23 @@ local function buildAim(page, api)
 			if next(V.sel) then V.sel = {} end -- всё плавно гаснет
 		elseif A.HbvOnlyTarget then
 			V.sel = {}
-			if tm and V.dist(tm, camPos, limit) then V.sel[tm] = true end
+			if tm and RIG.alive(tm) and V.dist(tm, camPos, limit) then V.sel[tm] = true end
 		elseif now - V.selT >= 0.12 then
 			V.selT = now
 			local list = {}
 			eachTarget(function(m)
+				if not RIG.alive(m) then return end
 				local d = V.dist(m, camPos, limit)
 				if d then table.insert(list, {m = m, d = d}) end
 			end)
 			table.sort(list, function(x, y) return x.d < y.d end)
 			V.sel = {}
 			for i = 1, math.min(#list, 6) do V.sel[list[i].m] = true end -- ближайшие 6 (нагрузка на телефон)
-			if tm and V.dist(tm, camPos, limit) then V.sel[tm] = true end
+			if tm and RIG.alive(tm) and V.dist(tm, camPos, limit) then V.sel[tm] = true end
+		else
+			for m in V.sel do
+				if not RIG.alive(m) then V.sel[m] = nil end
+			end
 		end
 		for m in V.sel do
 			if m.Parent and not V.m[m] then
@@ -6632,7 +6731,7 @@ local function buildAim(page, api)
 		local t0 = os.clock()
 		-- прошлая цель остаётся в currentTarget на время pickTarget — иначе Sticker/гистерезис никогда не работает
 		-- (цель обнулялась прямо перед выбором, и прицел дёргался между двумя близкими целями)
-		if not editing and isActive() then
+		if not editing and isActive() and (not LP.Character or RIG.alive(LP.Character)) then
 			local okP, pt = pcall(pickTarget)
 			if okP then
 				currentTarget = pt
@@ -6642,6 +6741,7 @@ local function buildAim(page, api)
 			end
 		else
 			currentTarget = nil
+			if LP.Character and not RIG.alive(LP.Character) then lockedModel = nil end
 		end
 		pickMs += ((os.clock() - t0) * 1000 - pickMs) * 0.1
 		local aimPt = currentTarget and getAimPoint(currentTarget) -- упреждённая точка (камера, HUD)
@@ -6733,11 +6833,14 @@ local function buildAim(page, api)
 		-- STICKER   — сила удержания: сопротивление ручному уводу камеры и подавление микро-дрожи,
 		--              чтобы прицел плотно сидел на движущейся цели (0 — легко срывается).
 		local dts = math.clamp(dt, 0, 0.1)
+		if not aimPt or aimPt.X ~= aimPt.X or aimPt.Y ~= aimPt.Y or aimPt.Z ~= aimPt.Z then return end
 		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
 		local toTarget = aimPt - ray.Origin
-		if toTarget.Magnitude < 0.01 then return end
+		local distT = toTarget.Magnitude
+		if distT < 0.01 or distT ~= distT or distT == math.huge then return end
 		local dirNow, dirWant = ray.Direction.Unit, toTarget.Unit
 		local angle = math.acos(math.clamp(dirNow:Dot(dirWant), -1, 1))
+		if angle ~= angle then return end
 		local axis = dirNow:Cross(dirWant)
 		local sticker = math.clamp(A.Sticker, 0, 1)
 		-- ручной увод: насколько игрок сам повернул камеру с прошлого кадра (интерполяция чужих
@@ -9166,7 +9269,9 @@ stop = function()
 	alive = false
 	saveNow()
 	if aim then pcall(aim.destroy) aim = nil end
+	pcall(function() IRTERCore:Stop() end)
 	_G.TH_Stop = nil
+	_G.IRTERCore = nil
 	plrHook = nil
 	statusFn = nil
 	-- выгрузка: возвращаем клиенту штатный лимит и отпускаем FFlag, иначе игра остаётся разогнанной
@@ -9178,8 +9283,8 @@ stop = function()
 	table.clear(npcs)
 	for p in pconn do untrack(p) end
 	for ch in esp do unhl(ch) end
-	if blur then blur:Destroy() end
-	if TC.gui then TC.gui:Destroy() end
+	if blur then blur:Destroy(); blur = nil end
+	if TC.gui then TC.gui:Destroy(); TC.gui = nil end
 	gui:Destroy()
 	Brand.release()
 end
