@@ -63,6 +63,21 @@ class FireCircleTriggerbot(unittest.TestCase):
         self.assertIn("TB.setMoving(false)", TEXT)
         self.assertIn("TB.stop()", TEXT)
 
+    def test_dead_or_gone_target_stops_firing_immediately(self):
+        alive_fn = TEXT.split("function RIG.alive(m)", 1)[1].split("function RIG.fromPart", 1)[0]
+        self.assertIn("IsDescendantOf(Workspace)", alive_fn)
+        self.assertIn("HumanoidStateType.Dead", alive_fn)
+        self.assertIn('GetAttribute("Dead")', alive_fn)
+        send_gui = TEXT.split("function TB.sendGui(", 1)[1].split("function TB.sendTouch(", 1)[0]
+        self.assertNotIn("MouseButton1Click", send_gui, "release must not fire Click after target dies")
+        self.assertNotIn("btn.Activated", send_gui, "release must not fire Activated after target dies")
+        send_sig = TEXT.split("function TB.sendSignal(", 1)[1].split("function TB.press(", 1)[0]
+        self.assertIn("TB.activeChannel", send_sig, "release must match the exact pressed channel")
+        step_fn = TEXT.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
+        self.assertIn("lpAlive", step_fn)
+        self.assertIn("targetGone", step_fn)
+        self.assertIn('targetGone or AIMCFG.TbMode == "Hold"', step_fn)
+
 
 if __name__ == "__main__":
     unittest.main()
