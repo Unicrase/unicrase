@@ -84,11 +84,24 @@ Enum = setmetatable(__E, {__index = function(t, k)
 end})
 
 -- ============================ типы значений ============================
-local function mk(cls, fields)
+local c3mt -- метатип Color3: объявляем заранее, он нужен withC3 (ниже присваивается)
+local mk  -- объявляем заранее: mk для Color3 и withC3 ссылаются друг на друга
+local function withC3(t)
+    if type(t) ~= "table" then return t end
+    local cls = t.ClassName
+    if cls == "Color3" then return setmetatable(t, c3mt) end
+    if cls == "Color3Value" then
+        setmetatable(t, {__index = function(o, key)
+            if key == "Value" then return withC3(rawget(o, "Value")) end
+        end})
+    end
+    return t
+end
+mk = function(cls, fields)
     local t = {}
     t.ClassName = cls
     for k, v in pairs(fields or {}) do t[k] = v end
-    return t
+    return withC3(t) -- Color3 всегда с методами Lerp/ToHSV/ToHex
 end
 UDim = { new = function(s, o) return mk("UDim", {Scale = s or 0, Offset = o or 0}) end }
 UDim2 = { new = function(sx, ox, sy, oy) return mk("UDim2", {X = {Scale = sx or 0, Offset = ox or 0},
@@ -102,10 +115,17 @@ Color3 = {
     fromRGB = function(r, g, b) return mk("Color3", {R = (r or 0) / 255, G = (g or 0) / 255, B = (b or 0) / 255}) end,
     fromHSV = function(h, s, v) return mk("Color3", {R = h or 0, G = s or 0, B = v or 0}) end,
 }
-local c3mt = {
+c3mt = {
     __index = function(t, k)
         if k == "Lerp" then
-            return function(a, b, t2) return a end
+            -- Настоящая линейная интерполяция: раньше здесь возвращался первый цвет,
+            -- и любая настройка «сдвинуть оттенок» выглядела в эмуляторе неработающей.
+            return function(a, b, t2)
+                t2 = t2 or 0
+                local function mix(x, y) return (x or 0) + ((y or 0) - (x or 0)) * t2 end
+                return setmetatable(mk("Color3", {R = mix(a.R, b and b.R), G = mix(a.G, b and b.G),
+                    B = mix(a.B, b and b.B)}), c3mt)
+            end
         elseif k == "ToHSV" then
             return function(a) return a.R or 0, a.G or 0, a.B or 0 end
         elseif k == "ToHex" then
@@ -119,12 +139,41 @@ local function color(r, g, b)
     local c = Color3.new(r, g, b)
     return setmetatable(c, c3mt)
 end
-Color3.new = function(r, g, b) return setmetatable(mk("Color3", {R = r or 0, G = g or 0, B = b or 0}), c3mt) end
+-- Color3, созданный через mk() или полученный из свойства, тоже обязан уметь Lerp/ToHSV:
+-- раньше метатип был только у color(), и «attempt to call a nil value (method 'Lerp')»
+-- валил кадровый цикл на любом интерполируемом цвете.
+local function withC3(t)
+    if type(t) ~= "table" then return t end
+    local cls = t.ClassName
+    if cls == "Color3" then return setmetatable(t, c3mt) end
+    -- C.Color3Value формы: держим метатип на обёртке, чтобы t.Value:Lerp() тоже работал
+    if cls == "Color3Value" then
+        setmetatable(t, {__index = function(o, key)
+            if key == "Value" then return withC3(rawget(o, "Value")) end
+        end})
+    end
+    return t
+end
+Color3.new = function(r, g, b) return withC3(mk("Color3", {R = r or 0, G = g or 0, B = b or 0})) end
 Color3.fromRGB = function(r, g, b)
-    return setmetatable(mk("Color3", {R = (r or 0) / 255, G = (g or 0) / 255, B = (b or 0) / 255}), c3mt)
+    return withC3(mk("Color3", {R = (r or 0) / 255, G = (g or 0) / 255, B = (b or 0) / 255}))
 end
 Color3.fromHSV = function(h, s, v)
-    return setmetatable(mk("Color3", {R = h or 0, G = s or 0, B = v or 0}), c3mt)
+    -- Та же формула, что в Roblox: без неё «акцент» и «цвет круга» в эмуляторе всегда 0,0,0,
+    -- и любые проверки цвета выглядят сломанными.
+    h, s, v = h or 0, s or 0, v or 0
+    local i = math.floor(h * 6)
+    local f = h * 6 - i
+    local p2, q, t2 = v * (1 - s), v * (1 - f * s), v * (1 - (1 - f) * s)
+    local r, g, b
+    local m = i % 6
+    if m == 0 then r, g, b = v, t2, p2
+    elseif m == 1 then r, g, b = q, v, p2
+    elseif m == 2 then r, g, b = p2, v, t2
+    elseif m == 3 then r, g, b = p2, q, v
+    elseif m == 4 then r, g, b = t2, p2, v
+    else r, g, b = v, p2, q end
+    return withC3(mk("Color3", {R = r, G = g, B = b}))
 end
 Color3.fromHex = function(hex)
     local h = tostring(hex):gsub("#", "")
@@ -451,6 +500,8 @@ local function newInstance(cls)
             if k == "Offset" then return 0 end
             if k == "Color" then return color(1,1,1) end
             if type(k) == "string" and k:sub(-6) == "Color3" then return color(1,1,1) end
+            -- у ColorSequence/NumberSequence и т.п. значения берём с метатипом
+            if rawget(t, k) ~= nil then return withC3(rawget(t, k)) end
             if k == "Team" then return nil end
             if k == "UserId" then return 1 end
             if k == "DisplayName" then return "Player" end
@@ -594,8 +645,17 @@ Instance.new = Instance.new
 -- ============================ типы ============================
 function typeof(v)
     if type(v) == "table" then
-        if v.ClassName then return "Instance" end
-        return "table"
+        local cls = v.ClassName
+        if cls == nil then return "table" end
+        -- Значения (Color3, Vector2, CFrame…) тоже несут ClassName, но Instance'ами не являются:
+        -- иначе typeof(Color3) в эмуляторе отвечал "Instance", и проверки вроде
+        -- typeof(c) == "Color3" молча не срабатывали — то есть эмулятор врал.
+        if cls == "Color3" or cls == "Vector2" or cls == "Vector3" or cls == "CFrame"
+            or cls == "UDim" or cls == "UDim2" or cls == "ColorSequence" or cls == "NumberSequence"
+            or cls == "TweenInfo" or cls == "Ray" or cls == "Rect" then
+            return cls
+        end
+        return "Instance"
     end
     return type(v)
 end

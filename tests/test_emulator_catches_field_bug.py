@@ -22,16 +22,15 @@ TOOL = ROOT / "tools" / "emulate.py"
 @unittest.skipUnless(TOOL.exists(), "нет tools/emulate.py")
 class EmulatorCatchesCustomField(unittest.TestCase):
     @unittest.skipUnless("GLB.hudStyle" in SCRIPT.read_text(encoding="utf-8"),
-                         "в 4.7.18 поля на объектах нет — ломать нечего")
+                         "стиля HUD в сборке нет — ломать нечего")
     def test_field_on_instance_fails_the_run(self):
         try:
             import lupa  # noqa: F401
         except ImportError:
             self.skipTest("lupa не установлена (pip install lupa)")
         src = SCRIPT.read_text(encoding="utf-8")
-        broken = (src.replace("GLB.hudStyle = function()", "hud.style = function()")
-                     .replace("if GLB.hudStyle then GLB.hudStyle() end",
-                              "if hud.style then hud.style() end"))
+        broken = (src.replace("function GLB.hudStyle()", "hud.style = function()")
+                     .replace("GLB.hudStyle()", "hud.style()"))
         self.assertNotEqual(src, broken, "в скрипте больше нет мест, которые тест ломает")
         with tempfile.TemporaryDirectory() as tmp:
             broken_path = Path(tmp) / "broken.lua"

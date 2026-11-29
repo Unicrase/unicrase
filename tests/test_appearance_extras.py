@@ -82,12 +82,13 @@ class SidePanelAndHud(unittest.TestCase):
 
     @since("UICFG.HudX", "позиция и цвет HUD")
     def test_hud_position_and_color(self):
-        for key in ("HudX", "HudY", "HudScale", "HudTone", "HudCol"):
+        """Настройки строки диагностики. Позиция и цвет — в Appearance, запись в таблицу."""
+        for key in ("HudX", "HudY", "HudTone", "HudCustom"):
             self.assertIn(key, TEXT, key)
-        self.assertIn("GLB.hudStyle = function()", TEXT,
-                      "своё поле на объекте Roblox — ошибка \"not a valid member\"")
+        self.assertIn("GLB.hud = hud", TEXT, "ссылка на HUD — в таблице, а не полем объекта")
         code = "\n".join(l for l in TEXT.split("\n") if not l.startswith("--"))
-        self.assertNotIn("hud.style", code)
+        self.assertNotIn("hud.style", code, "у инстанса Roblox не бывает своих полей")
+        self.assertNotIn("GLB.hudObj", code)
 
     @since("UICFG.SideW", "новые поля оформления")
     def test_new_fields_are_normalised_for_old_saves(self):

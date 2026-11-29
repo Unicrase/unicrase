@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.27: БОЛЬШЕ НАСТРОЕК APPEARANCE (без поломок): размер подписей (0.85-1.25x), плотность списков (Compact/Normal/Airy), яркость панели папок, приглушение неактивных папок, позиция и цвет строки диагностики (HUD: Auto/Accent/Custom). Все настройки применяются к уже созданным элементам через одну перерисовку; ни одно значение не пишется полем на объекте Roblox. Эмулятор стал честнее: настоящий Color3:Lerp, правильные typeof(Color3) и fromHSV — раньше такие ошибки прятались
 -- v4.7.26: ОТКАТ К 4.7.18 по просьбе игрока: возвращена сборка до настроек оформления. Папки Aim / Targets / FOV снова полные (эмулятор: Targets 11, Aim 1, FOV 34, Hitbox 32 карточек), сохранение пишется и читается внутри сессии. Тесты, которые стерегли настройки 4.7.19-4.7.25, пропускаются с явной причиной, а инварианты раскладки продолжают проверяться
 -- v4.7.18: ИСПРАВЛЕНО сохранение: при каждом запуске ESP принудительно включался, Aim выключался, и сохранённые настройки затирались. Запись теперь не зависит от ESP, есть статус save в HUD
 -- v4.7.17: FOV теперь в пикселях, а не в процентах экрана: радиус круга и область выбора цели 5–360 px, то же для радиуса удержания и Dynamic FOV. Старые сейвы переводятся автоматически
@@ -84,7 +85,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.26" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.27" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -622,6 +623,10 @@ local UICFG = {
 	-- окно: размер (логические px до UIScale), центр в долях экрана (-1 = по умолчанию: справа по центру), вкладка
 	PanelW = 672, PanelH = 448, PanelCX = -1, PanelCY = -1, Tab = "Main",
 	BgImage = "", BgImgAlpha = 0.25, BgImgFit = "Crop", CardAlpha = 0.5, -- фон окна: ссылка / ID картинки, прозрачность, режим
+	-- Разнообразие вида (4.7.27). Все значения — только на чтение в момент отрисовки и
+	-- живут в UICFG, чтобы попадать в сейв и не требовать новых глобальных таблиц.
+	LabelScale = 1, RowDensity = 1, DimTabs = false,
+	SideBright = 1, HudX = 0.5, HudY = 44, HudTone = "Auto", HudCustom = {h = 0, s = 0, v = 1},
 }
 local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
 
@@ -970,6 +975,15 @@ if type(UICFG.BgImage) ~= "string" or #UICFG.BgImage > 600 then UICFG.BgImage = 
 if UICFG.BgImage == "" and type(_G.TH_BgImage) == "string" and #_G.TH_BgImage <= 600 then UICFG.BgImage = _G.TH_BgImage end
 UICFG.BgImgAlpha = math.clamp(UICFG.BgImgAlpha, 0, 0.95)
 UICFG.CardAlpha = math.clamp(UICFG.CardAlpha, 0, 0.9)
+-- Разнообразие вида: диапазоны проверяются всегда, иначе битый сейв ломает раскладку.
+UICFG.LabelScale = math.clamp(tonumber(UICFG.LabelScale) or 1, 0.85, 1.25)
+UICFG.RowDensity = math.clamp(tonumber(UICFG.RowDensity) or 1, 1, 3)
+UICFG.SideBright = math.clamp(tonumber(UICFG.SideBright) or 1, 0.4, 1)
+UICFG.HudY = math.clamp(tonumber(UICFG.HudY) or 44, 0, 240)
+if not (tonumber(UICFG.HudX) and UICFG.HudX >= 0 and UICFG.HudX <= 1) then UICFG.HudX = 0.5 end
+if not table.find({"Auto", "Accent", "Custom"}, UICFG.HudTone) then UICFG.HudTone = "Auto" end
+if type(UICFG.DimTabs) ~= "boolean" then UICFG.DimTabs = false end
+UICFG.HudCustom = cleanHSV(UICFG.HudCustom, {h = 0, s = 0, v = 1})
 if not table.find({"Crop", "Fit", "Stretch"}, UICFG.BgImgFit) then UICFG.BgImgFit = "Crop" end
 UICFG.PanelW = math.clamp(math.floor(UICFG.PanelW), WIN_MIN_W, WIN_MAX_W)
 UICFG.PanelH = math.clamp(math.floor(UICFG.PanelH), WIN_MIN_H, WIN_MAX_H)
@@ -1075,6 +1089,49 @@ local function accent(inst, prop, token)
 	return inst
 end
 GLB.floatScales = setmetatable({}, {__mode = "k"})
+-- Разнообразие вида (4.7.27). Реестры «слабые»: когда элемент удалён, запись исчезает
+-- сама, поэтому перекраска после «Выгрузить» не падает на мёртвых ссылках.
+GLB.cards = setmetatable({}, {__mode = "k"}) -- карточка настроек -> высота строки
+GLB.lists = setmetatable({}, {__mode = "k"}) -- UIListLayout страницы -> плотность списка
+GLB.grids = setmetatable({}, {__mode = "k"}) -- UIGridLayout плиток -> высота ячейки
+GLB.labels = setmetatable({}, {__mode = "k"}) -- подпись -> базовая высота текста
+GLB.side = setmetatable({}, {__mode = "k"}) -- поверхность боковой панели -> признак
+GLB.hud = nil -- строка диагностики: создаётся в модуле наводки, живёт в таблице, не на объекте
+-- Высота строки и зазор из «Row density»: 1 — как раньше, 3 — просторно.
+local function rowH() return math.floor(Skin.Row + (UICFG.RowDensity - 1) * 14 + 0.5) end
+local function rowGap() return math.floor(6 + (UICFG.RowDensity - 1) * 8 + 0.5) end
+local function labelSize(base) return math.floor(base * (UICFG.LabelScale or 1) + 0.5) end
+-- Яркость боковой панели: 1 — как в теме, меньше — темнее (сдвиг к цвету разделителей).
+local function mapBg(c)
+	local k = UICFG.SideBright or 1
+	if k >= 1 or typeof(c) ~= "Color3" then return c end
+	return c:Lerp(C.Hi, (1 - k) * 0.55)
+end
+-- Одна перекраска на все живые настройки вида: размеры подписей, рядов, зазоров и яркость
+-- боковой панели. Вызывается из Appearance и из repaints, поэтому старые элементы тоже
+-- подхватывают новое значение, а не только созданные после правки.
+function applyLook2()
+	for o, base in GLB.labels do
+		if o.Parent then o.TextSize = labelSize(base) else GLB.labels[o] = nil end
+	end
+	for c, base in GLB.cards do
+		if c.Parent then c.Size = U(1, 0, 0, rowH() + (base or 0)) else GLB.cards[c] = nil end
+	end
+	for lay in GLB.lists do
+		if lay.Parent then lay.Padding = UDim.new(0, rowGap()) else GLB.lists[lay] = nil end
+	end
+	for lay in GLB.grids do
+		if lay.Parent then
+			local n = lay:GetAttribute("Cols") or 1
+			lay.CellSize = U(1 / n, -Skin.Gap * (n - 1) / n, 0, rowH())
+		else
+			GLB.grids[lay] = nil
+		end
+	end
+	for o in GLB.side do
+		if o.Parent then o.BackgroundColor3 = mapBg(C.Side) else GLB.side[o] = nil end
+	end
+end
 -- цвета палитры хранятся по имени, чтобы смена темы доезжала до hover-состояний
 local function nameOf(c)
 	if typeof(c) ~= "Color3" then return c end
@@ -2354,9 +2411,10 @@ end
 local function sectionLabel(parent, text, order)
 	local l = new("TextLabel", {
 		Size = U(1, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Text = string.upper(text),
-		TextColor3 = C.Mut, FontFace = GB, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
+		TextColor3 = C.Mut, FontFace = GB, TextSize = labelSize(10), TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
 		TextWrapped = true, LayoutOrder = order or 0,
 	}, parent)
+	GLB.labels[l] = 10
 	new("UIPadding", {PaddingLeft = UDim.new(0, 2), PaddingBottom = UDim.new(0, 1)}, l)
 	return l
 end
@@ -2369,7 +2427,8 @@ local function applyGridCols(n)
 	gridCols = n
 	for lay in grids do
 		if lay.Parent then
-			lay.CellSize = U(1 / n, -Skin.Gap * (n - 1) / n, 0, Skin.Row)
+			lay.CellSize = U(1 / n, -Skin.Gap * (n - 1) / n, 0, rowH())
+			lay:SetAttribute("Cols", n)
 		else
 			grids[lay] = nil
 		end
@@ -2378,8 +2437,10 @@ end
 local function chipGrid(parent, order)
 	local g = new("Frame", {Size = U(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = order or 0}, parent)
 	local lay = new("UIGridLayout", {
-		CellSize = U(1 / gridCols, -Skin.Gap * (gridCols - 1) / gridCols, 0, Skin.Row), CellPadding = O(Skin.Gap, Skin.Gap), SortOrder = Enum.SortOrder.LayoutOrder,
+		CellSize = U(1 / gridCols, -Skin.Gap * (gridCols - 1) / gridCols, 0, rowH()), CellPadding = O(Skin.Gap, Skin.Gap), SortOrder = Enum.SortOrder.LayoutOrder,
 	}, g)
+	lay:SetAttribute("Cols", gridCols)
+	GLB.grids[lay] = true
 	grids[lay] = true
 	return g
 end
@@ -2515,6 +2576,13 @@ helpUI.info = {
  ["FPS / ping"] = {"Показывает частоту кадров и задержку в боковой панели.", "Shows frame rate and ping in the sidebar."},
  ["FPS unlock"] = {"Снимает лимит кадров клиента: пробует сеттер частоты (executesetfpscap / setfpscap), FFlag планировщика и настройки игры. Если окружение не даёт ни одного способа, в меню будет «нет доступа» — останется лимит 60. Дальше всё упирается только в частоту экрана.", "Lifts the client frame limit: tries the fps setter (executesetfpscap / setfpscap), the scheduler FFlag and the game settings. When none of them is exposed the menu says no access and the 60 fps limit stays; beyond that only the screen refresh rate matters."},
  ["Menu Scale (zoom)"] = {"Масштабирует главное окно с учётом размера экрана.", "Scales the main window while fitting it to the screen."},
+ ["Text size (labels)"] = {"Размер подписей настроек и заголовков разделов: крупнее — легче читать на телефоне.", "Size of setting labels and section titles: bigger is easier to read on a phone."},
+ ["Row spacing (list density)"] = {"Плотность списков: Compact — больше настроек на экране, Normal — как обычно, Airy — просторнее и удобнее для пальца.", "List density: Compact fits more settings on screen, Airy is roomier and easier to tap."},
+ ["Side panel brightness"] = {"Насколько панель папок темнее или светлее окна: 100% — как в теме, меньше — темнее.", "How much darker the folder panel is than the window: 100% matches the theme."},
+ ["Dim inactive folders"] = {"Приглушает неактивные папки, чтобы открытая была заметнее.", "Dims inactive folders so the open one stands out."},
+ ["HUD horizontal position"] = {"Где стоит строка диагностики по горизонтали: 0% — слева, 100% — справа.", "Horizontal place of the debug line: 0% is left, 100% is right."},
+ ["HUD top offset (px)"] = {"Отступ строки диагностики от верха экрана в пикселях.", "Distance of the debug line from the top of the screen in pixels."},
+ ["HUD text color"] = {"Цвет строки диагностики: Auto — белый, Accent — цвет акцента, Custom — свой цвет ниже.", "Debug line color: Auto is white, Accent uses the accent color, Custom takes the picker below."},
  ["Menu Transparency"] = {"Меняет прозрачность всего окна.", "Changes transparency of the whole window."},
  ["Background Transparency"] = {"Меняет прозрачность фона окна, шапки и боковой панели.", "Changes the transparency of the window, header and sidebar backgrounds."},
  ["Image Transparency"] = {"Меняет прозрачность фонового изображения.", "Changes background image transparency."},
@@ -2546,21 +2614,24 @@ function helpUI.add(parent, title, desc, label)
 end
 
 function Skin.setting(parent, order, interactive)
-	local props = {Size = U(1, 0, 0, Skin.Row), BackgroundColor3 = C.Card, LayoutOrder = order or 0}
+	local props = {Size = U(1, 0, 0, rowH()), BackgroundColor3 = C.Card, LayoutOrder = order or 0}
 	if interactive then props.Text, props.AutoButtonColor = "", false end
 	local f = new(interactive and "TextButton" or "Frame", props, parent)
 	rr(f, Skin.Radius)
 	local h = hoverable(f, outline(f), interactive and {bg = C.Card, bgHover = C.Sel} or nil)
+	GLB.cards[f] = 0
 	return f, h
 end
 
 function Skin.copy(card, title, desc, reserve)
 	local label = new("TextLabel", {Name = "Title", Size = U(1, -reserve - 28, 0, 20), Position = O(Skin.Inset, 8),
-		BackgroundTransparency = 1, Text = title, TextColor3 = C.W, FontFace = GM, TextSize = 14, TextXAlignment = XL,
+		BackgroundTransparency = 1, Text = title, TextColor3 = C.W, FontFace = GM, TextSize = labelSize(14), TextXAlignment = XL,
 		TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
+	GLB.labels[label] = 14
 	local caption = new("TextLabel", {Name = "Caption", Size = U(1, -reserve, 0, 16), Position = O(Skin.Inset, 29),
 		BackgroundTransparency = 1, Text = desc or (helpUI.info[title] and helpUI.info[title][1]) or "",
-		TextColor3 = C.Mut, FontFace = GR, TextSize = 12, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
+		TextColor3 = C.Mut, FontFace = GR, TextSize = labelSize(12), TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
+	GLB.labels[caption] = 12
 	helpUI.add(card, title, desc, label)
 	return label, caption
 end
@@ -2617,8 +2688,9 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	local f, h = Skin.setting(parent, order, false)
 	local label = new("TextLabel", {
 		Size = U(1, -112, 0, 20), Position = O(Skin.Inset, 7), BackgroundTransparency = 1, Text = title, TextColor3 = C.W,
-		FontFace = GM, TextSize = 14, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
+		FontFace = GM, TextSize = labelSize(14), TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
 	}, f)
+	GLB.labels[label] = 14
 	local val = new("TextLabel", {
 		Name = "Value", Size = O(54, 20), AnchorPoint = V2(1, 0), Position = U(1, -Skin.Inset, 0, 7), BackgroundTransparency = 1, Text = "",
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
@@ -2836,6 +2908,17 @@ local function buildAim(page, api)
 	}, og)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4)}, hud)
 	rr(hud, 7) outline(hud, OUT.Soft)
+	-- Позиция и цвет строки диагностики — живые настройки Appearance (HUD ON SCREEN).
+	-- Ссылка лежит в GLB: у инстансов Roblox нельзя заводить свои поля, иначе
+	-- «style is not a valid member of TextLabel» роняет весь модуль наводки.
+	GLB.hud = hud
+	function GLB.hudStyle()
+		hud.Position = U(UICFG.HudX, 0, 0, UICFG.HudY)
+		if UICFG.HudTone == "Accent" then hud.TextColor3 = C.Acc
+		elseif UICFG.HudTone == "Custom" then hud.TextColor3 = Color3.fromHSV(UICFG.HudCustom.h, UICFG.HudCustom.s, UICFG.HudCustom.v)
+		else hud.TextColor3 = C.W end
+	end
+	GLB.hudStyle()
 	do
 		local sc = new("UIScale", {Scale = UICFG.UIScale}, hud)
 		GLB.floatScales[sc] = true
@@ -5126,6 +5209,24 @@ function helpUI.mount(panel, unload)
 	return api
 end
 
+-- Настройки строки диагностики (Appearance > HUD ON SCREEN). Вынесены из startMain:
+-- в этой функции уже ~192 локали из 200, а замыкания внутри тела тоже считаются.
+-- Порядок аргументов: страница, счётчик порядка, фабрика ползунка, формат процентов, перекраска.
+function buildHudSettings(page, nextOrder, slider, pct, repaint, list)
+	slider("HUD horizontal position", "HudX", 0, 1, 0.05, pct)
+	slider("HUD top offset (px)", "HudY", 0, 240, 2, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
+	local _, paint = cycleCard(page, "HUD text color", nextOrder(), function() return UICFG.HudTone end, function()
+		if UICFG.HudTone == "Auto" then UICFG.HudTone = "Accent"
+		elseif UICFG.HudTone == "Accent" then UICFG.HudTone = "Custom"
+		else UICFG.HudTone = "Auto" end
+		repaint()
+	end, function() return UICFG.HudTone ~= "Auto" end)
+	table.insert(list, paint)
+	local _, refresh = makePicker(page, nextOrder(), function() return UICFG.HudCustom end, repaint)
+	refresh()
+	table.insert(list, refresh)
+end
+
 local function startMain()
 	local PW, PH = DEF.UI.PanelW, DEF.UI.PanelH
 	local HDR, RAIL, TABH, TGAP = Skin.Header, Skin.Rail, Skin.Tab, 2
@@ -5387,7 +5488,8 @@ local function startMain()
 
 	-- Плоский список папок, как у референса: плитка со знаком слева и одна выделенная строка.
 	-- Поиск и телеметрия закреплены снизу; на коротком экране прокручиваются только папки.
-	local side = new("Frame", {Name = "Sidebar", Size = U(RAIL, Skin.RailBase, 1, -HDR), Position = O(0, HDR), BackgroundColor3 = C.Side}, panel)
+	local side = new("Frame", {Name = "Sidebar", Size = U(RAIL, Skin.RailBase, 1, -HDR), Position = O(0, HDR), BackgroundColor3 = mapBg(C.Side)}, panel)
+	GLB.side[side] = true
 	table.insert(bgFrames, side)
 	new("Frame", {Size = U(0, 1, 1, 0), Position = U(1, -1, 0, 0), BackgroundColor3 = C.Line}, side)
 	local tabsHolder = new("ScrollingFrame", {
@@ -5419,7 +5521,10 @@ local function startMain()
 		t.h.locked, t.h.over, t.h.pressed = sel, false, false
 		put(t.button, {BackgroundTransparency = sel and 0 or 1}, anim)
 		put(t.st, {Transparency = sel and OUT.Idle or 1}, anim)
-		put(t.label, {TextColor3 = sel and C.W or C.Mut}, anim)
+		-- «Dim inactive folders»: неактивные папки гаснут, открытая остаётся яркой.
+		local dim = UICFG.DimTabs and not sel
+		put(t.label, {TextColor3 = sel and C.W or C.Mut, TextTransparency = dim and 0.35 or 0}, anim)
+		put(t.tile, {BackgroundTransparency = dim and 0.35 or 0}, anim)
 		put(t.tile, {BackgroundColor3 = sel and C.Acc or C.Card}, anim)
 		t.paintIcon(sel and C.AccTx or C.Mut, anim)
 	end
@@ -5482,7 +5587,8 @@ local function startMain()
 		else
 			pg = new("Frame", {Name = n .. "Page", Size = PAGE_SIZE, Position = pagePos(), BackgroundTransparency = 1, Visible = false}, panel)
 		end
-		new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, pg)
+		local listLay = new("UIListLayout", {Padding = UDim.new(0, rowGap()), SortOrder = Enum.SortOrder.LayoutOrder}, pg)
+		GLB.lists[listLay] = true
 		pages[n] = pg
 		on(tb.Activated, function()
 			-- при активном поиске папка ведёт к ближайшему совпадению в ней, а не к началу страницы
@@ -5998,6 +6104,12 @@ local function startMain()
 	-- Всё применяется в реальном времени. Menu Scale / Transparency / Background — само окно;
 	-- UI Scale — плавающие элементы (кнопка AIM, кнопка меню, HUD, окно ключа).
 	local pa = pages.Appearance
+	-- Одна перекраска вида для Appearance: HUD + подписи, ряды и яркость панели.
+	-- Определяется внутри startMain: живёт рядом со страницей, ползунки которой её дёргают.
+	local function liveLook()
+		if GLB.hudStyle then GLB.hudStyle() end
+		applyLook2()
+	end
 	local ao = 0
 	local function nextA() ao += 1 return ao end
 	local function pct(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
@@ -6167,10 +6279,16 @@ local function startMain()
 		end)
 	end
 
+	-- Ползунки, которым мало пересчёта окна: они меняют размеры и цвета уже созданных карточек.
+	local LIVE_SLIDERS = {LabelScale = true, RowDensity = true, SideBright = true}
 	local function aSlider(title, key, min, max, step, fmt)
 		local _, paint = sliderCard(pa, title, nextA(), min, max,
 			function() return UICFG[key] end,
-			function(v) UICFG[key] = math.clamp(tonumber(string.format("%.3f", v)), min, max); applyLook() end,
+			function(v)
+				UICFG[key] = math.clamp(tonumber(string.format("%.3f", v)), min, max)
+				applyLook()
+				if LIVE_SLIDERS[key] then liveLook() end -- подписи/ряды/яркость: и уже созданные элементы
+			end,
 			fmt, step)
 		table.insert(repaints, paint)
 	end
@@ -6285,6 +6403,24 @@ local function startMain()
 	sectionLabel(pa, "SCALE AND SHAPE", nextA())
 	aSlider("UI Scale (buttons, HUD, key)", "UIScale", 0.8, 1.3, 0.05, function(v) return string.format("%.2fx", v) end)
 	aSlider("Corner Radius", "Corner", 0, 16, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
+	aSlider("Text size (labels)", "LabelScale", 0.85, 1.25, 0.05, function(v) return string.format("%.2fx", v) end)
+	aSlider("Row spacing (list density)", "RowDensity", 1, 3, 1, function(v)
+		if v >= 3 then return "Airy" end
+		if v <= 1 then return "Compact" end
+		return "Normal"
+	end)
+	aSlider("Side panel brightness", "SideBright", 0.4, 1, 0.05, function(v)
+		return string.format("%d%%", math.floor(v * 100 + 0.5))
+	end)
+
+	local dimCard, dimPaint = toggleCard(pa, "Dim inactive folders", nextA(), function()
+		return UICFG.DimTabs
+	end, function(v)
+		UICFG.DimTabs = v and true or false
+		for n, t in ptabs do paintTab(t, n == curTab, true) end
+	end, "Приглушает неактивные папки, чтобы открытая была заметнее.")
+	table.insert(repaints, function() dimPaint(false) end)
+	table.insert(repaints, function() liveLook() end) -- тема/акцент меняют панель и подписи
 
 	sectionLabel(pa, "UI THEME", nextA())
 	local themeGrid = chipGrid(pa, nextA())
@@ -6369,6 +6505,12 @@ local function startMain()
 	aSlider("Field outline (px)", "FieldStroke", 0, 3, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
 	aSlider("Menu outline (px)", "MenuStroke", 0, 3, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
 	aSlider("Menu outline transparency", "MenuStrokeAlpha", 0, 100, 1, function(v) return string.format("%d%%", math.floor(v + 0.5)) end)
+
+	-- ----- строка диагностики на экране: где стоит и каким цветом -----
+	-- Раньше её место и цвет были зашиты в модуле наводки; теперь это настройки Appearance.
+	sectionLabel(pa, "HUD ON SCREEN / СТРОКА ДИАГНОСТИКИ", nextA())
+	-- Все контролы HUD строит файловая функция: в startMain жёсткий лимит 200 локалей.
+	buildHudSettings(pa, nextA, aSlider, pct, liveLook, repaints)
 
 	sectionLabel(pa, "ACCENT COLOR", nextA())
 	local ACC_PRESETS = {{0, 0, 0.94}, {0.55, 0.7, 1}, {0.38, 0.7, 0.9}, {0.75, 0.6, 1}, {0.08, 0.85, 1}, {0, 0.8, 0.95}}
