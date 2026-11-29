@@ -1,0 +1,68 @@
+"""Tests for the on-screen Fire Circle Triggerbot (v4.7.31)."""
+import re
+import unittest
+from pathlib import Path
+
+SOURCE = Path(__file__).resolve().parents[1] / "Enkaisy_Combined_UI_v4_2.lua"
+TEXT = SOURCE.read_text(encoding="utf-8")
+
+
+class FireCircleTriggerbot(unittest.TestCase):
+    def test_config_fields_and_normalization(self):
+        aim_block = TEXT.split("local AIMCFG = {", 1)[1].split("local UICFG =", 1)[0]
+        for key in ("TbEnabled", "TbShowPad", "TbPadX", "TbPadY", "TbPadSize",
+                    "TbDelay", "TbHold", "TbRadius", "TbMode", "TbSignal"):
+            self.assertRegex(aim_block, r"\b" + key + r"\s*=", key)
+        self.assertIn('if not table.find({"Hold", "Tap"}, AIMCFG.TbMode) then AIMCFG.TbMode = "Hold" end', TEXT)
+        self.assertIn('if not table.find({"Auto", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal)', TEXT)
+
+    def test_circle_overlay_and_move_resize_controls(self):
+        self.assertIn('Name = "EnkaisyTriggerPad"', TEXT)
+        self.assertIn('Name = "EnkaisyTriggerBar"', TEXT)
+        self.assertIn('setp(pad, "Active", TB.moving)', TEXT, "вне режима перемещения круг не должен перехватывать нажатия")
+        self.assertIn('Move / resize fire circle', TEXT)
+        self.assertIn('Fire circle size (px)', TEXT)
+        self.assertIn('Reset fire circle', TEXT)
+        self.assertIn('− размер', TEXT)
+        self.assertIn('+ размер', TEXT)
+
+    def test_signal_dispatch_supports_gui_touch_mouse_and_tool(self):
+        self.assertIn("function TB.findButtonAt(cx, cy)", TEXT)
+        self.assertIn("GetGuiObjectsAtPosition", TEXT)
+        self.assertIn("SendTouchEvent", TEXT)
+        self.assertIn("SendMouseButtonEvent", TEXT)
+        self.assertIn("tool:Activate()", TEXT)
+        self.assertIn("function TB.sendSignal(down, cx, cy)", TEXT)
+
+    def test_detection_respects_aim_filters_and_releases_on_stop(self):
+        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
+        self.assertIn("ViewportPointToRay", det)
+        self.assertIn("ctx.getTargetPart(mdl)", det)
+        self.assertIn("ctx.eachTarget", det)
+        self.assertIn("ctx.isVisible(mdl, part)", det)
+        stop_fn = TEXT.split("function TB.stop()", 1)[1].split("-- ===== Aim assist", 1)[0]
+        self.assertIn("TB.release()", stop_fn)
+        self.assertIn("TB.pad:Destroy()", stop_fn)
+        self.assertIn("TB.bar:Destroy()", stop_fn)
+
+    def test_ui_cards_exist_and_have_bilingual_help(self):
+        ui = TEXT.split("function TB.buildUI(", 1)[1].split("local function startMain()", 1)[0]
+        help_block = TEXT.split("helpUI.info = {", 1)[1].split("function helpUI.add", 1)[0]
+        for title in (
+            "Triggerbot", "Show fire circle", "Fire circle size (px)",
+            "Trigger delay (ms)", "Fire hold time (ms)", "Trigger radius (px)",
+            "Trigger mode", "Signal method",
+        ):
+            self.assertIn('"' + title + '"', ui)
+            self.assertIn('["' + title + '"]', help_block)
+
+    def test_wired_into_aim_loop_and_cleanup(self):
+        self.assertIn("TB.buildUI(tgt, nextOrder, refreshers)", TEXT)
+        self.assertIn("TB.init({", TEXT)
+        self.assertIn("pcall(TB.step, now)", TEXT)
+        self.assertIn("TB.setMoving(false)", TEXT)
+        self.assertIn("TB.stop()", TEXT)
+
+
+if __name__ == "__main__":
+    unittest.main()

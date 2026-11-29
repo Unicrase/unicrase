@@ -1,4 +1,6 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.31: TRIGGERBOT (КРУГ ВЫСТРЕЛА): новый триггербот в Aim → TRIGGERBOT — FIRE CIRCLE. Создаёт настраиваемый круг на экране (перемещение пальцем/мышью поверх кнопки выстрела и изменение размера 24…220 px прямо на экране или ползунком). Когда цель попадает в прицел (прямой луч + допуск в пикселях, с учётом Team check / Wall check / Ignore friends), триггербот посылает сигнал нажатия в этот круг (Auto: кнопка под кругом / Touch / Mouse / Tool; режимы Hold и Tap, задержка и удержание в мс).
+-- v4.7.30: ESP FRIENDS + AIM FRIENDS: прямо в ESP → Friends добавлен выбор цвета друзей (6 быстрых пресетов + палитра HSV/HEX, синхронизировано с Color → PALETTE → Friend, цвет друзей не перебивается радугой/HP), а в Targets → WHO TO TARGET добавлен переключатель Ignore friends (Aim) — наводка, Target Lock и Hitbox ESP игнорируют друзей из Roblox (проверка друзей работает даже при ESP Friends = Off).
 -- v4.7.29: КОМПАКТНЫЕ КНОПКИ В ПАПКАХ: карточки-строки стали ниже — 46 px вместо 56 (текст занимал 45 px, остальное было воздухом), подпись и пояснение подтянуты друг к другу, зазор 4 px, переключатель 40×22 → 36×20, «пилюля» значения 24 → 22. По замеру: страница Aim короче на 16 % (1296 → 1086 px), при этом ни одна строка не выходит за карточку, зона касания ползунка осталась 24 px. Плотность Compact / Normal / Airy в Appearance работает как раньше.
 -- v4.7.28: ПАМЯТЬ НАСТРОЕК: файл сохранялся, но при разборе отбрасывался почти весь сейв — таблица «какие ключи читать» хранила true вместо значений по умолчанию, поэтому сравнение типов (number против boolean) не совпадало никогда, а проверка «if aimed[k]» выбрасывала всё, что по умолчанию выключено (Aim, Hitbox, RCS). Теперь настройки наводки и вид (Appearance) читаются полностью; старые сейвы радиусов в процентах переводятся по отметке формата. Запись идёт по действию (общая точка на отпускание пальца, конец перетаскивания ползунка), а не только при сворачивании окна; запись в кадровом цикле убрана; если файл не пишется, в HUD видно причину.
 -- v4.7.29: КОМПАКТНЫЕ КНОПКИ В ПАПКАХ. Карточка-строка была 56 px, из них текст занимал 45,
@@ -99,7 +101,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.30" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.31" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -500,6 +502,9 @@ Speed = 0.16, Smoothness = 0.5, Sticker = 0.7, Prediction = 0.1, MaxDistance = 5
 InstantAim = false, InstantAimMax = 30,
 -- RCS (Recoil Control System): возвращает камеру к точке прицела после отдачи и (по желанию) гасит её
 Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
+-- v4.7.31 Triggerbot (круг выстрела): цель в прицеле -> сигнал нажатия в настраиваемый круг на экране
+TbEnabled = false, TbShowPad = true, TbPadX = 0.86, TbPadY = 0.72, TbPadSize = 76,
+TbDelay = 0.04, TbHold = 0.08, TbRadius = 14, TbMode = "Hold", TbSignal = "Auto",
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
 TargetLock = false,
 -- Радиусы областей — в ПИКСЕЛЯХ экрана: FovR — радиус круга (область выбора цели),
@@ -996,6 +1001,16 @@ if not table.find({"Ring", "Square", "Dot"}, AIMCFG.AnimStyle) then AIMCFG.AnimS
 if not table.find(MODES, CFG.Mode) then CFG.Mode = "Players" end
 if not table.find({"Off", "Color", "Hide"}, CFG.FriendMode) then CFG.FriendMode = "Off" end
 if type(AIMCFG.IgnoreFriends) ~= "boolean" then AIMCFG.IgnoreFriends = false end
+if type(AIMCFG.TbEnabled) ~= "boolean" then AIMCFG.TbEnabled = false end
+if type(AIMCFG.TbShowPad) ~= "boolean" then AIMCFG.TbShowPad = true end
+AIMCFG.TbPadX = math.clamp(tonumber(AIMCFG.TbPadX) or 0.86, 0.03, 0.97)
+AIMCFG.TbPadY = math.clamp(tonumber(AIMCFG.TbPadY) or 0.72, 0.03, 0.97)
+AIMCFG.TbPadSize = math.clamp(math.floor((tonumber(AIMCFG.TbPadSize) or 76) + 0.5), 24, 220)
+AIMCFG.TbDelay = math.clamp(tonumber(AIMCFG.TbDelay) or 0.04, 0, 0.5)
+AIMCFG.TbHold = math.clamp(tonumber(AIMCFG.TbHold) or 0.08, 0.02, 0.4)
+AIMCFG.TbRadius = math.clamp(math.floor((tonumber(AIMCFG.TbRadius) or 14) + 0.5), 0, 120)
+if not table.find({"Hold", "Tap"}, AIMCFG.TbMode) then AIMCFG.TbMode = "Hold" end
+if not table.find({"Auto", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal) then AIMCFG.TbSignal = "Auto" end
 if not TC.FP[CFG.TcFP] then CFG.TcFP = "Custom" end
 if not TC.EP[CFG.TcEP] then CFG.TcEP = "Custom" end
 TC.sync()
@@ -2607,6 +2622,14 @@ helpUI.info = {
  ["RCS strength"] = {"Насколько сильно RCS гасит отдачу: 100% — полностью, 50% — половину, 0% — RCS выключен.", "How much recoil RCS removes: 100% — all of it, 50% — half, 0% — RCS off."},
  ["RCS smoothness"] = {"Скорость выравнивания: 0 — мгновенно, выше — плавнее и мягче.", "How fast recoil is levelled out: 0 — instantly, higher — smoother."},
  ["RCS suppress (no kick)"] = {"Не даёт камере уходить вверх при выстреле: отдача не отрисовывается, ствол не задран.", "Stops the camera from kicking up while shooting: recoil is not shown and the barrel never climbs."},
+ ["Triggerbot"] = {"Когда цель попадает в прицел, посылает сигнал нажатия в круг выстрела на экране.", "When a target enters the crosshair, sends a fire signal to the on-screen fire circle."},
+ ["Show fire circle"] = {"Показывает на экране круг выстрела, в который триггербот отправляет нажатие.", "Shows the on-screen fire circle where the triggerbot sends its tap/click signal."},
+ ["Fire circle size (px)"] = {"Диаметр круга выстрела в пикселях (24…220 px), чтобы точно накрыть кнопку стрельбы.", "Diameter of the fire circle in pixels (24–220 px) to match the game's shoot button."},
+ ["Trigger delay (ms)"] = {"Задержка перед выстрелом в миллисекундах после того, как цель попала в прицел.", "Reaction delay in milliseconds before firing once a target enters the crosshair."},
+ ["Fire hold time (ms)"] = {"Сколько миллисекунд удерживать нажатие в круге выстрела (в Tap — длительность каждого нажатия).", "How many milliseconds to hold the press on the fire circle (in Tap mode, each pulse length)."},
+ ["Trigger radius (px)"] = {"Допуск вокруг прицела в пикселях: 0 — стрелять только при точном попадании луча, больше — запас вокруг точки прицела.", "Tolerance around the crosshair in pixels: 0 fires on direct raycast only, higher adds margin around the aim point."},
+ ["Trigger mode"] = {"Hold — держит круг нажатым, пока цель в прицеле; Tap — нажимает короткими импульсами.", "Hold keeps the fire circle pressed while on target; Tap pulses discrete presses."},
+ ["Signal method"] = {"Как посылать сигнал в круг: Auto сам выбирает лучший способ, Touch/Mouse кликают по координатам круга, Gui нажимает кнопку под кругом, Tool активирует оружие.", "How to send the fire signal to the circle: Auto picks the best method, Touch/Mouse click the circle coordinates, Gui triggers the button under the circle, Tool activates the equipped weapon."},
  ["Aim speed"] = {"Базовая скорость движения прицела к цели: большее значение — быстрее. Плавность и удержание настраиваются отдельно.", "Base speed of the crosshair moving to the target: higher is faster. Softness and hold are separate settings."},
  ["Aim smoothness"] = {"Мягкость движения: выше — прицел разгоняется и останавливается плавно, без рывков. 0 — резкий мгновенный отклик, скорость при этом не меняется.", "Motion softness: higher accelerates and settles smoothly, without jerks. 0 is an instant response; the speed itself does not change."},
  ["Manual predict (sec)"] = {"Ручное упреждение в секундах.", "Manual prediction time in seconds."},
@@ -2914,6 +2937,334 @@ local function makePicker(parent, order, getC, onEdit, extra)
 		refresh()
 	end)
 	return card, refresh
+end
+
+-- ===== v4.7.31 Triggerbot (круг выстрела на экране) =====
+-- Вынесен в таблицу TB, чтобы не тратить локальные переменные внутри buildAim (там лимит 200).
+TB = {
+	moving = false, pressing = false, seenAt = nil, pressedAt = 0, releasedAt = 0,
+	pressedPos = nil, heldBtn = nil, shots = 0, lastMode = "idle", warned = false,
+	vimTried = false, vim = nil, conns = {},
+}
+GLB.TB = TB
+
+function TB.getVim()
+	if not TB.vimTried then
+		TB.vimTried = true
+		local ok, svc = pcall(function() return game:GetService("VirtualInputManager") end)
+		if ok then TB.vim = svc end
+	end
+	return TB.vim
+end
+
+function TB.findButtonAt(cx, cy)
+	local pg = LP:FindFirstChildOfClass("PlayerGui")
+	if not pg then return nil end
+	local okI, inset = pcall(function() return game:GetService("GuiService"):GetGuiInset() end)
+	local ix = (okI and typeof(inset) == "Vector2") and inset.X or 0
+	local iy = (okI and typeof(inset) == "Vector2") and inset.Y or 0
+	local ok, list = pcall(function() return pg:GetGuiObjectsAtPosition(cx - ix, cy - iy) end)
+	if not ok or type(list) ~= "table" then return nil end
+	for _, obj in list do
+		if obj:IsA("GuiButton") and obj.Visible then
+			local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
+			local own = sg and (sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or sg.Name == "EnkaisyProbe")
+			if not own then return obj end
+		end
+	end
+	return nil
+end
+
+function TB.sendGui(down, cx, cy)
+	local fs = type(firesignal) == "function" and firesignal or nil
+	if not fs then return false end
+	local btn = down and TB.findButtonAt(cx, cy) or (TB.heldBtn and TB.heldBtn.Parent and TB.heldBtn or TB.findButtonAt(cx, cy))
+	if not btn then
+		if not down then TB.heldBtn = nil end
+		return false
+	end
+	if down then
+		TB.heldBtn = btn
+		local ok = pcall(fs, btn.MouseButton1Down)
+		return ok
+	else
+		TB.heldBtn = nil
+		local ok = pcall(fs, btn.MouseButton1Up)
+		pcall(fs, btn.MouseButton1Click)
+		pcall(fs, btn.Activated)
+		return ok
+	end
+end
+
+function TB.sendTouch(down, cx, cy)
+	local v = TB.getVim()
+	if not v then return false end
+	local ok = pcall(function() v:SendTouchEvent(97, down and 0 or 2, cx, cy) end)
+	return ok
+end
+
+function TB.sendMouse(down, cx, cy)
+	local v = TB.getVim()
+	if not v then return false end
+	local ok = pcall(function() v:SendMouseButtonEvent(cx, cy, 0, down, game, 1) end)
+	return ok
+end
+
+function TB.sendTool(down)
+	local ch = LP.Character
+	local tool = ch and ch:FindFirstChildOfClass("Tool")
+	if not tool then return false end
+	local ok = pcall(function()
+		if down then tool:Activate() else tool:Deactivate() end
+	end)
+	return ok
+end
+
+function TB.sendSignal(down, cx, cy)
+	local m = AIMCFG.TbSignal
+	if m == "Touch" then
+		if TB.sendTouch(down, cx, cy) then TB.lastMode = "touch" return true end
+		return false
+	elseif m == "Mouse" then
+		if TB.sendMouse(down, cx, cy) then TB.lastMode = "mouse" return true end
+		return false
+	elseif m == "Gui" then
+		if TB.sendGui(down, cx, cy) then TB.lastMode = "gui" return true end
+		return false
+	elseif m == "Tool" then
+		if TB.sendTool(down) then TB.lastMode = "tool" return true end
+		return false
+	end
+	-- Auto: сначала кнопка под кругом (firesignal), иначе виртуальное касание/клик по координатам круга, иначе Tool
+	if TB.sendGui(down, cx, cy) then TB.lastMode = "gui" return true end
+	if UIS.TouchEnabled then
+		if TB.sendTouch(down, cx, cy) then TB.lastMode = "touch" return true end
+		if TB.sendMouse(down, cx, cy) then TB.lastMode = "mouse" return true end
+	else
+		if TB.sendMouse(down, cx, cy) then TB.lastMode = "mouse" return true end
+	end
+	if TB.sendTool(down) then TB.lastMode = "tool" return true end
+	TB.lastMode = "visual"
+	return false
+end
+
+function TB.press(cx, cy, now)
+	TB.pressing = true
+	TB.pressedAt = now or os.clock()
+	TB.pressedPos = V2(cx, cy)
+	TB.shots += 1
+	TB.sendSignal(true, cx, cy)
+end
+
+function TB.release(now)
+	if not TB.pressing then return end
+	local pos = TB.pressedPos or V2(0, 0)
+	TB.pressing = false
+	TB.releasedAt = now or os.clock()
+	TB.sendSignal(false, pos.X, pos.Y)
+end
+
+function TB.paintBar()
+	if TB.barLabel then
+		TB.barLabel.Text = string.format("Круг триггербота: %.0f%%, %.0f%% · %d px",
+			AIMCFG.TbPadX * 100, AIMCFG.TbPadY * 100, math.floor(AIMCFG.TbPadSize + 0.5))
+	end
+end
+
+function TB.drawPad()
+	local pad = TB.pad
+	if not (pad and pad.Parent) then return end
+	local show = TB.moving or (AIMCFG.TbEnabled and AIMCFG.TbShowPad)
+	setp(pad, "Visible", show)
+	if not show then return end
+	local d = math.clamp(math.floor(AIMCFG.TbPadSize + 0.5), 24, 220)
+	setp(pad, "Size", O(d, d))
+	setp(pad, "Position", S(AIMCFG.TbPadX, AIMCFG.TbPadY))
+	setp(pad, "Active", TB.moving)
+	local colC, fillA, thick, tag
+	if TB.moving then
+		colC, fillA, thick, tag = Color3.fromRGB(60, 215, 255), 0.72, 3, "DRAG"
+	elseif TB.pressing then
+		colC, fillA, thick, tag = Color3.fromRGB(70, 240, 120), 0.50, 3.5, "FIRE"
+	else
+		colC, fillA, thick, tag = Color3.fromRGB(255, 195, 65), 0.84, 2, "TB"
+	end
+	setp(pad, "BackgroundColor3", colC)
+	setp(pad, "BackgroundTransparency", fillA)
+	if TB.padStroke then
+		setp(TB.padStroke, "Color", colC)
+		setp(TB.padStroke, "Thickness", thick)
+	end
+	if TB.padLbl then
+		setp(TB.padLbl, "Text", tag)
+		setp(TB.padLbl, "TextColor3", colC)
+	end
+	if TB.moving then TB.paintBar() end
+end
+
+function TB.setMoving(state)
+	local nextState = state and true or false
+	if TB.moving == nextState then return end
+	TB.moving = nextState
+	if TB.moving then TB.release() end
+	if TB.bar then TB.bar.Visible = TB.moving end
+	if TB.ctx and TB.ctx.menu then TB.ctx.menu(not TB.moving) end
+	if not TB.moving then saveSoon() end
+	TB.drawPad()
+end
+
+function TB.detectTarget()
+	local ctx = TB.ctx
+	local cam = Workspace.CurrentCamera
+	if not (ctx and cam and ctx.SP and ctx.SP.aim) then return nil end
+	local ray = cam:ViewportPointToRay(ctx.SP.aim.X, ctx.SP.aim.Y)
+	local hit = Workspace:Raycast(ray.Origin, ray.Direction.Unit * AIMCFG.MaxDistance, ctx.rayParams)
+	if hit and hit.Instance then
+		local mdl = ctx.humModel(hit.Instance)
+		if mdl and ctx.getTargetPart(mdl) then return mdl end
+	end
+	local rad = AIMCFG.TbRadius
+	if rad > 0 then
+		local found, bestD = nil, rad
+		local camPos = cam.CFrame.Position
+		ctx.eachTarget(function(mdl)
+			local part = ctx.getTargetPart(mdl)
+			if not part then return end
+			if (part.Position - camPos).Magnitude > AIMCFG.MaxDistance then return end
+			local sp, vis = cam:WorldToViewportPoint(part.Position)
+			if not vis then return end
+			local sd = (V2(sp.X, sp.Y) - ctx.SP.aim).Magnitude
+			if sd <= bestD and ctx.isVisible(mdl, part) then
+				bestD, found = sd, mdl
+			end
+		end)
+		if found then return found end
+	end
+	return nil
+end
+
+function TB.step(now)
+	TB.drawPad()
+	local ctx = TB.ctx
+	if not (ctx and AIMCFG.TbEnabled and alive) or TB.moving or (ctx.isEditing and ctx.isEditing()) then
+		TB.seenAt = nil
+		if TB.pressing then TB.release(now) end
+		return
+	end
+	local target = TB.detectTarget()
+	local vp = ctx.SP.vp
+	local cx = math.floor(vp.X * AIMCFG.TbPadX + 0.5)
+	local cy = math.floor(vp.Y * AIMCFG.TbPadY + 0.5)
+	if target ~= nil then
+		if TB.seenAt == nil then TB.seenAt = now end
+		local ready = (now - TB.seenAt) >= AIMCFG.TbDelay
+		if AIMCFG.TbMode == "Hold" then
+			if ready and not TB.pressing then TB.press(cx, cy, now) end
+		else -- Tap
+			if TB.pressing then
+				if (now - TB.pressedAt) >= AIMCFG.TbHold then TB.release(now) end
+			elseif ready and (now - TB.releasedAt) >= math.max(0.03, AIMCFG.TbDelay) then
+				TB.press(cx, cy, now)
+			end
+		end
+	else
+		TB.seenAt = nil
+		if TB.pressing and (now - TB.pressedAt) >= AIMCFG.TbHold then
+			TB.release(now)
+		end
+	end
+end
+
+function TB.init(ctx)
+	TB.stop()
+	TB.ctx = ctx
+	local og = ctx.og
+	local pad = new("Frame", {
+		Name = "EnkaisyTriggerPad", Size = O(AIMCFG.TbPadSize, AIMCFG.TbPadSize),
+		AnchorPoint = V2(0.5, 0.5), Position = S(AIMCFG.TbPadX, AIMCFG.TbPadY),
+		BackgroundColor3 = Color3.fromRGB(255, 195, 65), BackgroundTransparency = 0.84,
+		Visible = false, Active = false, ZIndex = 4,
+	}, og)
+	new("UICorner", {CornerRadius = UDim.new(1, 0)}, pad)
+	TB.padStroke = stroke(pad, Color3.fromRGB(255, 195, 65), 0.1, 2)
+	TB.padLbl = new("TextLabel", {
+		Size = S(1, 1), BackgroundTransparency = 1, Text = "TB",
+		TextColor3 = Color3.fromRGB(255, 195, 65), FontFace = GB, TextSize = 11, Active = false,
+	}, pad)
+	TB.pad = pad
+
+	-- Перетаскивание круга пальцем/мышью по дельте (не прыгает из-за GuiInset на Android/iOS)
+	local dragAct, startPos, startX, startY
+	local function onMove(i)
+		if not (TB.moving and dragAct and move(i) and (i == dragAct or i.UserInputType == UT.MouseMovement)) then return end
+		local vp = og.AbsoluteSize
+		if vp.X > 1 and vp.Y > 1 then
+			local d = i.Position - startPos
+			AIMCFG.TbPadX = math.clamp(startX + d.X / vp.X, 0.03, 0.97)
+			AIMCFG.TbPadY = math.clamp(startY + d.Y / vp.Y, 0.03, 0.97)
+			TB.drawPad()
+		end
+	end
+	local function onEnd(i)
+		if dragAct and (i == dragAct or i.UserInputType == UT.MouseButton1) then
+			dragAct = nil
+			dragMoves[onMove], dragEnds[onEnd] = nil, nil
+			saveSoon()
+		end
+	end
+	TB.dragMoveFn, TB.dragEndFn = onMove, onEnd
+	table.insert(TB.conns, pad.InputBegan:Connect(function(i)
+		if not (TB.moving and press(i)) then return end
+		dragAct, startPos, startX, startY = i, i.Position, AIMCFG.TbPadX, AIMCFG.TbPadY
+		dragMoves[onMove], dragEnds[onEnd] = true, true
+	end))
+
+	-- Плавающая панель в режиме настройки положения и размера круга
+	local bar = new("Frame", {
+		Name = "EnkaisyTriggerBar", Size = O(304, 72), AnchorPoint = V2(0.5, 0),
+		Position = U(0.5, 0, 0, 14), BackgroundColor3 = C.Bg, BackgroundTransparency = 0.06,
+		Visible = false, Active = true, ZIndex = 12,
+	}, og)
+	round(bar, 12) stroke(bar, C.Bdr, 0, 1)
+	TB.barLabel = new("TextLabel", {
+		Size = U(1, -16, 0, 20), Position = O(8, 6), BackgroundTransparency = 1,
+		Text = "Круг триггербота", TextColor3 = C.W, FontFace = GB, TextSize = 11, Active = false,
+	}, bar)
+	local btnRow = row(bar, 32, 6, 1)
+	btnRow.Position, btnRow.Size = O(8, 32), U(1, -16, 0, 32)
+	local bMinus = button(btnRow, "− размер", {Size = U(0.32, -4, 1, 0), TextSize = 11, LayoutOrder = 1})
+	local bPlus = button(btnRow, "+ размер", {Size = U(0.32, -4, 1, 0), TextSize = 11, LayoutOrder = 2})
+	local bDone = button(btnRow, "Готово", {Size = U(0.36, -4, 1, 0), TextSize = 11, LayoutOrder = 3}, {primary = true})
+	table.insert(TB.conns, bMinus.Activated:Connect(function()
+		AIMCFG.TbPadSize = math.clamp(AIMCFG.TbPadSize - 8, 24, 220)
+		TB.drawPad()
+		if TB.refreshUI then TB.refreshUI() end
+		saveSoon()
+	end))
+	table.insert(TB.conns, bPlus.Activated:Connect(function()
+		AIMCFG.TbPadSize = math.clamp(AIMCFG.TbPadSize + 8, 24, 220)
+		TB.drawPad()
+		if TB.refreshUI then TB.refreshUI() end
+		saveSoon()
+	end))
+	table.insert(TB.conns, bDone.Activated:Connect(function() TB.setMoving(false) end))
+	TB.bar = bar
+	TB.drawPad()
+end
+
+function TB.stop()
+	TB.release()
+	TB.moving = false
+	TB.seenAt = nil
+	TB.heldBtn = nil
+	if TB.dragMoveFn then dragMoves[TB.dragMoveFn] = nil end
+	if TB.dragEndFn then dragEnds[TB.dragEndFn] = nil end
+	for _, c in TB.conns do pcall(function() c:Disconnect() end) end
+	table.clear(TB.conns)
+	if TB.pad and TB.pad.Parent then TB.pad:Destroy() end
+	if TB.bar and TB.bar.Parent then TB.bar:Destroy() end
+	TB.pad, TB.padStroke, TB.padLbl, TB.bar, TB.barLabel = nil, nil, nil, nil, nil
+	TB.ctx = nil
 end
 
 -- ===== Aim assist (встроен в меню: папки Aim / Targets / Hitbox / FOV) =====
@@ -3677,6 +4028,8 @@ local function buildAim(page, api)
 		function(v) return v < 0.01 and "instant" or string.format("%.2f", v) end, 0.05)
 	table.insert(rcsSlaves, smoothCard)
 	table.insert(refreshers, paintRcs)
+
+	TB.buildUI(tgt, nextOrder, refreshers)
 
 	section("TARGET LOCK")
 	chips({
@@ -4922,6 +5275,12 @@ local function buildAim(page, api)
 	connect(LP.CharacterAdded, watch)
 	connect(LP.ChildAdded, function(child) if child:IsA("Backpack") then watch(child) end end)
 
+	TB.init({
+		og = og, SP = SP, getTargetPart = getTargetPart, eachTarget = eachTarget,
+		isVisible = isVisible, humModel = humModel, rayParams = rayParams,
+		menu = api and api.menu, isEditing = function() return editing end,
+	})
+
 	-- ===== Основной цикл =====
 	pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
 	RS:BindToRenderStep("EnkaisyAimAssist", Enum.RenderPriority.Camera.Value + 1, function(dt)
@@ -4943,6 +5302,8 @@ local function buildAim(page, api)
 		local okD, eD = pcall(NX.dynStep, now, dt) -- Dynamic FOV: радиус считается до выбора цели и отрисовки круга
 		if not okD and not NX.warnD then NX.warnD = true warn("[Enkaisy] dynamic FOV error: " .. tostring(eD)) end
 		drawOverlay(now)
+		local okTb, eTb = pcall(TB.step, now)
+		if not okTb and not TB.warned then TB.warned = true warn("[Enkaisy] triggerbot error: " .. tostring(eTb)) end
 		if editing then
 			paintEdit()
 			xyLabel.Text = string.format("экран %.0f×%.0f | aim: %.0f, %.0f | круг: %.0f, %.0f (%s)",
@@ -5157,7 +5518,7 @@ local function buildAim(page, api)
 	return {
 		overlay = og,
 		preview = function(on) previewFov = on and true or false end,
-		cancelEdit = function() if editing then setEditing(false) end end,
+		cancelEdit = function() if editing then setEditing(false) end; TB.setMoving(false) end,
 		refresh = function()
 			currentTarget = nil
 			V4.normalizeParts(A)
@@ -5165,8 +5526,10 @@ local function buildAim(page, api)
 			NX.dynR, NX.dynBack, NX.wasDyn, NX.cc = A.FovR, false, false, nil
 			NX.animReset()
 			refreshAll(false)
+			TB.drawPad()
 		end,
 		destroy = function()
+			TB.stop()
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end)
 			rcsReset()
@@ -5361,6 +5724,106 @@ function buildFriendColor(page, order, list)
 	table.insert(list, refresh)
 end
 
+-- UI раздела Aim → TRIGGERBOT — FIRE CIRCLE (вынесен из buildAim из-за лимита 200 локалей).
+function TB.buildUI(page, nextOrder, refreshers)
+	local A = AIMCFG
+	local slaves, paints = {}, {}
+	local function paintDim()
+		local dim = A.TbEnabled and 0 or 0.55
+		for _, card in slaves do
+			if card.Parent then
+				for _, d in card:GetDescendants() do
+					if d:IsA("TextLabel") and d.Name ~= "Value" then d.TextTransparency = dim end
+				end
+			end
+		end
+	end
+	local function repaintTB()
+		for _, fn in paints do fn() end
+		paintDim()
+		TB.drawPad()
+	end
+	TB.refreshUI = repaintTB
+
+	sectionLabel(page, "TRIGGERBOT — FIRE CIRCLE", nextOrder())
+	local _, paintMaster = toggleCard(page, "Triggerbot", nextOrder(), function() return A.TbEnabled end, function(v)
+		A.TbEnabled = v
+		if not v then TB.release() end
+		paintDim()
+		TB.drawPad()
+	end, "Опознаёт цель в прицеле и посылает сигнал нажатия в круг выстрела на экране")
+	table.insert(paints, function() paintMaster(false) end)
+
+	local showCard, paintShow = toggleCard(page, "Show fire circle", nextOrder(), function() return A.TbShowPad end, function(v)
+		A.TbShowPad = v
+		TB.drawPad()
+	end, "Показывать круг выстрела поверх экрана, пока включён триггербот")
+	table.insert(slaves, showCard)
+	table.insert(paints, function() paintShow(false) end)
+
+	local moveBtn = button(page, "Move / resize fire circle", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+	on(moveBtn.Activated, function() TB.setMoving(true) end)
+
+	local sizeCard, paintSize = sliderCard(page, "Fire circle size (px)", nextOrder(), 24, 220,
+		function() return A.TbPadSize end,
+		function(v) A.TbPadSize = math.clamp(math.floor(v + 0.5), 24, 220); TB.drawPad() end,
+		function(v) return string.format("%d px", math.floor(v + 0.5)) end, 2)
+	table.insert(slaves, sizeCard)
+	table.insert(paints, paintSize)
+
+	local delayCard, paintDelay = sliderCard(page, "Trigger delay (ms)", nextOrder(), 0, 0.5,
+		function() return A.TbDelay end,
+		function(v) A.TbDelay = math.clamp(tonumber(string.format("%.4f", v)), 0, 0.5) end,
+		function(v) return string.format("%d ms", math.floor(v * 1000 + 0.5)) end, 0.01)
+	table.insert(slaves, delayCard)
+	table.insert(paints, paintDelay)
+
+	local holdCard, paintHold = sliderCard(page, "Fire hold time (ms)", nextOrder(), 0.02, 0.4,
+		function() return A.TbHold end,
+		function(v) A.TbHold = math.clamp(tonumber(string.format("%.4f", v)), 0.02, 0.4) end,
+		function(v) return string.format("%d ms", math.floor(v * 1000 + 0.5)) end, 0.01)
+	table.insert(slaves, holdCard)
+	table.insert(paints, paintHold)
+
+	local radCard, paintRad = sliderCard(page, "Trigger radius (px)", nextOrder(), 0, 120,
+		function() return A.TbRadius end,
+		function(v) A.TbRadius = math.clamp(math.floor(v + 0.5), 0, 120) end,
+		function(v) local n = math.floor(v + 0.5); return n == 0 and "ray only" or (n .. " px") end, 2)
+	table.insert(slaves, radCard)
+	table.insert(paints, paintRad)
+
+	local modeCard, paintMode = cycleCard(page, "Trigger mode", nextOrder(), function() return A.TbMode end, function()
+		A.TbMode = A.TbMode == "Hold" and "Tap" or "Hold"
+		TB.release()
+	end)
+	table.insert(slaves, modeCard)
+	table.insert(paints, paintMode)
+
+	local sigCard, paintSig = cycleCard(page, "Signal method", nextOrder(), function() return A.TbSignal end, function()
+		local order = {"Auto", "Touch", "Mouse", "Gui", "Tool"}
+		A.TbSignal = order[(table.find(order, A.TbSignal) or 1) % #order + 1]
+		TB.release()
+	end)
+	table.insert(slaves, sigCard)
+	table.insert(paints, paintSig)
+
+	local resetBtn = button(page, "Reset fire circle", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
+	on(resetBtn.Activated, function()
+		A.TbPadX, A.TbPadY, A.TbPadSize = 0.86, 0.72, 76
+		repaintTB()
+		saveSoon()
+	end)
+
+	new("TextLabel", {
+		Size = U(1, 0, 0, 40), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextOrder(),
+		Text = "Поставь круг поверх кнопки выстрела («Move / resize fire circle»): когда цель попадает в прицел, триггербот посылает нажатие прямо в этот круг.",
+		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
+	}, page)
+
+	table.insert(refreshers, repaintTB)
+	paintDim()
+end
+
 local function startMain()
 	local PW, PH = DEF.UI.PanelW, DEF.UI.PanelH
 	local HDR, RAIL, TABH, TGAP = Skin.Header, Skin.Rail, Skin.Tab, 2
@@ -5373,7 +5836,7 @@ local function startMain()
 	local folders = {
 		{id = "Main", title = "ESP", keywords = "ESP targets display sizes opacity limits filters friends distance"},
 		{id = "Targets", keywords = "AIM targets players NPC team wall priority checks models filter friends"},
-		{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics", ownScroll = true},
+		{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics trigger триггер", ownScroll = true},
 		{id = "FOV", keywords = "AIM circle look size position dynamic animation"},
 		{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
 		{id = "Color", keywords = "ESP palette team colors for every element"},

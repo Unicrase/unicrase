@@ -41,7 +41,8 @@ class MenuLayout(unittest.TestCase):
         # атрибут Tool SilentAim остаётся серверной политикой — в меню его быть не должно
         self.assertNotIn('{"Silent aim", "SilentAim"', code)
         self.assertNotIn("A.SilentAim", code)
-        for title in ("Silent aim", "Triggerbot", "Trigger delay (sec)", "Trigger tolerance (% of screen)",
+        # Старый серверный триггербот и проверки удалены (в 4.7.31 добавлен новый Triggerbot — круг выстрела)
+        for title in ("Silent aim", "Trigger delay (sec)", "Trigger tolerance (% of screen)",
                       "Invuln check", "Flash check", "Smoke check", "Select radius (silent), %"):
             self.assertNotIn(title, code, title)
 
