@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.25: ИСПРАВЛЕН сломанный заголовок в каждой папке: пиктограмма папки рисовалась поверх первых букв названия (X заголовка и значка совпадали после правки 4.7.21). Заголовок сдвинут на 48 px — ровно за значок; applyRail держит тот же отступ при смене ширины панели. Добавлен тест, который не даст свести их снова
 -- v4.7.24: ИСПРАВЛЕНО: на объект интерфейса ставилось своё поле (hud.style) — Roblox отвечает style is not a valid member of TextLabel, модуль наводки падал целиком, и папки Aim/Targets/FOV оставались пустыми. Теперь состояние живёт в GLB.hudStyle; добавлен тест и строгий эмулятор, которые ловят этот класс ошибок
 -- v4.7.24: ИСПРАВЛЕНО: на объект интерфейса ставилось своё поле (hud.style) — Roblox отвечает style is not a valid member of TextLabel, и модуль наводки падал целиком, оставляя Aim/Targets/FOV пустыми. Теперь состояние в GLB; эмулятор и тест ловят этот класс ошибок
 -- v4.7.23: Модуль наводки при ошибке теперь пишет причину прямо в окно (Aim / Targets / FOV), а не в консоль. Добавлена проверка геометрии страниц в эмуляторе: раскладка подтверждена числами
@@ -90,7 +91,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.24" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.25" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -5527,8 +5528,10 @@ local function startMain()
 
 	-- Заголовок открытой страницы: строка в шапке панели, справа от боковой панели.
 	-- Раньше он стоял в координатах боковой панели (RailBase + 42) и налезал на поиск.
+	-- X заголовка = RailBase + 48, потому что на RailBase + 24 висит пиктограмма папки (18 px):
+	-- при X = RailBase они оказывались в одной точке, и значок закрашивал первые буквы названия.
 	local pTitle = new("TextLabel", {
-		Size = U(1 - RAIL, -Skin.RailBase, 0, 24), Position = U(RAIL, Skin.RailBase, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
+		Size = U(1 - RAIL, -Skin.RailBase - 48, 0, 24), Position = U(RAIL, Skin.RailBase + 48, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
 		TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL,
 	}, panel)
 	local pages, ptabs = {}, {}
@@ -5642,8 +5645,8 @@ local function startMain()
 		-- поиск: только ширина; его Position задан внутри боковой панели (высота снизу)
 		if search then search.Size = U(1, -20, 0, 28) end
 		if pTitle then
-			pTitle.Position = U(RAIL, Skin.RailBase, 0, HDR + 9)
-			pTitle.Size = U(1 - RAIL, -Skin.RailBase, 0, 24)
+			pTitle.Position = U(RAIL, Skin.RailBase + 48, 0, HDR + 9)
+			pTitle.Size = U(1 - RAIL, -Skin.RailBase - 48, 0, 24)
 		end
 		for _, it in ptabs do it.headIcon.Position = U(RAIL, Skin.RailBase + 24, 0, HDR + 21) end
 	end

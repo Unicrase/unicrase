@@ -5,6 +5,7 @@
 вкладок, позиция и цвет HUD. Тесты стерегут, что настройки читаются, попадают в сейв
 и применяются к уже созданным элементам, а не только к новым.
 """
+import re
 import unittest
 from pathlib import Path
 
@@ -103,5 +104,19 @@ class LayoutIsNotOverwritten(unittest.TestCase):
 
     def test_title_sits_above_pages(self):
         title = between("local pTitle = new(\"TextLabel\"", "}, panel)")
-        self.assertIn("Position = U(RAIL, Skin.RailBase, 0, HDR + 9)", title)
-        self.assertIn("Size = U(1 - RAIL, -Skin.RailBase, 0, 24)", title)
+        self.assertIn("Position = U(RAIL, Skin.RailBase + 48, 0, HDR + 9)", title)
+        self.assertIn("Size = U(1 - RAIL, -Skin.RailBase - 48, 0, 24)", title)
+
+    def test_title_does_not_sit_under_folder_icon(self):
+        """4.7.25: пиктограмма папки (18 px, центр RailBase + 24) не должна накрывать
+        название страницы. Тот же X у заголовка и у значка = знак поверх первых букв."""
+        title = between("local pTitle = new(\"TextLabel\"", "}, panel)")
+        title_x = int(re.search(r"Position = U\(RAIL, Skin\.RailBase \+ (\d+)", title).group(1))
+        icon_x = int(re.search(r"headIcon\.Position, headIcon\.Visible = U\(RAIL, Skin\.RailBase \+ (\d+)",
+                               TEXT).group(1))
+        icon_half = 9  # icon(..., 18) — 18 px, AnchorPoint 0.5
+        self.assertGreaterEqual(title_x, icon_x + icon_half,
+                                "заголовок страницы наезжает на пиктограмму папки")
+        rail = between("GLB.applyRail = function()", "for _, it in ptabs")
+        self.assertIn("Skin.RailBase + %d" % title_x, rail,
+                      "applyRail обязан держать тот же отступ после смены ширины панели")
