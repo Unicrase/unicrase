@@ -99,7 +99,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.29" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.30" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -486,7 +486,7 @@ TC.reset()
 local cur = "Fill"
 local AIMCFG = {
 	Enabled = false, HoldToAim = false, ShowButton = true, AutoPredict = true,
-	TargetPlayers = true, TargetNPCs = false, TeamCheck = true, WallCheck = true,
+	TargetPlayers = true, TargetNPCs = false, TeamCheck = true, WallCheck = true, IgnoreFriends = false,
 AimMode = "Center", AimX = 0.5, AimY = 0.5,        -- точка наведения (ЛОГИКА): режим + доли экрана 0..1
 CircleFollow = true, CircleX = 0.5, CircleY = 0.5, -- круг (ВИЗУАЛ): связан с областью наведения или стоит сам по себе
 ShowFOV = true, DebugHUD = true,
@@ -995,6 +995,7 @@ if not table.find({"Linear", "Smooth"}, AIMCFG.DynMode) then AIMCFG.DynMode = "S
 if not table.find({"Ring", "Square", "Dot"}, AIMCFG.AnimStyle) then AIMCFG.AnimStyle = "Ring" end
 if not table.find(MODES, CFG.Mode) then CFG.Mode = "Players" end
 if not table.find({"Off", "Color", "Hide"}, CFG.FriendMode) then CFG.FriendMode = "Off" end
+if type(AIMCFG.IgnoreFriends) ~= "boolean" then AIMCFG.IgnoreFriends = false end
 if not TC.FP[CFG.TcFP] then CFG.TcFP = "Custom" end
 if not TC.EP[CFG.TcEP] then CFG.TcEP = "Custom" end
 TC.sync()
@@ -2173,11 +2174,15 @@ local function upd(char, plr)
 	end
 end
 
+GLB.friendPending = {}
 local function checkFriend(p)
-	if friendCache[p.UserId] ~= nil then return end
+	local id = p.UserId
+	if friendCache[id] ~= nil or GLB.friendPending[id] then return end
+	GLB.friendPending[id] = true
 	task.spawn(function()
-		local ok, res = pcall(function() return LP:IsFriendsWith(p.UserId) end)
-		friendCache[p.UserId] = ok and res == true
+		local ok, res = pcall(function() return LP:IsFriendsWith(id) end)
+		GLB.friendPending[id] = nil
+		friendCache[id] = ok and res == true
 		if CFG.FriendMode ~= "Off" and p.Parent then
 			upd(p.Character, p)
 			refreshHL()
@@ -2185,10 +2190,26 @@ local function checkFriend(p)
 	end)
 end
 
+function GLB.checkFriendsNow()
+	for _, p in Players:GetPlayers() do
+		if p ~= LP then checkFriend(p) end
+	end
+end
+
+function GLB.isIgnoredFriend(plr)
+	if not AIMCFG.IgnoreFriends or not plr then return false end
+	local cached = friendCache[plr.UserId]
+	if cached == nil then
+		checkFriend(plr)
+		return false
+	end
+	return cached == true
+end
+
 local function updAll()
 	for _, p in Players:GetPlayers() do
 		if p ~= LP then
-			if CFG.FriendMode ~= "Off" then checkFriend(p) end
+			if CFG.FriendMode ~= "Off" or AIMCFG.IgnoreFriends then checkFriend(p) end
 			upd(p.Character, p)
 		end
 	end
@@ -2216,7 +2237,7 @@ local function track(p)
 			if plrHook then plrHook(p) end
 		end),
 	}
-	if CFG.FriendMode ~= "Off" then checkFriend(p) end
+	if CFG.FriendMode ~= "Off" or AIMCFG.IgnoreFriends then checkFriend(p) end
 	if p.Character then
         npcs[p.Character] = nil
         if npcConn[p.Character] then npcConn[p.Character]:Disconnect(); npcConn[p.Character] = nil end
@@ -2306,9 +2327,10 @@ local function frame()
 		local hum = o.hum
 		local f = hum and math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) or 1
 		local marked = o.plr and marks[o.plr.UserId] == "Mark"
+		local isFr = o.plr and CFG.FriendMode == "Color" and friendCache[o.plr.UserId]
 		local ps = psOf(o.plr)
 		local custom = ps and ps.cols and ps.cols.Fill
-		if want and not marked and not custom then
+		if want and not marked and not custom and not isFr then
 			local fc = o.fill
 			if CFG.HPColor and hum then fc = Color3.fromHSV(f * 0.33, 0.85, 0.95) end
 			if rb then fc = rb end
@@ -2550,7 +2572,7 @@ helpUI.info = {
  ["Marker from"] = {"Дистанция, с которой появляется маркер далёкой цели (в метрах). Ближе цель подсвечивается обычным Highlight.", "Distance at which the far marker appears (in meters). Closer targets use the regular Highlight."},
  ["Limit nearest"] = {"Ограничивает отображение ближайшими целями.", "Limits display to the nearest targets."},
  ["Hide native"] = {"Скрывает стандартные метки Roblox.", "Hides Roblox's native labels."},
- ["Friends"] = {"Выбирает, как отображать друзей.", "Chooses how friends are displayed."},
+ ["Friends"] = {"Выбирает, как отображать друзей; в режиме Color используется выбранный цвет друзей.", "Chooses how friends are displayed; Color mode uses the chosen friend color."},
  ["Fill strength"] = {"Настраивает силу заливки подсветки.", "Adjusts highlight fill strength."},
  ["Outline opacity"] = {"Настраивает непрозрачность контура.", "Adjusts outline opacity."},
  ["Name size"] = {"Изменяет размер имени.", "Changes the name text size."},
@@ -2595,6 +2617,7 @@ helpUI.info = {
  ["Aim max distance"] = {"Максимальная дистанция цели для наводки, студы.", "Maximum target distance for aim assist, in studs."},
  ["ESP max distance"] = {"Максимальная дистанция, на которой ESP показывает цели.", "Maximum distance at which ESP shows targets."},
  ["Team check (Aim)"] = {"Не выбирать игроков своей команды целью наводки.", "Never select teammates as aim targets."},
+ ["Ignore friends (Aim)"] = {"Не наводиться на друзей из Roblox.", "Never aim at Roblox friends."},
  ["FOV circle"] = {"Показывает круг FOV при включённом Aim.", "Shows the FOV circle while Aim is enabled."},
  ["Fill"] = {"Включает заливку круга.", "Enables the circle fill."},
  ["Fill circle"] = {"Заливка внутри круга FOV.", "Fill inside the FOV circle."},
@@ -3691,6 +3714,13 @@ local function buildAim(page, api)
 		{"Players", "TargetPlayers"}, {"NPCs", "TargetNPCs"},
 		{"Team check (Aim)", "TeamCheck"}, {"Wall check", "WallCheck"},
 	})
+	chips({
+		{"Ignore friends (Aim)", "IgnoreFriends", function(v)
+			A.IgnoreFriends = v
+			if v then GLB.checkFriendsNow() end
+			currentTarget, lockedModel = nil, nil
+		end, "Не наводиться на друзей из Roblox"},
+	})
 	cycle("Target priority", "Priority", {"Crosshair", "Distance", "Lowest HP"})
 	chips({{"Visibility from head", "VisFromHead"}})
 
@@ -4178,11 +4208,11 @@ local function buildAim(page, api)
 		return plr.Team ~= nil and LP.Team ~= nil and plr.Team == LP.Team
 	end
 
-	-- единый обход целей: игроки (кроме себя и тимейтов) + NPC
+	-- единый обход целей: игроки (кроме себя, тимейтов и друзей при IgnoreFriends) + NPC
 	local function eachTarget(fn)
 		if A.TargetPlayers then
 			for _, plr in Players:GetPlayers() do
-				if plr ~= LP and not isTeammate(plr) and plr.Character and RIG.matches(plr.Character) then fn(plr.Character) end
+				if plr ~= LP and not isTeammate(plr) and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then fn(plr.Character) end
 			end
 		end
 		if A.TargetNPCs then
@@ -4234,7 +4264,7 @@ local function buildAim(page, api)
 		if not RIG.matches(model) or not RIG.alive(model) then return nil end
         local player = Players:GetPlayerFromCharacter(model)
         if player then
-            if player == LP or not A.TargetPlayers or isTeammate(player) then return nil end
+            if player == LP or not A.TargetPlayers or isTeammate(player) or GLB.isIgnoredFriend(player) then return nil end
         elseif not A.TargetNPCs then
             return nil
         end
@@ -5301,6 +5331,36 @@ function buildHudSettings(page, nextOrder, slider, pct, repaint, list)
 	table.insert(list, refresh)
 end
 
+-- Выбор цвета друзей прямо в папке ESP → Friends (синхронизирован с Color → PALETTE → Friend).
+-- Вынесено из startMain, чтобы не тратить локали в главной функции.
+function buildFriendColor(page, order, list)
+	sectionLabel(page, "FRIEND COLOR", order)
+	local presets = {
+		{0.33, 0.8, 0.95}, {0.52, 0.8, 1}, {0.6, 0.8, 1},
+		{0.14, 0.85, 1}, {0.78, 0.7, 1}, {0.92, 0.75, 1},
+	}
+	local srow = row(page, 40, 8, order + 1)
+	local refresh
+	local function applyCol()
+		refreshHL()
+		if GLB.refreshPalette then GLB.refreshPalette() end
+	end
+	for i, p in presets do
+		local b = Skin.swatch(srow, i, #presets, Color3.fromHSV(p[1], p[2], p[3]))
+		on(b.Activated, function()
+			col.Friend.h, col.Friend.s, col.Friend.v = p[1], p[2], p[3]
+			applyCol()
+			if refresh then refresh() end
+			saveSoon()
+		end)
+	end
+	local _, pkRefresh = makePicker(page, order + 2, function() return col.Friend end, applyCol, nil)
+	refresh = pkRefresh
+	refresh()
+	GLB.refreshFriendColor = refresh
+	table.insert(list, refresh)
+end
+
 local function startMain()
 	local PW, PH = DEF.UI.PanelW, DEF.UI.PanelH
 	local HDR, RAIL, TABH, TGAP = Skin.Header, Skin.Rail, Skin.Tab, 2
@@ -5312,7 +5372,7 @@ local function startMain()
 	-- Похожие настройки всегда стоят рядом внутри своей папки (Speed + Smoothness + Sticker, Triggerbot + его ползунки и т.д.).
 	local folders = {
 		{id = "Main", title = "ESP", keywords = "ESP targets display sizes opacity limits filters friends distance"},
-		{id = "Targets", keywords = "AIM targets players NPC team wall priority checks models filter"},
+		{id = "Targets", keywords = "AIM targets players NPC team wall priority checks models filter friends"},
 		{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics", ownScroll = true},
 		{id = "FOV", keywords = "AIM circle look size position dynamic animation"},
 		{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
@@ -5805,9 +5865,10 @@ local function startMain()
 	table.insert(repaints, paintFriend)
 	new("TextLabel", {
 		Size = U(1, 0, 0, 28), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 16,
-		Text = "Friends: Off — как обычные цели, Color — цвет союзников, Hide — не показывать.",
+		Text = "Friends: Off — как обычные цели, Color — цвет друзей (выбирается ниже), Hide — не показывать.",
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
 	}, pm)
+	buildFriendColor(pm, 17, repaints)
 
 	-- ===== Страница Color =====
 	local refreshPicker
@@ -5824,7 +5885,11 @@ local function startMain()
 		ctab[n] = colorTab(ctabRow, n, U(1 / 5, -4, 1, 0), i, function() cur = n; refreshPicker() end)
 	end
 	local _card
-	_card, refreshPicker = makePicker(pages.Color, 2, function() return col[cur] end, refreshHL, tabsPaint)
+	_card, refreshPicker = makePicker(pages.Color, 2, function() return col[cur] end, function()
+		refreshHL()
+		if GLB.refreshFriendColor then GLB.refreshFriendColor() end
+	end, tabsPaint)
+	GLB.refreshPalette = refreshPicker
 	table.insert(repaints, function() refreshPicker() end)
 
 	-- ===== v4.1: TEAM COLORS (страница Color) =====
