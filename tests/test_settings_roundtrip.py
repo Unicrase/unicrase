@@ -33,7 +33,8 @@ class MarkerIsReadBeforeParsing(unittest.TestCase):
         self.assertIn("Rpx = true", template, "без поля в шаблоне проверка типа его отбрасывает")
 
     def test_rpx_is_loaded_from_save(self):
-        self.assertIn('if type(d.AIM) == "table" and d.AIM.Rpx == nil then', TEXT)
+        self.assertIn('if type(d.AIM) == "table" and not d.AIM.Rpx then', TEXT,
+                      "сейв 4.7.17–4.7.19 писал Rpx = false: пиксели включили, флаг не сохранился")
 
     @SINCE_4_7_20
     def test_marker_is_set_after_migration(self):
@@ -53,7 +54,7 @@ class OldSavesConvertOnce(unittest.TestCase):
     @SINCE_4_7_20
     def test_conversion_is_range_based_for_47_13_47_16(self):
         """В 4.7.13–4.7.16 проценты сохранялись без маркера: их выдаёт только диапазон."""
-        self.assertIn('if v and (v < 5 or v > 360) then d.AIM[k] = v * 0.01 * shortPx end', TEXT)
+        self.assertIn("d.AIM[k] = math.clamp(v * 0.01 * shortPx, 5, 360)", TEXT)
 
     def test_pixel_values_are_not_multiplied_again(self):
         """25 px в новом сейве обязан остаться 25 px после любого числа перезаходов."""

@@ -1,4 +1,12 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.28: ПАМЯТЬ НАСТРОЕК: файл сохранялся, но при разборе отбрасывался почти весь сейв — таблица «какие ключи читать» хранила true вместо значений по умолчанию, поэтому сравнение типов (number против boolean) не совпадало никогда, а проверка «if aimed[k]» выбрасывала всё, что по умолчанию выключено (Aim, Hitbox, RCS). Теперь настройки наводки и вид (Appearance) читаются полностью; старые сейвы радиусов в процентах переводятся по отметке формата. Запись идёт по действию (общая точка на отпускание пальца, конец перетаскивания ползунка), а не только при сворачивании окна; запись в кадровом цикле убрана; если файл не пишется, в HUD видно причину.
+-- v4.7.28: ПАМЯТЬ НАСТРОЕК. Файл сохранялся, но при разборе отбрасывались почти все значения:
+--          таблица «какие ключи читать» хранила true вместо значений по умолчанию, поэтому
+--          сравнение типов (number против boolean) никогда не совпадало, а проверка «if aimed[k]»
+--          дополнительно выбрасывала всё, что по умолчанию выключено (Aim, Hitbox, RCS). Теперь
+--          значения наводки и вид (Appearance) читаются полностью; проценты старых сейвов радиусов
+--          переводятся по отметке формата (нет отметки или Rpx = false). Сохранение в кадре убрано:
+--          пишем при изменении, сворачивании, «Выгрузить» и stop(), и сообщаем, если запись не удалась.
 -- v4.7.27: БОЛЬШЕ НАСТРОЕК APPEARANCE (без поломок): размер подписей (0.85-1.25x), плотность списков (Compact/Normal/Airy), яркость панели папок, приглушение неактивных папок, позиция и цвет строки диагностики (HUD: Auto/Accent/Custom). Все настройки применяются к уже созданным элементам через одну перерисовку; ни одно значение не пишется полем на объекте Roblox. Эмулятор стал честнее: настоящий Color3:Lerp, правильные typeof(Color3) и fromHSV — раньше такие ошибки прятались
 -- v4.7.26: ОТКАТ К 4.7.18 по просьбе игрока: возвращена сборка до настроек оформления. Папки Aim / Targets / FOV снова полные (эмулятор: Targets 11, Aim 1, FOV 34, Hitbox 32 карточек), сохранение пишется и читается внутри сессии. Тесты, которые стерегли настройки 4.7.19-4.7.25, пропускаются с явной причиной, а инварианты раскладки продолжают проверяться
 -- v4.7.18: ИСПРАВЛЕНО сохранение: при каждом запуске ESP принудительно включался, Aim выключался, и сохранённые настройки затирались. Запись теперь не зависит от ESP, есть статус save в HUD
@@ -85,7 +93,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.27" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.28" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -791,12 +799,17 @@ local FILE = "TH_Settings.json"
 local canFile = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
 local lastSaved, savedPath = "", nil
 -- статус для диагностики: видно, куда сохраняем и получилось ли вообще
+-- Сохранение на каждое действие. toggle/cycle/сегменты пишут сразу; перетаскивание
+-- (ползунок, палитра) пишет не чаще раза в секунду, иначе быстрая правка = поток записей на диск.
+local lastSaveAt, savePending = 0, false
+local saveSoon -- объявляется ниже: пишет через saveNow, который объявлен следом
 local function saveStatus() return savedPath, canFile end
 local function serialize() return HttpService:JSONEncode({CFG = CFG, col = col, pset = pset, AIM = AIMCFG, UI = UICFG}) end
 local function saveNow()
 	if not canFile then GLB.SaveError = "нет writefile/readfile (обычный клиент Roblox)" return end
 	local ok, s = pcall(serialize)
 	if not ok then GLB.SaveError = "сериализация: " .. tostring(s) return end
+	if type(s) ~= "string" or s == "" then GLB.SaveError = "сериализация вернула пустоту" return end
 	if s == lastSaved then return end -- ничего не изменилось
 	-- путь: сначала просто имя файла, затем папка workspace (некоторые сборки требуют полный путь)
 	local first = savedPath or FILE
@@ -813,17 +826,47 @@ local function saveNow()
 		GLB.SaveError = "writefile не сработал"
 	end
 end
+-- Точка входа для карточек и кнопок: пишем сразу (нажатие — редкое событие), но не чаще
+-- раза в секунду, чтобы серия кликов и перетаскивание ползунка не превратились в поток
+-- записей на диск. Состояние — в GLB: в главной функции лимит 200 локалей, а он выбран.
+GLB.saveAt, GLB.savePending = -10, false -- -10: первое действие пишется сразу
+GLB.saveSoon = function()
+	if not canFile then return end
+	local now = os.clock()
+	if now - GLB.saveAt < 1 then
+		if not GLB.savePending then
+			GLB.savePending = true
+			task.delay(1, function() GLB.savePending = false saveNow() end)
+		end
+		return
+	end
+	GLB.saveAt = now
+	saveNow()
+end
+saveSoon = GLB.saveSoon -- короткий алиас для вызовов внутри интерфейса
 local function deepCopy(t)
 	local r = {}
 	for k, v in t do r[k] = type(v) == "table" and deepCopy(v) or v end
 	return r
 end
 local DEF = {CFG = deepCopy(CFG), col = deepCopy(col), AIM = deepCopy(AIMCFG), UI = deepCopy(UICFG)}
+-- Короткая сторона экрана: нужна уже при разборе сейва — по ней проценты старого формата
+-- (радиусы до 4.7.17) переводятся в пиксели. Считаем до чтения файла.
+local shortPx = 1080
+do
+	local okV, vpNow = pcall(function() return Workspace.CurrentCamera.ViewportSize end)
+	if okV and typeof(vpNow) == "Vector2" and vpNow.X > 1 and vpNow.Y > 1 then
+		shortPx = math.min(vpNow.X, vpNow.Y)
+	end
+end
 -- сейв без маркера Rpx писал радиусы в процентах короткой стороны экрана
 local legacyRadius = false
 -- ключи, которые читаются из сейва (по ним же проверяется тип): одна таблица вместо длинной строки
 local aimed = {}
-for k in DEF.AIM do aimed[k] = true end
+-- aimed[k] хранит ЗНАЧЕНИЕ по умолчанию, а не true: ниже тип из сейва сравнивается с типом
+-- этого значения. С «true» сравнение давало type(v)=="number" против type(aimed[k])=="boolean",
+-- то есть условия не выполнялись НИКОГДА, и сохранённые настройки наводки не читались.
+for k, v in DEF.AIM do aimed[k] = v end
 if canFile then
 	pcall(function()
 		if not isfile(FILE) then return end
@@ -862,10 +905,25 @@ if canFile then
 		if type(d.AIM) == "table" and type(d.AIM.Sticky) == "number" and type(d.AIM.Sticker) ~= "number" then
 			d.AIM.Sticker = d.AIM.Sticky
 		end
+		-- Проценты старого формата (радиусы до 4.7.17) переводим ДО общей проверки типов,
+		-- иначе 25 % из файла станут 25 px. Порядок: сначала значения из файла — в том числе
+		-- маркер Rpx, который мог быть сохранён как false — и только потом миграция.
 		for k, v in d.AIM or {} do
-			if aimed[k] and type(v) == type(aimed[k]) then AIMCFG[k] = v end
+			-- наличие, а НЕ истинность: у выключенных по умолчанию настроек (Enabled, Hitbox,
+			-- Rcs…) значение по умолчанию false, и проверка «if aimed[k]» их молча отбрасывала.
+			local dflt = aimed[k]
+			if dflt ~= nil and type(v) == type(dflt) then AIMCFG[k] = v end
 		end
-		if type(d.AIM) == "table" and d.AIM.Rpx == nil then legacyRadius = true end
+		-- Поле Rpx из сейва 4.7.19 может быть false (пиксели включили, флаг не сохранился).
+		-- Прежде чем включать пиксельный режим, смотрим, записаны ли в файле уже пиксели.
+		if type(d.AIM) == "table" and not d.AIM.Rpx then
+			legacyRadius = true
+			for _, k in {"FovR", "LockR", "DynMin", "DynMax"} do
+				local v = tonumber(d.AIM[k])
+				if v then d.AIM[k] = math.clamp(v * 0.01 * shortPx, 5, 360) end
+			end
+		end
+		if type(d.AIM) == "table" then d.AIM.Rpx = true end -- дальше значения уже пиксельные
 		-- ключ Sticky (4.7.12 и раньше) переехал в Sticker: из настроек убираем, иначе он
 		-- остаётся в сейве и в следующий раз снова требует поля в таблице
 		AIMCFG["Sticky"] = nil
@@ -890,17 +948,10 @@ AIMCFG.CircleY = math.clamp(AIMCFG.CircleY, 0.02, 0.98)
 -- Старые сейвы хранили радиусы в процентах короткой стороны экрана (2…60 %): переводим в пиксели
 -- один раз, по текущему экрану. Новые значения уже пиксельные — у них тот же ключ, поэтому
 -- ориентируемся на диапазон: проценты никогда не превышали 60.
-local shortPx = 1080
-do
-	local okV, vpNow = pcall(function() return Workspace.CurrentCamera.ViewportSize end)
-	if okV and typeof(vpNow) == "Vector2" and vpNow.X > 1 and vpNow.Y > 1 then
-		shortPx = math.min(vpNow.X, vpNow.Y)
-	end
-end
 local function radiusPx(v, lo, hi)
 	local n = tonumber(v)
 	if n == nil then return nil end
-	if legacyRadius then n = n * 0.01 * shortPx end -- проценты старого сейва → пиксели
+	-- проценты старого сейва переведены при разборе; второй раз не умножаем
 	return math.clamp(n, lo, hi)
 end
 AIMCFG.FovR = radiusPx(AIMCFG.FovR, 5, 360) or 120
@@ -926,6 +977,7 @@ AIMCFG.StepPx = math.clamp(AIMCFG.StepPx, 0.5, 500)
 AIMCFG.CircleThick = math.clamp(AIMCFG.CircleThick, 0.5, 6)
 AIMCFG.DynMin = radiusPx(AIMCFG.DynMin, 5, 360) or 60
 AIMCFG.DynMax = radiusPx(AIMCFG.DynMax, 5, 360) or 240
+AIMCFG.Rpx = true -- после миграции радиусы точно пиксели
 AIMCFG.DynNear = math.clamp(AIMCFG.DynNear, 0, 2000)
 AIMCFG.DynFar = math.clamp(AIMCFG.DynFar, 5, 2000)
 AIMCFG.DynSmooth = math.clamp(AIMCFG.DynSmooth, 0, 0.95)
@@ -1006,7 +1058,10 @@ local function parseWords()
 	end
 end
 parseWords()
-pcall(function() lastSaved = serialize() end)
+-- Нулевой отметки «уже сохранено» нет намеренно. Раньше здесь стоял lastSaved = serialize():
+-- если сериализация возвращала nil (или её меняли позже), сравнение s == lastSaved в saveNow()
+-- молча отбрасывало КАЖДУЮ запись. Первый saveNow() и так срабатывает при каждом старте:
+-- он синхронизирует файл с тем, что реально применилось после разбора сейва.
 
 -- ===== Хелперы =====
 local function hsv(t) return Color3.fromHSV(t.h, t.s, t.v) end
@@ -2205,7 +2260,7 @@ local function scanModels()
     end)
 end
 
-local lastRank, lastChk, lastLbl, lastWork = 0, 0, 0, 0
+local lastRank, lastLbl, lastWork = 0, 0, 0
 local function setp(o, k, v) if o[k] ~= v then o[k] = v end end
 local function frame()
 	local now = os.clock()
@@ -2331,17 +2386,24 @@ local function frame()
 		statsFps.TextColor3 = fr >= 50 and GOOD or fr >= 30 and MID or BAD
 		statsPing.TextColor3 = pg <= 100 and GOOD or pg <= 200 and MID or BAD
 	end
-	if now - lastChk > 0.5 then
-		lastChk = now
-		saveNow()
-	end
+	-- Сохранение сюда специально НЕ ставим. Раньше здесь каждые 0.5 с вызывался saveNow():
+	-- это запись файла в игровом кадре (и она же перезаписывала сейв дефолтами, если
+	-- настройки ещё не применились). Хватает явных вызовов: изменение настройки,
+	-- сворачивание окна, кнопка «Выгрузить» и stop(). При старте файл синхронизируется
+	-- первым же изменением.
 end
 
 -- ===== Перетаскивание =====
 -- один общий обработчик на все ползунки: слушаются только активные касания (без лишней нагрузки)
 local dragMoves, dragEnds = {}, {}
 on(UIS.InputChanged, function(i) for fn in dragMoves do fn(i) end end)
-on(UIS.InputEnded, function(i) for fn in dragEnds do fn(i) end end)
+-- Одна общая точка сохранения: любое отпускание пальца (переключатель, кнопка, ползунок,
+-- палитра) ставит запись в очередь. Раньше файл писался только при сворачивании окна,
+-- «Выгрузить» и раз в 0.5 с в кадровом цикле ESP — изменения перед закрытием игры терялись.
+on(UIS.InputEnded, function(i)
+	for fn in dragEnds do fn(i) end
+	if GLB.saveSoon then GLB.saveSoon() end
+end)
 local function drag(f, cb, onStart, onEnd)
 	local act
 	local function u(pos)
@@ -2730,6 +2792,7 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 		h.pressed = false
 		h.apply()
 		unlockSF()
+		saveSoon() -- конец перетаскивания = записать выбранное значение
 	end)
 	paint()
 	return f, paint
@@ -2803,8 +2866,9 @@ local function makePicker(parent, order, getC, onEdit, extra)
 		if not hex:IsFocused() then hex.Text = "#" .. hsv(c):ToHex():upper() end
 		if extra then extra() end
 	end
-	drag(sv, function(x, y) local c = getC(true); c.s, c.v = x, 1 - y; onEdit(); refresh() end)
-	drag(hueBar, function(x) getC(true).h = x; onEdit(); refresh() end)
+	drag(sv, function(x, y) local c = getC(true); c.s, c.v = x, 1 - y; onEdit(); refresh() end, nil,
+		function() saveSoon() end)
+	drag(hueBar, function(x) getC(true).h = x; onEdit(); refresh() end, nil, function() saveSoon() end)
 	on(hex.FocusLost, function()
 		local ok, c3 = pcall(Color3.fromHex, hex.Text)
 		if ok then
@@ -2813,6 +2877,7 @@ local function makePicker(parent, order, getC, onEdit, extra)
 			if s > 0.001 and v > 0.001 then c.h = h end
 			c.s, c.v = s, v
 			onEdit()
+			saveSoon()
 		end
 		refresh()
 	end)

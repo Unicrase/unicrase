@@ -50,9 +50,10 @@ class FovInPixels(unittest.TestCase):
         self.assertIn("Current radius: %d px (diameter %d px)", TEXT)
 
     def test_old_saves_are_converted_from_percent(self):
+        """Сейв без маркера (4.7.13–4.7.16) и сейв с Rpx = false (4.7.17–4.7.19) — проценты."""
         self.assertIn("local legacyRadius = false", TEXT)
-        self.assertIn('if type(d.AIM) == "table" and d.AIM.Rpx == nil then legacyRadius = true end', TEXT)
-        self.assertIn("if legacyRadius then n = n * 0.01 * shortPx end", TEXT)
+        self.assertIn('if type(d.AIM) == "table" and not d.AIM.Rpx then', TEXT)
+        self.assertIn("d.AIM[k] = math.clamp(v * 0.01 * shortPx, 5, 360)", TEXT)
 
 
 if __name__ == "__main__":

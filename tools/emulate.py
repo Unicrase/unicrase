@@ -12,6 +12,102 @@
 
 import sys
 import traceback
+import json as _json
+import os
+
+
+def lua_to_py(v, depth=0):
+    """Lua-таблица -> dict/list. lupa отдаёт Lua-таблицы непрозрачными объектами,
+    поэтому json.dumps сам по себе падает, и JSONEncode возвращал nil."""
+    if depth > 24:
+        return None
+    if isinstance(v, (str, int, float, bool)) or v is None:
+        return v
+    try:
+        items = list(v.items())
+    except Exception:  # noqa: BLE001
+        return str(v)
+    if not items:
+        return {}
+    cls = None
+    try:
+        cls = v["ClassName"]
+    except Exception:  # noqa: BLE001
+        cls = None
+    if isinstance(cls, str) and cls == "Color3":
+        return {"R": v["R"], "G": v["G"], "B": v["B"]}
+    keys = [k for k, _ in items]
+    if all(isinstance(k, (int, float)) for k in keys) and sorted(keys) == list(range(1, len(keys) + 1)):
+        return [lua_to_py(v[i], depth + 1) for i in range(1, len(keys) + 1)]
+    out = {}
+    for k, val in items:
+        out[str(k)] = lua_to_py(val, depth + 1)
+    return out
+
+
+FS_DIR = os.environ.get("EMU_FS", "/tmp/enkaisy_emulate_fs")
+
+
+def _fs_path(name):
+    os.makedirs(FS_DIR, exist_ok=True)
+    return os.path.join(FS_DIR, name.replace("/", "_"))
+
+
+def fs_write(name, data):
+    with open(_fs_path(name), "w", encoding="utf-8") as f:
+        f.write(data)
+    return True
+
+
+def fs_read(name):
+    path = _fs_path(name)
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def fs_delete(name):
+    path = _fs_path(name)
+    if os.path.exists(path):
+        os.remove(path)
+        return True
+    return False
+
+
+def fs_list():
+    os.makedirs(FS_DIR, exist_ok=True)
+    return os.listdir(FS_DIR)
+
+
+def json_encode(v):
+    try:
+        return _json.dumps(lua_to_py(v), ensure_ascii=False)
+    except Exception as exc:  # noqa: BLE001
+        print("[json_encode error]", exc)
+        return None
+
+
+def json_decode(text):
+    try:
+        return _json.loads(text)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def py_to_lua_table(L, v):
+    """dict/list -> Lua-таблица (для JSONDecode)."""
+    if isinstance(v, dict):
+        t = L.table()
+        for k, val in v.items():
+            t[k] = py_to_lua_table(L, val)
+        return t
+    if isinstance(v, list):
+        t = L.table()
+        for i, val in enumerate(v, 1):
+            t[i] = py_to_lua_table(L, val)
+        return t
+    return v
 
 from lupa import LuaRuntime
 
@@ -430,7 +526,14 @@ local function newInstance(cls)
                 return function(self) return 0.05 end
             elseif k == "GetPlayerFromCharacter" then
                 return function(self) return nil end
-            elseif k == "HttpGet" or k == "GetAsync" or k == "JSONDecode" or k == "JSONEncode" then
+            elseif k == "JSONEncode" or k == "JSONDecode" then
+                -- Настоящий JSON через Python: без него «сохранение настроек» в эмуляторе
+                -- проверить нельзя — все сейвы превращались в nil.
+                if k == "JSONEncode" then
+                    return function(self, v) return __py_json_encode(v) end
+                end
+                return function(self, v) return __py_json_decode(tostring(v)) end
+            elseif k == "HttpGet" or k == "GetAsync" then
                 return function(self) return nil end
             elseif k == "GetInstanceAddedSignal" or k == "GetInstanceRemovedSignal" then
                 return function(self, tag) return mkSignal("tag", self) end
@@ -549,6 +652,12 @@ end
 
 SIGNALS = {}
 RENDER_STEPS = {}
+-- Вызвать все обработчики сигнала (в Roblox их может быть несколько).
+function fireAll(owner, kind, ...)
+    local list = FIRE[owner] and FIRE[owner][kind]
+    if type(list) ~= "table" then return end
+    for _, fn in ipairs(list) do pcall(fn, ...) end
+end
 RAW_FIRE = true
 for _, n in ipairs({"MouseEnter", "MouseLeave", "InputBegan", "InputEnded", "InputChanged",
         "Activated", "MouseButton1Click", "MouseButton1Down", "MouseButton1Up", "Focused", "FocusLost",
@@ -566,8 +675,13 @@ function mkSignal(kind, owner)
     local s = { _kind = kind, _owner = owner }
     s.Connect = function(self, fn)
         if RAW_FIRE and owner ~= nil and kind ~= nil then
+            -- Roblox хранит ВСЕ подключения к сигналу, а не последнее. Раньше здесь
+            -- обработчик перезаписывался, и второй подписчик (например, общая точка
+            -- сохранения на UIS.InputEnded) в эмуляторе просто не вызывался.
             FIRE[owner] = FIRE[owner] or {}
-            FIRE[owner][kind] = fn
+            local list = FIRE[owner][kind]
+            if type(list) ~= "table" then list = {} FIRE[owner][kind] = list end
+            table.insert(list, fn)
         end
         return { Disconnect = function() end }
     end
@@ -663,7 +777,7 @@ end
 task = {
     wait = function(t) return t end,
     spawn = function(fn, ...) local ok, err = pcall(fn, ...) if not ok then print("[task.spawn error] " .. tostring(err)) end end,
-    delay = function(t, fn) end,
+    delay = function(t, fn) local ok, e = pcall(fn) if not ok then print("[task.delay error] " .. tostring(e)) end end,
     defer = function(fn) pcall(fn) end,
     cancel = function() end,
 }
@@ -681,6 +795,21 @@ function drag(o, change, begin, finish)
 end
 tick = function() return os.clock() end
 time = function() return os.clock() end
+-- Файлы исполнителя: лежат на диске в каталоге EMU_FS (по умолчанию /tmp/enkaisy_emulate_fs).
+-- Иначе «сохранил → перезапустил» не проверить: память процесса умирает вместе с прогоном.
+function writefile(path, data) return __py_fs_write(tostring(path), tostring(data)) end
+function readfile(path)
+    local v = __py_fs_read(tostring(path))
+    if v == nil then error("file not found: " .. tostring(path), 2) end
+    return v
+end
+function isfile(path) return __py_fs_read(tostring(path)) ~= nil end
+function delfile(path) return __py_fs_delete(tostring(path)) end
+function listfiles() return __py_fs_list() end
+function makefolder() return true end
+function getworkspace() return "" end
+function getcustomasset(p) return tostring(p) end
+
 print = function(...)
     local parts = {}
     local n = select("#", ...)
@@ -862,6 +991,14 @@ def main():
         log.append(str(s))
 
     g.__py_print = py_print
+    g.__py_json_encode = json_encode
+    def py_json_decode(text):
+        return py_to_lua_table(L, json_decode(text)) if json_decode(text) is not None else None
+    g.__py_json_decode = py_json_decode
+    g.__py_fs_write = fs_write
+    g.__py_fs_read = fs_read
+    g.__py_fs_delete = fs_delete
+    g.__py_fs_list = fs_list
     L.execute(LUA_PRELUDE)
 
     src = open(SOURCE, encoding="utf-8").read()
@@ -949,7 +1086,7 @@ function()
     for _, owner in ipairs(list) do
         if owner.Text == "Активировать" or (type(owner.Text) == "string" and owner.Text:find("ктив")) then
             n = n + 1
-            local ok, e = pcall(FIRE[owner].Activated)
+            local ok, e = pcall(fireAll, owner, "Activated")
             if not ok then print("CLICK ERROR: " .. tostring(e)) end
         end
     end
@@ -1005,19 +1142,19 @@ function()
         end
     end
     local tab = findTab("Appearance")
-    if tab then pcall(FIRE[tab].Activated) end
+    if tab then pcall(fireAll, tab, "Activated") end
     -- меню должно быть открыто: applyLook применяет прозрачность окна только в открытом состоянии
     local op = nil
     for _, o in ipairs(CREATED) do if o.Name == "OpenMenu" then op = o end end
     if op and FIRE[op] and FIRE[op].InputBegan and FIRE[op].InputEnded then
         local touch = {UserInputType = Enum.UserInputType.Touch, UserInputState = Enum.UserInputState.Begin,
             Position = {X = 10, Y = 10, Magnitude = 0}}
-        pcall(FIRE[op].InputBegan, touch)
+        pcall(fireAll, op, "InputBegan", touch)
         touch.UserInputState = Enum.UserInputState.End
-        pcall(FIRE[op].InputEnded, touch)
+        pcall(fireAll, op, "InputEnded", touch)
     end
     for owner, evs in pairs(FIRE) do
-        if evs.Activated and owner.Text == "Appearance" then pcall(evs.Activated) end
+        if evs.Activated and owner.Text == "Appearance" then fireAll(owner, "Activated") end
     end
     local function slider(label)
         for _, o in ipairs(CREATED) do
@@ -1091,18 +1228,27 @@ function()
         end
     end
     for owner, evs in pairs(FIRE) do
-        for kind, fn in pairs(evs) do
+        for kind, fns in pairs(evs) do
+            -- на один сигнал теперь может быть несколько обработчиков (как в Roblox)
             if kind == "Activated" or kind == "MouseButton1Click" then
-                n = n + 1
-                local ok, e = pcall(fn)
-                if not ok then table.insert(bad, (owner.Name or "?") .. " click: " .. tostring(e)) end
+                for _, fn in ipairs(type(fns) == "table" and fns or {fns}) do
+                    n = n + 1
+                    local ok, e = pcall(fn)
+                    if not ok then table.insert(bad, (owner.Name or "?") .. " click: " .. tostring(e)) end
+                end
             end
         end
     end
     return n, table.concat(bad, " // ")
 end""")
-        cnt, errs = stress()
-        print("нажатий/сдвигов:", cnt)
+        if os.environ.get("EMU_NO_STRESS"):
+            # Стресс-тест жмёт «Полный сброс» и «Выгрузить», то есть перезаписывает
+            # сохранённые настройки. Для проверки «сохранил → перезапустил» его выключают.
+            print("нажатий/сдвигов: пропущены (EMU_NO_STRESS)")
+            cnt, errs = 0, ""
+        else:
+            cnt, errs = stress()
+            print("нажатий/сдвигов:", cnt)
         if errs and errs != "":
             print("ОШИБКИ ИНТЕРФЕЙСА:")
             print(errs)
