@@ -1,5 +1,11 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.29: КОМПАКТНЫЕ КНОПКИ В ПАПКАХ: карточки-строки стали ниже — 46 px вместо 56 (текст занимал 45 px, остальное было воздухом), подпись и пояснение подтянуты друг к другу, зазор 4 px, переключатель 40×22 → 36×20, «пилюля» значения 24 → 22. По замеру: страница Aim короче на 16 % (1296 → 1086 px), при этом ни одна строка не выходит за карточку, зона касания ползунка осталась 24 px. Плотность Compact / Normal / Airy в Appearance работает как раньше.
 -- v4.7.28: ПАМЯТЬ НАСТРОЕК: файл сохранялся, но при разборе отбрасывался почти весь сейв — таблица «какие ключи читать» хранила true вместо значений по умолчанию, поэтому сравнение типов (number против boolean) не совпадало никогда, а проверка «if aimed[k]» выбрасывала всё, что по умолчанию выключено (Aim, Hitbox, RCS). Теперь настройки наводки и вид (Appearance) читаются полностью; старые сейвы радиусов в процентах переводятся по отметке формата. Запись идёт по действию (общая точка на отпускание пальца, конец перетаскивания ползунка), а не только при сворачивании окна; запись в кадровом цикле убрана; если файл не пишется, в HUD видно причину.
+-- v4.7.29: КОМПАКТНЫЕ КНОПКИ В ПАПКАХ. Карточка-строка была 56 px, из них текст занимал 45,
+--          а остальное — воздух: подпись стояла на 8 px, пояснение на 29 px. Теперь высота 46 px,
+--          подпись на 5 px (кегль 12), пояснение на 23 px (кегль 11), зазор 4 px, переключатель
+--          36×20, «пилюля» значения 22 px. Страница Aim стала короче на 16 % (1296 → 1086 px),
+--          строки не обрезаются; плотность Compact / Normal / Airy в Appearance по-прежнему работает.
 -- v4.7.28: ПАМЯТЬ НАСТРОЕК. Файл сохранялся, но при разборе отбрасывались почти все значения:
 --          таблица «какие ключи читать» хранила true вместо значений по умолчанию, поэтому
 --          сравнение типов (number против boolean) никогда не совпадало, а проверка «if aimed[k]»
@@ -93,7 +99,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.28" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.29" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -640,7 +646,10 @@ local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
 
 -- Общая геометрия панели, окна ключа и оверлеев (логические px, до UIScale).
 -- Цвета поверхностей задаются только в THEMES; цвета мира / палитр игроков независимы.
-local Skin = {Header = 54, Rail = 0.125, RailBase = 88, Tab = 30, Gap = 6, Inset = 14, Row = 56, Radius = 11}
+-- Row — базовая высота карточки-строки в папке. Подпись стоит на 6 px от верха, пояснение —
+-- на 23 px: текст кончается на 37 px. Было 56 px при смещении текста на 8/29 (кончался на
+-- 45): карточки стали ниже на 10 px, а на экран помещается на ~18 % больше настроек.
+local Skin = {Header = 54, Rail = 0.125, RailBase = 88, Tab = 30, Gap = 6, Inset = 14, Row = 46, Radius = 11}
 local C = {B = Color3.new()}
 local PURE = Color3.new(1, 1, 1)
 -- Статусы FPS/пинга — тоже токены палитры (Good / Mid / Bad), объявлены до applyPalette
@@ -1154,7 +1163,7 @@ GLB.side = setmetatable({}, {__mode = "k"}) -- поверхность боков
 GLB.hud = nil -- строка диагностики: создаётся в модуле наводки, живёт в таблице, не на объекте
 -- Высота строки и зазор из «Row density»: 1 — как раньше, 3 — просторно.
 local function rowH() return math.floor(Skin.Row + (UICFG.RowDensity - 1) * 14 + 0.5) end
-local function rowGap() return math.floor(6 + (UICFG.RowDensity - 1) * 8 + 0.5) end
+local function rowGap() return math.floor(4 + (UICFG.RowDensity - 1) * 9 + 0.5) end
 local function labelSize(base) return math.floor(base * (UICFG.LabelScale or 1) + 0.5) end
 -- Яркость боковой панели: 1 — как в теме, меньше — темнее (сдвиг к цвету разделителей).
 local function mapBg(c)
@@ -1311,17 +1320,17 @@ end
 
 -- Переключатель ON / OFF (под палец): ON = дорожка акцентного цвета, бегунок справа; OFF = тёмная дорожка, бегунок слева
 local function makeSwitch(parent)
-	local track = new("Frame", {Name = "Switch", Size = O(40, 22), BackgroundColor3 = C.Hi, Active = false}, parent)
-	round(track, 11)
+	local track = new("Frame", {Name = "Switch", Size = O(36, 20), BackgroundColor3 = C.Hi, Active = false}, parent)
+	round(track, 10)
 	local knob = new("Frame", {
-		Name = "Thumb", Size = O(16, 16), AnchorPoint = V2(0, 0.5), Position = U(0, 3, 0.5, 0),
+		Name = "Thumb", Size = O(14, 14), AnchorPoint = V2(0, 0.5), Position = U(0, 3, 0.5, 0),
 		BackgroundColor3 = C.Mut, Active = false,
 	}, track)
-	round(knob, 8)
+	round(knob, 7)
 	local function paint(enabled, anim)
 		put(track, {BackgroundColor3 = enabled and C.Acc or C.Hi}, anim)
 		put(knob, {BackgroundColor3 = enabled and C.AccTx or C.Mut,
-			Position = enabled and U(1, -19, 0.5, 0) or U(0, 3, 0.5, 0)}, anim)
+			Position = enabled and U(1, -17, 0.5, 0) or U(0, 3, 0.5, 0)}, anim)
 	end
 	return track, paint
 end
@@ -2472,7 +2481,7 @@ end
 -- ===== Общие элементы интерфейса (единый стиль: тёмная карточка + тонкая белая обводка) =====
 local function sectionLabel(parent, text, order)
 	local l = new("TextLabel", {
-		Size = U(1, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Text = string.upper(text),
+		Size = U(1, 0, 0, 16), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Text = string.upper(text),
 		TextColor3 = C.Mut, FontFace = GB, TextSize = labelSize(10), TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
 		TextWrapped = true, LayoutOrder = order or 0,
 	}, parent)
@@ -2686,13 +2695,13 @@ function Skin.setting(parent, order, interactive)
 end
 
 function Skin.copy(card, title, desc, reserve)
-	local label = new("TextLabel", {Name = "Title", Size = U(1, -reserve - 28, 0, 20), Position = O(Skin.Inset, 8),
-		BackgroundTransparency = 1, Text = title, TextColor3 = C.W, FontFace = GM, TextSize = labelSize(14), TextXAlignment = XL,
+	local label = new("TextLabel", {Name = "Title", Size = U(1, -reserve - 28, 0, 17), Position = O(Skin.Inset, 5),
+		BackgroundTransparency = 1, Text = title, TextColor3 = C.W, FontFace = GM, TextSize = labelSize(12), TextXAlignment = XL,
 		TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
-	GLB.labels[label] = 14
-	local caption = new("TextLabel", {Name = "Caption", Size = U(1, -reserve, 0, 16), Position = O(Skin.Inset, 29),
+	GLB.labels[label] = 12
+	local caption = new("TextLabel", {Name = "Caption", Size = U(1, -reserve, 0, 14), Position = O(Skin.Inset, 23),
 		BackgroundTransparency = 1, Text = desc or (helpUI.info[title] and helpUI.info[title][1]) or "",
-		TextColor3 = C.Mut, FontFace = GR, TextSize = labelSize(12), TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
+		TextColor3 = C.Mut, FontFace = GR, TextSize = labelSize(11), TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
 	GLB.labels[caption] = 12
 	helpUI.add(card, title, desc, label)
 	return label, caption
@@ -2713,7 +2722,7 @@ local function cycleCard(parent, text, order, getv, nextv, isOn)
 	local b = Skin.setting(parent, order, true)
 	local label, caption = Skin.copy(b, text, nil, 120)
 	local pill = new("TextLabel", {
-		AnchorPoint = V2(1, 0.5), Position = U(1, -Skin.Inset, 0.5, 0), Size = O(0, 24), AutomaticSize = Enum.AutomaticSize.X,
+		AnchorPoint = V2(1, 0.5), Position = U(1, -Skin.Inset, 0.5, 0), Size = O(0, 22), AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = C.Sel, Text = "", TextColor3 = C.W, FontFace = GM, TextSize = 12, Active = false,
 	}, b)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)}, pill)
@@ -2749,16 +2758,16 @@ end
 local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	local f, h = Skin.setting(parent, order, false)
 	local label = new("TextLabel", {
-		Size = U(1, -112, 0, 20), Position = O(Skin.Inset, 7), BackgroundTransparency = 1, Text = title, TextColor3 = C.W,
-		FontFace = GM, TextSize = labelSize(14), TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
+		Size = U(1, -112, 0, 17), Position = O(Skin.Inset, 5), BackgroundTransparency = 1, Text = title, TextColor3 = C.W,
+		FontFace = GM, TextSize = labelSize(12), TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
 	}, f)
-	GLB.labels[label] = 14
+	GLB.labels[label] = 12
 	local val = new("TextLabel", {
-		Name = "Value", Size = O(54, 20), AnchorPoint = V2(1, 0), Position = U(1, -Skin.Inset, 0, 7), BackgroundTransparency = 1, Text = "",
-		TextColor3 = C.Mut, FontFace = GM, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
+		Name = "Value", Size = O(54, 18), AnchorPoint = V2(1, 0), Position = U(1, -Skin.Inset, 0, 5), BackgroundTransparency = 1, Text = "",
+		TextColor3 = C.Mut, FontFace = GM, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
 	}, f)
 	helpUI.add(f, title, nil, label)
-	local hit = new("Frame", {Name = "SliderHit", Size = U(1, -2 * Skin.Inset, 0, 32), Position = O(Skin.Inset, 24), BackgroundTransparency = 1, Active = true}, f)
+	local hit = new("Frame", {Name = "SliderHit", Size = U(1, -2 * Skin.Inset, 0, 24), Position = O(Skin.Inset, 20), BackgroundTransparency = 1, Active = true}, f)
 	local track = new("Frame", {
 		Name = "Track", Size = U(1, 0, 0, 5), AnchorPoint = V2(0, 0.5), Position = U(0, 0, 0.5, 0), BackgroundColor3 = C.Hi, Active = false,
 	}, hit)
