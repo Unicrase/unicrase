@@ -25,12 +25,25 @@ class KeybindsMenu(unittest.TestCase):
         self.assertIn('if type(UICFG.KbItems) ~= "table" then', TEXT)
 
     def test_keybinds_uses_only_valid_palette_keys(self):
-        kb_block = TEXT.split("KB = {conns =", 1)[1].split("local function buildAim", 1)[0]
-        ui_block = TEXT.split("function KB.buildUI(", 1)[1].split("local function startMain()", 1)[0]
-        for block_name, block in (("KB runtime", kb_block), ("KB.buildUI", ui_block)):
-            used = set(re.findall(r"\bC\.([A-Za-z_][A-Za-z0-9_]*)", block))
-            invalid = used - VALID_PALETTE_KEYS
-            self.assertEqual(invalid, set(), f"{block_name} uses undefined C.* keys: {invalid}")
+        # Check EVERY C.<key> across the whole script (prevents C.Bg / C.Bdr regressions anywhere)
+        code_only = "\n".join(line.split("--", 1)[0] for line in TEXT.splitlines())
+        used = set(re.findall(r"(?<![A-Za-z0-9_.])C\.([A-Za-z_][A-Za-z0-9_]*)", code_only))
+        invalid = used - VALID_PALETTE_KEYS
+        self.assertEqual(invalid, set(), f"Script uses undefined C.* keys: {invalid}")
+
+    def test_aim_loop_binds_before_optional_panels_and_panels_are_isolated(self):
+        build_aim = TEXT.split("local function buildAim(page, api)", 1)[1].split("function buildHudSettings(", 1)[0]
+        aim_bind_pos = build_aim.find('RS:BindToRenderStep("EnkaisyAimAssist"')
+        rcs_bind_pos = build_aim.find('RS:BindToRenderStep("EnkaisyRCS"')
+        tb_init_pos = build_aim.find("TB.init({")
+        kb_init_pos = build_aim.find("KB.init(og)")
+        self.assertGreater(aim_bind_pos, 0)
+        self.assertGreater(rcs_bind_pos, aim_bind_pos)
+        self.assertGreater(tb_init_pos, rcs_bind_pos, "TB.init must run after Aim/RCS BindToRenderStep")
+        self.assertGreater(kb_init_pos, rcs_bind_pos, "KB.init must run after Aim/RCS BindToRenderStep")
+        self.assertIn("pcall(function() TB.buildUI(tgt, nextOrder, refreshers) end)", build_aim)
+        self.assertIn("pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)", build_aim)
+        self.assertIn("pcall(function() KB.init(og) end)", build_aim)
 
     def test_keybinds_panel_overlay_and_reliable_tap(self):
         self.assertIn('Name = "EnkaisyKeybindsGui"', TEXT)

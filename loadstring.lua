@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.34: ЗАЩИТА ИНИЦИАЛИЗАЦИИ AIM + FOV И ИСПРАВЛЕНИЕ ЦВЕТОВ TRIGGERBOT: (1) исправлены оставшиеся несуществующие ключи палитры C.Bg/C.Bdr в панели настройки триггербота TB.init (теперь C.Win/C.Line); (2) циклы Aim (EnkaisyAimAssist) и RCS (EnkaisyRCS) привязываются ДО инициализации дополнительных панелей Triggerbot и Keybinds; (3) TB.buildUI, KB.buildUI, TB.init, KB.init и их перерисовка/выгрузка изолированы в pcall с предупреждением в консоль — любая ошибка в Triggerbot или Keybinds больше никогда не сможет остановить Aim или скрыть круг FOV.
 -- v4.7.33: KEYBINDS: НАСТРАИВАЕМЫЙ СПИСОК ФУНКЦИЙ + ИСПРАВЛЕНО НАЖАТИЕ: (1) исправлен баг с несуществующими ключами палитры C.Bg/C.Bdr (теперь C.Win/C.Line), из-за которого панель KEYBINDS падала при отрисовке и нажатии; (2) панель вынесена в отдельный верхний ScreenGui (DisplayOrder = 101) и использует надёжный обработчик касаний/кликов (InputBegan/InputEnded + Activated с защитой от двойного срабатывания), поэтому каждая функция в панели включается/выключается одним нажатием; (3) теперь можно добавлять и убирать любые из 12 функций (Aim, Trigger, ESP, RCS, Instant Aim, Target Lock, FOV Circle, Hitbox, Head Hitbox, Hitbox ESP, Tracers, Skeleton) как прямо на плавающей панели (кнопка «+» в шапке), так и в Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП, с сохранением списка и клавиш.
 -- v4.7.32: ИСПРАВЛЕН TRIGGERBOT (не стреляет по мёртвым/пропавшим целям) + KEYBINDS МЕНЮ: (1) в RIG.alive добавлена проверка Workspace, состояния HumanoidStateType.Dead, NaN и атрибутов Dead/IsDead; TB.release отпускает ровно тот же канал, что и нажимал (activeChannel), больше не шлёт лишний Click/Activated при отпускании и мгновенно прекращает стрельбу, если цель убита, пропала или умер сам игрок; (2) добавлена плавающая перетаскиваемая панель KEYBINDS (Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП) для быстрого включения Aim, Trigger, ESP и RCS одним касанием или горячей клавишей на клавиатуре.
 -- v4.7.31: TRIGGERBOT (КРУГ ВЫСТРЕЛА): новый триггербот в Aim → TRIGGERBOT — FIRE CIRCLE. Создаёт настраиваемый круг на экране (перемещение пальцем/мышью поверх кнопки выстрела и изменение размера 24…220 px прямо на экране или ползунком). Когда цель попадает в прицел (прямой луч + допуск в пикселях, с учётом Team check / Wall check / Ignore friends), триггербот посылает сигнал нажатия в этот круг (Auto: кнопка под кругом / Touch / Mouse / Tool; режимы Hold и Tap, задержка и удержание в мс).
@@ -103,7 +104,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.33" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.34" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -3310,10 +3311,10 @@ function TB.init(ctx)
 	-- Плавающая панель в режиме настройки положения и размера круга
 	local bar = new("Frame", {
 		Name = "EnkaisyTriggerBar", Size = O(304, 72), AnchorPoint = V2(0.5, 0),
-		Position = U(0.5, 0, 0, 14), BackgroundColor3 = C.Bg, BackgroundTransparency = 0.06,
+		Position = U(0.5, 0, 0, 14), BackgroundColor3 = C.Win, BackgroundTransparency = 0.06,
 		Visible = false, Active = true, ZIndex = 12,
 	}, og)
-	round(bar, 12) stroke(bar, C.Bdr, 0, 1)
+	round(bar, 12) stroke(bar, C.Line, 0, 1)
 	TB.barLabel = new("TextLabel", {
 		Size = U(1, -16, 0, 20), Position = O(8, 6), BackgroundTransparency = 1,
 		Text = "Круг триггербота", TextColor3 = C.W, FontFace = GB, TextSize = 11, Active = false,
@@ -4588,8 +4589,14 @@ local function buildAim(page, api)
 	table.insert(rcsSlaves, smoothCard)
 	table.insert(refreshers, paintRcs)
 
-	TB.buildUI(tgt, nextOrder, refreshers)
-	KB.buildUI(tgt, nextOrder, refreshers)
+	do
+		local ok, err = pcall(function() TB.buildUI(tgt, nextOrder, refreshers) end)
+		if not ok then warn("[Enkaisy] Triggerbot UI error: " .. tostring(err)) end
+	end
+	do
+		local ok, err = pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)
+		if not ok then warn("[Enkaisy] Keybinds UI error: " .. tostring(err)) end
+	end
 
 	section("TARGET LOCK")
 	chips({
@@ -5840,12 +5847,6 @@ local function buildAim(page, api)
 		if not A.Rcs then rcsReset() end
 		refreshAll(true)
 	end
-	TB.init({
-		og = og, SP = SP, getTargetPart = getTargetPart, eachTarget = eachTarget,
-		isVisible = isVisible, humModel = humModel, rayParams = rayParams,
-		menu = api and api.menu, isEditing = function() return editing end,
-	})
-	KB.init(og)
 
 	-- ===== Основной цикл =====
 	pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
@@ -6081,10 +6082,27 @@ local function buildAim(page, api)
 	-- выгрузка снимает шаг вместе с остальными соединениями модуля
 	table.insert(aconns, {Disconnect = function() pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end) end})
 
+	-- Дополнительные панели (Triggerbot и Keybinds) инициализируются ПОСЛЕ привязки циклов Aim/RCS и в pcall,
+	-- чтобы любая ошибка в них не могла остановить наводку или скрыть круг FOV.
+	do
+		local ok, err = pcall(function()
+			TB.init({
+				og = og, SP = SP, getTargetPart = getTargetPart, eachTarget = eachTarget,
+				isVisible = isVisible, humModel = humModel, rayParams = rayParams,
+				menu = api and api.menu, isEditing = function() return editing end,
+			})
+		end)
+		if not ok then warn("[Enkaisy] Triggerbot init error: " .. tostring(err)) end
+	end
+	do
+		local ok, err = pcall(function() KB.init(og) end)
+		if not ok then warn("[Enkaisy] Keybinds init error: " .. tostring(err)) end
+	end
+
 	return {
 		overlay = og,
 		preview = function(on) previewFov = on and true or false end,
-		cancelEdit = function() if editing then setEditing(false) end; TB.setMoving(false) end,
+		cancelEdit = function() if editing then setEditing(false) end; pcall(function() TB.setMoving(false) end) end,
 		refresh = function()
 			currentTarget = nil
 			V4.normalizeParts(A)
@@ -6092,13 +6110,13 @@ local function buildAim(page, api)
 			NX.dynR, NX.dynBack, NX.wasDyn, NX.cc = A.FovR, false, false, nil
 			NX.animReset()
 			refreshAll(false)
-			TB.drawPad()
-			KB.rebuildRows()
-			KB.refresh()
+			pcall(function() TB.drawPad() end)
+			pcall(function() KB.rebuildRows() end)
+			pcall(function() KB.refresh() end)
 		end,
 		destroy = function()
-			TB.stop()
-			KB.stop()
+			pcall(function() TB.stop() end)
+			pcall(function() KB.stop() end)
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end)
 			rcsReset()
