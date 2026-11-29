@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.40: IRTERCore ДЛЯ КРУГА ТРИГГЕРБОТА (TopOverlay / InGameUI / InWorld3D): контроллер IRTERCore теперь управляет не только FOV-кругом, но и кругом выстрела триггербота (TB.pad) в одном цикле RunService.RenderStepped без дубликатов и наложений. Добавлены методы IRTERCore:SetTriggerMode(mode), IRTERCore:GetTriggerMode(), IRTERCore:CycleTriggerMode(), IRTERCore:SetTriggerDisplayOrder(order), IRTERCore:SetTriggerWorldAnchor(anchor), IRTERCore:SetTriggerWorldPoint(pos), IRTERCore:SetAllModes(mode), а в Aim → TRIGGERBOT — FIRE CIRCLE вынесены настройки: Trigger display mode (TopOverlay / InGameUI / InWorld3D), Trigger UI order (-100…200), Trigger 3D anchor (Character / Camera / WorldPoint), Trigger 3D dist (st), Trigger 3D scale, кнопка Pin trigger 3D circle и строка статуса слоя; в Keybinds добавлен быстрый переключатель Trigger Mode.
 -- v4.7.39: УЛУЧШЕНИЕ ИНТЕРФЕЙСА (UIPlus): (1) интерактивные бейджи быстрого переключения ESP / AIM / TB прямо в шапке окна (включение в одно касание с зелёным индикатором C.On и подсветкой рамки, без наложения даже при минимальной ширине 440 px); (2) система плавных всплывающих уведомлений UIPlus.toast (показывает смену режима IRTERCore, быстрые переключения из шапки и панели KEYBINDS, не перехватывая клики); (3) кнопка мгновенной очистки «×» внутри строки поиска (удобно на телефоне); (4) боковая панель с акцентной левой полосой активной вкладки и зелёными индикаторами активных разделов (ESP / Aim / FOV / Hitbox); (5) живая статусная точка на свёрнутой кнопке-логотипе, разделитель и сводка активных модулей в шапке страницы; (6) тактильный отклик ползунков (подсвечиваемая пилюля значения + увеличение бегунка при перетаскивании) и тонкие контуры у пилюль cycleCard.
 -- v4.7.38: КОМПЛЕКСНОЕ УЛУЧШЕНИЕ СТАБИЛЬНОСТИ И ФУНКЦИОНАЛЬНОСТИ ВСЕХ МОДУЛЕЙ: (1) ESP: исправлен расчёт высоты маркера далёкой цели (раньше b.Y - a.Y уходил в минус и рамка сжималась до 3 px), убрана утечка слотов Highlight при выходе/респавне игрока (полная зачистка esp в untrack и авто-очистка покинувших Workspace моделей в frame), самовосстановление o.root/o.hum, O(1)-раскраска нового персонажа в dohl и повторная проверка друзей через 20 с при сетевом сбое IsFriendsWith; (2) Aim Assist: 3-шаговый пробивной WallCheck (NX.rayVisible + IgnoreWater = true — пропускает невидимые неколлизионные барьеры, аксессуары и трупы, не пробивает стены), сброс цели при смерти игрока, защита камеры от NaN/Inf и очистка rayParams на CharacterRemoving; (3) RCS: истечение импульсов rcsPulses прямо в rcsStep и авто-сброс rcsCorr/rcsRef — отдача больше не «залипает» после последнего выстрела; (4) Hitbox ESP: мгновенное затухание при смерти цели; (5) Keybinds + IRTERCore: добавлена 13-я функция «Circle Mode» для смены режима круга (TopOverlay / InGameUI / InWorld3D) в одно касание или клавишей, плюс чистая выгрузка _G.IRTERCore и отмена отложенного сохранения после stop().
 -- v4.7.37: IRTERCore — РЕЖИМЫ ОТОБРАЖЕНИЯ КРУГА: добавлен модульный контроллер IRTERCore (и _G.IRTERCore) с методом IRTERCore:SetMode(mode) и циклом RunService.RenderStepped для чистого переключения круга без наложений и дубликатов между 3 режимами: (1) TopOverlay — поверх всех интерфейсов (ScreenGui с DisplayOrder = 2147483647 и IgnoreGuiInset = true); (2) InGameUI — внутри игрового интерфейса с управляемым DisplayOrder (-100…200, над или под игровыми кнопками); (3) InWorld3D — в 3D-пространстве Workspace (Part + двусторонний SurfaceGui с AlwaysOnTop = false, перекрывается стенами и объектами игры, привязка к Character / Camera / WorldPoint). Настройки вынесены в вкладку FOV → DISPLAY MODE (IRTERCORE).
@@ -109,7 +110,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.39" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.40" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -514,6 +515,8 @@ Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
 TbEnabled = false, TbShowPad = true, TbPadX = 0.86, TbPadY = 0.72, TbPadSize = 76,
 TbDelay = 0.04, TbHold = 0.08, TbRadius = 14, TbMode = "Hold", TbSignal = "Auto",
 TbNeedTool = false, TbSkipShield = true,
+-- v4.7.40 IRTERCore для круга триггербота: режим отображения (TopOverlay / InGameUI / InWorld3D) и параметры слоёв/3D
+TbRenderMode = "TopOverlay", TbUiOrder = 0, TbWorldAnchor = "Character", TbWorldDist = 12, TbWorldScale = 1,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
 TargetLock = false,
 -- Радиусы областей — в ПИКСЕЛЯХ экрана: FovR — радиус круга (область выбора цели),
@@ -1032,6 +1035,11 @@ if not table.find({"Hold", "Tap"}, AIMCFG.TbMode) then AIMCFG.TbMode = "Hold" en
 if not table.find({"Auto", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal) then AIMCFG.TbSignal = "Auto" end
 if type(AIMCFG.TbNeedTool) ~= "boolean" then AIMCFG.TbNeedTool = false end
 if type(AIMCFG.TbSkipShield) ~= "boolean" then AIMCFG.TbSkipShield = true end
+if not table.find({"TopOverlay", "InGameUI", "InWorld3D"}, AIMCFG.TbRenderMode) then AIMCFG.TbRenderMode = "TopOverlay" end
+AIMCFG.TbUiOrder = math.clamp(math.floor((tonumber(AIMCFG.TbUiOrder) or 0) + 0.5), -100, 200)
+if not table.find({"Character", "Camera", "WorldPoint"}, AIMCFG.TbWorldAnchor) then AIMCFG.TbWorldAnchor = "Character" end
+AIMCFG.TbWorldDist = math.clamp(tonumber(AIMCFG.TbWorldDist) or 12, 2, 80)
+AIMCFG.TbWorldScale = math.clamp(tonumber(AIMCFG.TbWorldScale) or 1, 0.2, 3)
 if not table.find({"TopOverlay", "InGameUI", "InWorld3D"}, AIMCFG.FovRenderMode) then AIMCFG.FovRenderMode = "TopOverlay" end
 AIMCFG.FovUiOrder = math.clamp(math.floor((tonumber(AIMCFG.FovUiOrder) or 0) + 0.5), -100, 200)
 if not table.find({"Character", "Camera", "WorldPoint"}, AIMCFG.FovWorldAnchor) then AIMCFG.FovWorldAnchor = "Character" end
@@ -2937,6 +2945,11 @@ helpUI.info = {
  ["Signal method"] = {"Как посылать сигнал в круг: Auto сам выбирает лучший способ, Touch/Mouse кликают по координатам круга, Gui нажимает кнопку под кругом, Tool активирует оружие.", "How to send the fire signal to the circle: Auto picks the best method, Touch/Mouse click the circle coordinates, Gui triggers the button under the circle, Tool activates the equipped weapon."},
  ["Require weapon (Tool)"] = {"Стрелять только когда в руках персонажа экипирован Tool (оружие). Убирает случайные клики в лобби и без оружия.", "Fire only when a Tool (weapon) is equipped in your character. Prevents accidental clicks in lobbies or unarmed."},
  ["Skip ForceField"] = {"Игнорировать цели под защитным щитом ForceField (не тратит патроны на неуязвимых при спавне).", "Ignore targets protected by a ForceField shield so triggerbot does not waste ammo on spawn-protected players."},
+ ["Trigger display mode"] = {"Режим отображения круга триггербота (IRTERCore): TopOverlay — поверх всех меню (максимальный DisplayOrder), InGameUI — внутри HUD игры с управляемым DisplayOrder, InWorld3D — в 3D-пространстве Workspace (перекрывается стенами).", "Triggerbot fire circle display mode (IRTERCore): TopOverlay renders above all menus (max DisplayOrder), InGameUI renders inside game HUD with controllable DisplayOrder, InWorld3D renders in 3D Workspace occluded by walls."},
+ ["Trigger UI order"] = {"Порядок слоя DisplayOrder для круга триггербота в режиме InGameUI (-100…200): отрицательные значения — под кнопками игры, положительные — над ними.", "DisplayOrder layer for the triggerbot circle in InGameUI mode (-100 to 200): negative values sit under game buttons, positive values above them."},
+ ["Trigger 3D anchor"] = {"К чему привязывается 3D-круг триггербота в режиме InWorld3D: Character — к персонажу, Camera — перед камерой по направлению круга, WorldPoint — к зафиксированной точке в мире.", "Where the 3D triggerbot circle anchors in InWorld3D mode: Character follows your character, Camera sits in front of the camera, WorldPoint stays pinned at a world position."},
+ ["Trigger 3D dist (st)"] = {"Дистанция до 3D-круга триггербота перед камерой в студах (режим InWorld3D).", "Distance to the 3D triggerbot circle in front of the camera in studs (InWorld3D mode)."},
+ ["Trigger 3D scale"] = {"Масштаб 3D-круга триггербота в пространстве Workspace (0.2×…3.0×).", "Scale multiplier of the 3D triggerbot circle in Workspace (0.2x–3.0x)."},
  ["Keybinds menu"] = {"Показывает компактную перетаскиваемую панель поверх игры: можно добавлять и убирать любые функции и включать их одним нажатием прямо на панели.", "Shows a compact draggable floating panel on screen: add or remove any features and tap them to toggle on or off."},
  ["Keybinds scale"] = {"Общий масштаб плавающей панели KEYBINDS вместе со шрифтом и кнопками (65…160%).", "Overall scale of the floating KEYBINDS panel including text and buttons (65–160%)."},
  ["Keybinds width (px)"] = {"Ширина плавающей панели KEYBINDS в пикселях (130…340 px). Также меняется перетаскиванием правого нижнего угла панели.", "Width of the floating KEYBINDS panel in pixels (130–340 px). Can also be adjusted by dragging the panel's bottom-right corner."},
@@ -3522,12 +3535,7 @@ function TB.drawPad()
 	local pad = TB.pad
 	if not (pad and pad.Parent) then return end
 	local show = TB.moving or (AIMCFG.TbEnabled and AIMCFG.TbShowPad)
-	setp(pad, "Visible", show)
-	if not show then return end
 	local d = math.clamp(math.floor(AIMCFG.TbPadSize + 0.5), 24, 220)
-	setp(pad, "Size", O(d, d))
-	setp(pad, "Position", S(AIMCFG.TbPadX, AIMCFG.TbPadY))
-	setp(pad, "Active", TB.moving)
 	local colC, fillA, thick, tag
 	if TB.moving then
 		colC, fillA, thick, tag = Color3.fromRGB(60, 215, 255), 0.72, 3, "DRAG"
@@ -3538,15 +3546,26 @@ function TB.drawPad()
 	else
 		colC, fillA, thick, tag = Color3.fromRGB(255, 195, 65), 0.84, 2, "TB"
 	end
-	setp(pad, "BackgroundColor3", colC)
-	setp(pad, "BackgroundTransparency", fillA)
-	if TB.padStroke then
-		setp(TB.padStroke, "Color", colC)
-		setp(TB.padStroke, "Thickness", thick)
-	end
-	if TB.padLbl then
-		setp(TB.padLbl, "Text", tag)
-		setp(TB.padLbl, "TextColor3", colC)
+	if IRTERCore and IRTERCore.tbBound then
+		IRTERCore:UpdateTriggerState(show, AIMCFG.TbPadX, AIMCFG.TbPadY, d, colC, fillA, thick, tag, TB.moving)
+		IRTERCore:RenderTrigger(0)
+	else
+		setp(pad, "Visible", show)
+		if show then
+			setp(pad, "Size", O(d, d))
+			setp(pad, "Position", S(AIMCFG.TbPadX, AIMCFG.TbPadY))
+			setp(pad, "Active", TB.moving)
+			setp(pad, "BackgroundColor3", colC)
+			setp(pad, "BackgroundTransparency", fillA)
+			if TB.padStroke then
+				setp(TB.padStroke, "Color", colC)
+				setp(TB.padStroke, "Thickness", thick)
+			end
+			if TB.padLbl then
+				setp(TB.padLbl, "Text", tag)
+				setp(TB.padLbl, "TextColor3", colC)
+			end
+		end
 	end
 	if TB.moving then TB.paintBar() end
 end
@@ -3810,6 +3829,9 @@ function TB.init(ctx)
 	end))
 	table.insert(TB.conns, bDone.Activated:Connect(function() TB.setMoving(false) end))
 	TB.bar = bar
+	if IRTERCore and IRTERCore.BindTrigger then
+		pcall(function() IRTERCore:BindTrigger(pad, TB.padStroke, TB.padLbl, ctx.playerGui) end)
+	end
 	TB.drawPad()
 	TB.updateStatus(true)
 end
@@ -3819,6 +3841,9 @@ function TB.stop()
 	TB.moving = false
 	TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked = nil, nil, nil, false
 	TB.heldBtn, TB.activeChannel, TB.mouseSub = nil, nil, nil
+	if IRTERCore and IRTERCore.UnbindTrigger then
+		pcall(function() IRTERCore:UnbindTrigger() end)
+	end
 	if TB.dragMoveFn then dragMoves[TB.dragMoveFn] = nil end
 	if TB.dragEndFn then dragEnds[TB.dragEndFn] = nil end
 	for _, c in TB.conns do pcall(function() c:Disconnect() end) end
@@ -3964,6 +3989,19 @@ KB.ITEMS = {
 		toggle = function()
 			local core = _G.IRTERCore
 			if core then core:CycleMode() end
+			KB.refresh()
+			saveSoon()
+		end,
+	},
+	{
+		id = "TbCircleMode", label = "Trigger Layer",
+		get = function()
+			local core = _G.IRTERCore
+			return core ~= nil and core:GetTriggerMode() ~= "TopOverlay"
+		end,
+		toggle = function()
+			local core = _G.IRTERCore
+			if core then core:CycleTriggerMode() end
 			KB.refresh()
 			saveSoon()
 		end,
@@ -4374,7 +4412,7 @@ function KB.init(og)
 			local bound = KB.getKey(item.id)
 			if bound ~= "" and bound == name then
 				item.toggle()
-				if item.id ~= "CircleMode" then
+				if item.id ~= "CircleMode" and item.id ~= "TbCircleMode" then
 					local onNow = item.get()
 					UIPlus.toast(item.label .. " " .. (onNow and "ON" or "OFF"), "Keybind: " .. name, onNow and "on" or "off")
 				end
@@ -4433,6 +4471,36 @@ IRTERCore = {
 		radius = 120,
 		vp = V2(1280, 720),
 		color = C.W,
+	},
+	-- v4.7.40: состояние и слои круга триггербота (TopOverlay / InGameUI / InWorld3D)
+	tbMode = "TopOverlay",
+	tbBound = false,
+	tbTopGui = nil,
+	tbInGameGui = nil,
+	tbPad = nil,
+	tbPadStroke = nil,
+	tbPadLbl = nil,
+	tbWorldPart = nil,
+	tbWorldFront = nil,
+	tbWorldBack = nil,
+	tbWorldFrontStroke = nil,
+	tbWorldBackStroke = nil,
+	tbWorldFrontLbl = nil,
+	tbWorldBackLbl = nil,
+	tbWorldPoint = nil,
+	tbListeners = {},
+	tbStatusLbl = nil,
+	tbRefreshUI = nil,
+	tbState = {
+		visible = false,
+		x = 0.86,
+		y = 0.72,
+		size = 76,
+		color = Color3.fromRGB(255, 195, 65),
+		fillAlpha = 0.84,
+		thick = 2,
+		tag = "TB",
+		moving = false,
 	},
 }
 _G.IRTERCore = IRTERCore
@@ -4804,6 +4872,7 @@ function IRTERCore:Init(cfg)
 	self.inited = true
 	self.renderConn = RS.RenderStepped:Connect(function(dt)
 		pcall(function() self:Render(dt) end)
+		pcall(function() self:RenderTrigger(dt) end)
 	end)
 	self:SetMode(AIMCFG.FovRenderMode or "TopOverlay", true)
 end
@@ -4815,6 +4884,7 @@ function IRTERCore:Stop()
 	end
 	self.inited = false
 	self:HideAll()
+	self:UnbindTrigger()
 	if self.worldPart then
 		pcall(function() self.worldPart:Destroy() end)
 		self.worldPart = nil
@@ -4831,6 +4901,390 @@ function IRTERCore:Stop()
 	end
 	self.fov, self.fovStroke, self.isEditing = nil, nil, nil
 	table.clear(self.listeners)
+end
+
+-- ===== v4.7.40 IRTERCore: режимы отображения круга триггербота (TopOverlay / InGameUI / InWorld3D) =====
+function IRTERCore:GetTriggerMode()
+	return self.tbMode
+end
+
+function IRTERCore:OnTriggerModeChanged(fn)
+	if type(fn) ~= "function" then return function() end end
+	self.tbListeners[fn] = true
+	return function() self.tbListeners[fn] = nil end
+end
+
+function IRTERCore:UpdateTriggerStatus()
+	local lbl = self.tbStatusLbl
+	if not (lbl and lbl.Parent) then return end
+	local mode = self.tbMode
+	local detail
+	if mode == "TopOverlay" then
+		detail = "DisplayOrder: MAX · поверх всех меню"
+	elseif mode == "InGameUI" then
+		detail = string.format("DisplayOrder: %d · уровень HUD игры", AIMCFG.TbUiOrder or 0)
+	else
+		detail = string.format("3D Workspace · якорь: %s · перекрывается стенами", tostring(AIMCFG.TbWorldAnchor or "Character"))
+	end
+	lbl.Text = string.format("IRTERCore (Trigger): %s (%s)", mode, detail)
+end
+
+function IRTERCore:EnsureTriggerWorld3D()
+	if self.tbWorldPart then return end
+	local part = new("Part", {
+		Name = "IRTERCore_WorldTriggerCircle",
+		Size = Vector3.new(3, 3, 0.05),
+		Anchored = true,
+		CanCollide = false,
+		CanTouch = false,
+		CanQuery = false,
+		CastShadow = false,
+		Transparency = 1,
+	})
+	self.tbWorldPart = part
+
+	local function makeFace(faceEnum, tag)
+		local sg = new("SurfaceGui", {
+			Name = tag,
+			Face = faceEnum,
+			AlwaysOnTop = false,
+			LightInfluence = 0,
+			ClipsDescendants = false,
+			SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
+			PixelsPerStud = 64,
+			Enabled = true,
+		}, part)
+		local fr = new("Frame", {
+			Name = "TriggerRing",
+			AnchorPoint = V2(0.5, 0.5),
+			Position = S(0.5, 0.5),
+			Size = S(0.92, 0.92),
+			BackgroundColor3 = Color3.fromRGB(255, 195, 65),
+			BackgroundTransparency = 0.84,
+			BorderSizePixel = 0,
+			Active = false,
+		}, sg)
+		new("UICorner", {CornerRadius = UDim.new(0.5, 0)}, fr)
+		local st = stroke(fr, Color3.fromRGB(255, 195, 65), 0.1, 3)
+		local lb = new("TextLabel", {
+			Size = S(1, 1), BackgroundTransparency = 1, Text = "TB",
+			TextColor3 = Color3.fromRGB(255, 195, 65), FontFace = GB, TextScaled = true, Active = false,
+		}, fr)
+		return fr, st, lb
+	end
+
+	self.tbWorldFront, self.tbWorldFrontStroke, self.tbWorldFrontLbl = makeFace(Enum.NormalId.Front, "FrontTriggerCircle")
+	self.tbWorldBack, self.tbWorldBackStroke, self.tbWorldBackLbl = makeFace(Enum.NormalId.Back, "BackTriggerCircle")
+end
+
+function IRTERCore:HideTriggerAll()
+	if self.tbPad then setp(self.tbPad, "Visible", false) end
+	if self.tbTopGui and self.tbTopGui.Enabled then self.tbTopGui.Enabled = false end
+	if self.tbInGameGui and self.tbInGameGui.Enabled then self.tbInGameGui.Enabled = false end
+	if self.tbWorldPart and self.tbWorldPart.Parent ~= nil then
+		self.tbWorldPart.Parent = nil
+	end
+end
+
+function IRTERCore:SetTriggerMode(mode, silent)
+	local norm = self:NormalizeMode(mode)
+	if not norm then
+		return false, "Unknown IRTERCore trigger mode: " .. tostring(mode)
+	end
+	local prev = self.tbMode
+	self:HideTriggerAll()
+	self.tbMode = norm
+	AIMCFG.TbRenderMode = norm
+
+	if self.tbBound then
+		if norm == "TopOverlay" then
+			if self.tbTopGui then
+				self.tbTopGui.DisplayOrder = self.TOP_DISPLAY_ORDER
+				self.tbTopGui.IgnoreGuiInset = true
+				self.tbTopGui.Enabled = true
+				if self.tbPad and self.tbPad.Parent ~= self.tbTopGui then
+					self.tbPad.Parent = self.tbTopGui
+				end
+			end
+		elseif norm == "InGameUI" then
+			if self.tbInGameGui then
+				self.tbInGameGui.DisplayOrder = math.clamp(math.floor((tonumber(AIMCFG.TbUiOrder) or 0) + 0.5), -100, 200)
+				self.tbInGameGui.IgnoreGuiInset = true
+				self.tbInGameGui.Enabled = true
+				if self.tbPad and self.tbPad.Parent ~= self.tbInGameGui then
+					self.tbPad.Parent = self.tbInGameGui
+				end
+			end
+		elseif norm == "InWorld3D" then
+			self:EnsureTriggerWorld3D()
+			if AIMCFG.TbWorldAnchor == "WorldPoint" and not self.tbWorldPoint then
+				self.tbWorldPoint = self:CaptureDefaultWorldPoint()
+			end
+		end
+		self:RenderTrigger(0)
+	end
+
+	self:UpdateTriggerStatus()
+	if prev ~= norm and not silent then
+		for fn in self.tbListeners do
+			pcall(fn, norm, prev)
+		end
+	end
+	if self.tbRefreshUI and not silent then
+		pcall(self.tbRefreshUI)
+	end
+	if KB and KB.refresh and not silent then
+		pcall(KB.refresh)
+	end
+	if prev ~= norm and not silent then
+		UIPlus.toast("Trigger Circle: " .. norm, norm == "TopOverlay" and "Поверх всех интерфейсов" or norm == "InGameUI" and ("DisplayOrder: " .. tostring(AIMCFG.TbUiOrder or 0)) or ("3D Workspace · " .. tostring(AIMCFG.TbWorldAnchor or "Character")), "accent")
+	end
+	return true, norm
+end
+
+function IRTERCore:CycleTriggerMode()
+	local idx = table.find(self.MODES, self.tbMode) or 1
+	local nextMode = self.MODES[idx % #self.MODES + 1]
+	return self:SetTriggerMode(nextMode)
+end
+
+function IRTERCore:SetAllModes(mode, silent)
+	local ok1, r1 = self:SetMode(mode, silent)
+	local ok2, r2 = self:SetTriggerMode(mode, silent)
+	return ok1 and ok2, r1 or r2
+end
+
+function IRTERCore:SetTriggerDisplayOrder(order)
+	local val = math.clamp(math.floor((tonumber(order) or 0) + 0.5), -100, 200)
+	AIMCFG.TbUiOrder = val
+	if self.tbInGameGui then
+		self.tbInGameGui.DisplayOrder = val
+	end
+	self:UpdateTriggerStatus()
+	return val
+end
+
+function IRTERCore:SetTriggerWorldAnchor(anchor)
+	if not table.find(self.ANCHORS, anchor) then return false end
+	AIMCFG.TbWorldAnchor = anchor
+	if anchor == "WorldPoint" and not self.tbWorldPoint then
+		self.tbWorldPoint = self:CaptureDefaultWorldPoint()
+	end
+	self:UpdateTriggerStatus()
+	if self.tbBound and self.tbMode == "InWorld3D" then
+		self:RenderTrigger(0)
+	end
+	return true
+end
+
+function IRTERCore:SetTriggerWorldPoint(pos)
+	if typeof(pos) == "Vector3" then
+		self.tbWorldPoint = pos
+	else
+		self.tbWorldPoint = self:CaptureDefaultWorldPoint()
+	end
+	AIMCFG.TbWorldAnchor = "WorldPoint"
+	self:UpdateTriggerStatus()
+	if self.tbBound and self.tbMode == "InWorld3D" then
+		self:RenderTrigger(0)
+	end
+	return self.tbWorldPoint
+end
+
+function IRTERCore:UpdateTriggerState(visible, x, y, size, color, fillAlpha, thick, tag, moving)
+	local st = self.tbState
+	if visible ~= nil then st.visible = visible and true or false end
+	if x then st.x = x end
+	if y then st.y = y end
+	if size then st.size = size end
+	if color then st.color = color end
+	if fillAlpha ~= nil then st.fillAlpha = fillAlpha end
+	if thick ~= nil then st.thick = thick end
+	if tag ~= nil then st.tag = tag end
+	if moving ~= nil then st.moving = moving and true or false end
+end
+
+function IRTERCore:RenderTrigger(_dt)
+	if not self.tbBound then return end
+	local st = self.tbState
+	local A = AIMCFG
+	local col = st.color or Color3.fromRGB(255, 195, 65)
+	local fillA = st.fillAlpha ~= nil and st.fillAlpha or 0.84
+	local thick = st.thick or 2
+	local tag = st.tag or "TB"
+	local activeMode = st.moving and "TopOverlay" or self.tbMode
+
+	if activeMode == "TopOverlay" or activeMode == "InGameUI" then
+		if self.tbWorldPart and self.tbWorldPart.Parent ~= nil then
+			self.tbWorldPart.Parent = nil
+		end
+		local activeGui = activeMode == "TopOverlay" and self.tbTopGui or self.tbInGameGui
+		local otherGui = activeMode == "TopOverlay" and self.tbInGameGui or self.tbTopGui
+		if otherGui and otherGui.Enabled then otherGui.Enabled = false end
+		if activeGui then
+			if not activeGui.Enabled then activeGui.Enabled = true end
+			if self.tbPad and self.tbPad.Parent ~= activeGui then
+				self.tbPad.Parent = activeGui
+			end
+		end
+		if self.tbPad then
+			setp(self.tbPad, "Visible", st.visible)
+			if st.visible then
+				local d = math.clamp(math.floor((st.size or A.TbPadSize or 76) + 0.5), 24, 220)
+				setp(self.tbPad, "Size", O(d, d))
+				setp(self.tbPad, "Position", S(st.x or A.TbPadX, st.y or A.TbPadY))
+				setp(self.tbPad, "Active", st.moving)
+				setp(self.tbPad, "BackgroundColor3", col)
+				setp(self.tbPad, "BackgroundTransparency", fillA)
+				if self.tbPadStroke then
+					setp(self.tbPadStroke, "Color", col)
+					setp(self.tbPadStroke, "Thickness", thick)
+				end
+				if self.tbPadLbl then
+					setp(self.tbPadLbl, "Text", tag)
+					setp(self.tbPadLbl, "TextColor3", col)
+				end
+			end
+		end
+		return
+	end
+
+	-- Режим InWorld3D: 2D-слои триггера выключены, круг отображается в 3D-пространстве Workspace
+	if self.tbPad then setp(self.tbPad, "Visible", false) end
+	if self.tbTopGui and self.tbTopGui.Enabled then self.tbTopGui.Enabled = false end
+	if self.tbInGameGui and self.tbInGameGui.Enabled then self.tbInGameGui.Enabled = false end
+
+	if not st.visible then
+		if self.tbWorldPart and self.tbWorldPart.Parent ~= nil then
+			self.tbWorldPart.Parent = nil
+		end
+		return
+	end
+
+	self:EnsureTriggerWorld3D()
+	local part = self.tbWorldPart
+	local cam = Workspace.CurrentCamera
+	if not (part and cam) then return end
+
+	local anchor = A.TbWorldAnchor or "Character"
+	local scale = math.clamp(tonumber(A.TbWorldScale) or 1, 0.2, 3)
+	local dist = math.clamp(tonumber(A.TbWorldDist) or 12, 2, 80)
+	local dPx = math.clamp(tonumber(st.size) or A.TbPadSize or 76, 24, 220)
+	local pos, diam
+
+	if anchor == "Camera" then
+		local vp = cam.ViewportSize
+		local sx = math.max(1, vp.X) * (st.x or A.TbPadX)
+		local sy = math.max(1, vp.Y) * (st.y or A.TbPadY)
+		local ray = cam:ViewportPointToRay(sx, sy)
+		pos = ray.Origin + ray.Direction.Unit * dist
+		local vpH = math.max(1, vp.Y)
+		local halfFov = math.rad(math.clamp(tonumber(cam.FieldOfView) or 70, 20, 120)) * 0.5
+		local studsPerPx = (2 * dist * math.tan(halfFov)) / vpH
+		diam = math.clamp(dPx * studsPerPx * scale, 0.4, 80)
+	elseif anchor == "WorldPoint" then
+		pos = self.tbWorldPoint or self:CaptureDefaultWorldPoint()
+		self.tbWorldPoint = pos
+		diam = math.clamp((dPx / 26) * scale, 0.9, 36)
+	else
+		local ch = LP.Character
+		local root = ch and (ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChild("Head") or ch.PrimaryPart)
+		if root and root:IsA("BasePart") then
+			pos = root.Position + Vector3.new(0, 0.4, 0)
+		else
+			pos = cam.CFrame.Position + cam.CFrame.LookVector * dist
+		end
+		diam = math.clamp((dPx / 26) * scale, 0.9, 36)
+	end
+
+	local camPos = cam.CFrame.Position
+	local cf = (camPos - pos).Magnitude > 0.05 and CFrame.lookAt(pos, camPos) or CFrame.new(pos)
+	part.Size = Vector3.new(diam, diam, 0.05)
+	part.CFrame = cf
+	if part.Parent ~= Workspace then
+		part.Parent = Workspace
+	end
+
+	local stroke3D = math.clamp(thick * 2.2, 1.5, 16)
+	if self.tbWorldFront then
+		setp(self.tbWorldFront, "BackgroundColor3", col)
+		setp(self.tbWorldFront, "BackgroundTransparency", fillA)
+	end
+	if self.tbWorldBack then
+		setp(self.tbWorldBack, "BackgroundColor3", col)
+		setp(self.tbWorldBack, "BackgroundTransparency", fillA)
+	end
+	if self.tbWorldFrontStroke then
+		setp(self.tbWorldFrontStroke, "Color", col)
+		setp(self.tbWorldFrontStroke, "Thickness", stroke3D)
+	end
+	if self.tbWorldBackStroke then
+		setp(self.tbWorldBackStroke, "Color", col)
+		setp(self.tbWorldBackStroke, "Thickness", stroke3D)
+	end
+	if self.tbWorldFrontLbl then
+		setp(self.tbWorldFrontLbl, "Text", tag)
+		setp(self.tbWorldFrontLbl, "TextColor3", col)
+	end
+	if self.tbWorldBackLbl then
+		setp(self.tbWorldBackLbl, "Text", tag)
+		setp(self.tbWorldBackLbl, "TextColor3", col)
+	end
+end
+
+function IRTERCore:BindTrigger(pad, padStroke, padLbl, playerGui)
+	self:UnbindTrigger()
+	local pg = playerGui or LP:WaitForChild("PlayerGui")
+	self.tbPad = pad
+	self.tbPadStroke = padStroke
+	self.tbPadLbl = padLbl
+
+	local tbTop = new("ScreenGui", {
+		Name = "IRTERCore_TriggerTopOverlay",
+		ResetOnSpawn = false,
+		DisplayOrder = self.TOP_DISPLAY_ORDER,
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Enabled = false,
+	}, pg)
+	pcall(function() tbTop.ScreenInsets = Enum.ScreenInsets.None end)
+	self.tbTopGui = tbTop
+
+	local tbInGame = new("ScreenGui", {
+		Name = "IRTERCore_TriggerInGameUI",
+		ResetOnSpawn = false,
+		DisplayOrder = math.clamp(math.floor((tonumber(AIMCFG.TbUiOrder) or 0) + 0.5), -100, 200),
+		IgnoreGuiInset = true,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+		Enabled = false,
+	}, pg)
+	pcall(function() tbInGame.ScreenInsets = Enum.ScreenInsets.None end)
+	self.tbInGameGui = tbInGame
+
+	self.tbBound = true
+	self:SetTriggerMode(AIMCFG.TbRenderMode or "TopOverlay", true)
+end
+
+function IRTERCore:UnbindTrigger()
+	self.tbBound = false
+	self:HideTriggerAll()
+	if self.tbWorldPart then
+		pcall(function() self.tbWorldPart:Destroy() end)
+		self.tbWorldPart = nil
+	end
+	self.tbWorldFront, self.tbWorldBack = nil, nil
+	self.tbWorldFrontStroke, self.tbWorldBackStroke = nil, nil
+	self.tbWorldFrontLbl, self.tbWorldBackLbl = nil, nil
+	if self.tbTopGui then
+		pcall(function() self.tbTopGui:Destroy() end)
+		self.tbTopGui = nil
+	end
+	if self.tbInGameGui then
+		pcall(function() self.tbInGameGui:Destroy() end)
+		self.tbInGameGui = nil
+	end
+	self.tbPad, self.tbPadStroke, self.tbPadLbl = nil, nil, nil
+	table.clear(self.tbListeners)
 end
 
 -- ===== Aim assist (встроен в меню: папки Aim / Targets / Hitbox / FOV) =====
@@ -7146,9 +7600,20 @@ local function buildAim(page, api)
 	-- чтобы любая ошибка в них не могла остановить наводку или скрыть круг FOV.
 	do
 		local ok, err = pcall(function()
+			IRTERCore:Init({
+				fov = fov, fovStroke = fovStroke,
+				playerGui = LP:WaitForChild("PlayerGui"),
+				isEditing = function() return editing end,
+			})
+		end)
+		if not ok then warn("[Enkaisy] IRTERCore init error: " .. tostring(err)) end
+	end
+	do
+		local ok, err = pcall(function()
 			TB.init({
 				og = og, SP = SP, getTargetPart = getTargetPart, eachTarget = eachTarget,
 				isVisible = isVisible, humModel = humModel, rayParams = rayParams,
+				playerGui = LP:WaitForChild("PlayerGui"),
 				menu = api and api.menu, isEditing = function() return editing end,
 				isAllowedTarget = function(model)
 					if not (model and model:IsA("Model") and model ~= LP.Character) then return false end
@@ -7162,16 +7627,6 @@ local function buildAim(page, api)
 			})
 		end)
 		if not ok then warn("[Enkaisy] Triggerbot init error: " .. tostring(err)) end
-	end
-	do
-		local ok, err = pcall(function()
-			IRTERCore:Init({
-				fov = fov, fovStroke = fovStroke,
-				playerGui = LP:WaitForChild("PlayerGui"),
-				isEditing = function() return editing end,
-			})
-		end)
-		if not ok then warn("[Enkaisy] IRTERCore init error: " .. tostring(err)) end
 	end
 	do
 		local ok, err = pcall(function() KB.init(og) end)
@@ -7492,6 +7947,96 @@ function TB.buildUI(page, nextOrder, refreshers)
 	end)
 	table.insert(slaves, sigCard)
 	table.insert(paints, paintSig)
+
+	-- v4.7.40 IRTERCore: режим отображения круга триггербота (TopOverlay / InGameUI / InWorld3D)
+	local tbOrderCard, tbAnchorCard, tbDistCard, tbScaleCard, tbPinBtn
+	local function paintTbLayerVis()
+		local mode = IRTERCore:GetTriggerMode()
+		if tbOrderCard then tbOrderCard.Visible = (mode == "InGameUI") end
+		local is3D = (mode == "InWorld3D")
+		if tbAnchorCard then tbAnchorCard.Visible = is3D end
+		if tbDistCard then tbDistCard.Visible = is3D and (A.TbWorldAnchor == "Camera") end
+		if tbScaleCard then tbScaleCard.Visible = is3D end
+		if tbPinBtn then tbPinBtn.Visible = is3D end
+		IRTERCore:UpdateTriggerStatus()
+	end
+
+	local tbModeCard, paintTbMode = cycleCard(page, "Trigger display mode", nextOrder(),
+		function() return IRTERCore:GetTriggerMode() end,
+		function()
+			IRTERCore:CycleTriggerMode()
+			paintTbLayerVis()
+			saveSoon()
+		end)
+	table.insert(slaves, tbModeCard)
+	table.insert(paints, paintTbMode)
+
+	local paintTbOrder
+	tbOrderCard, paintTbOrder = sliderCard(page, "Trigger UI order", nextOrder(), -100, 200,
+		function() return A.TbUiOrder end,
+		function(v) IRTERCore:SetTriggerDisplayOrder(v) end,
+		function(v) return tostring(math.floor(v + 0.5)) end, 5)
+	table.insert(slaves, tbOrderCard)
+	table.insert(paints, paintTbOrder)
+
+	local paintTbAnchor
+	tbAnchorCard, paintTbAnchor = cycleCard(page, "Trigger 3D anchor", nextOrder(),
+		function() return A.TbWorldAnchor end,
+		function()
+			local order = IRTERCore.ANCHORS
+			local nextA = order[(table.find(order, A.TbWorldAnchor) or 1) % #order + 1]
+			IRTERCore:SetTriggerWorldAnchor(nextA)
+			paintTbLayerVis()
+			saveSoon()
+		end)
+	table.insert(slaves, tbAnchorCard)
+	table.insert(paints, paintTbAnchor)
+
+	local paintTbDist
+	tbDistCard, paintTbDist = sliderCard(page, "Trigger 3D dist (st)", nextOrder(), 2, 80,
+		function() return A.TbWorldDist end,
+		function(v)
+			A.TbWorldDist = math.clamp(math.floor(v + 0.5), 2, 80)
+			if IRTERCore.tbBound and IRTERCore:GetTriggerMode() == "InWorld3D" then IRTERCore:RenderTrigger(0) end
+		end,
+		function(v) return string.format("%d st", math.floor(v + 0.5)) end, 1)
+	table.insert(slaves, tbDistCard)
+	table.insert(paints, paintTbDist)
+
+	local paintTbScale
+	tbScaleCard, paintTbScale = sliderCard(page, "Trigger 3D scale", nextOrder(), 0.2, 3.0,
+		function() return A.TbWorldScale end,
+		function(v)
+			A.TbWorldScale = math.clamp(tonumber(string.format("%.2f", v)) or 1, 0.2, 3.0)
+			if IRTERCore.tbBound and IRTERCore:GetTriggerMode() == "InWorld3D" then IRTERCore:RenderTrigger(0) end
+		end,
+		function(v) return string.format("%.2fx", v) end, 0.05)
+	table.insert(slaves, tbScaleCard)
+	table.insert(paints, paintTbScale)
+
+	tbPinBtn = button(page, "Pin trigger 3D circle", {Size = U(1, 0, 0, 36), TextSize = 11, LayoutOrder = nextOrder()})
+	on(tbPinBtn.Activated, function()
+		IRTERCore:SetTriggerWorldPoint()
+		paintTbAnchor()
+		paintTbLayerVis()
+		saveSoon()
+	end)
+
+	IRTERCore.tbStatusLbl = new("TextLabel", {
+		Size = U(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+		Text = "IRTERCore (Trigger): TopOverlay",
+		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+	}, page)
+	IRTERCore.tbRefreshUI = function()
+		paintTbMode()
+		paintTbOrder()
+		paintTbAnchor()
+		paintTbDist()
+		paintTbScale()
+		paintTbLayerVis()
+	end
+	table.insert(paints, paintTbLayerVis)
 
 	local actRow = row(page, 40, 6, nextOrder())
 	local testBtn = button(actRow, "Test fire signal", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 1})
