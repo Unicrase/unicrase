@@ -24,7 +24,7 @@ class FriendsEspAndAim(unittest.TestCase):
         )
 
     def test_aim_skips_friends_in_both_target_paths(self):
-        each_fn = TEXT.split("local function eachTarget(fn)", 1)[1].split("NX.nearest =", 1)[0]
+        each_fn = TEXT.split("local function eachTarget(fn, feature)", 1)[1].split("NX.nearest =", 1)[0]
         self.assertIn("not GLB.isIgnoredFriend(plr)", each_fn)
         get_part = TEXT.split("local function getTargetPart(model)", 1)[1].split("local function getLead()", 1)[0]
         self.assertIn("GLB.isIgnoredFriend(player)", get_part)

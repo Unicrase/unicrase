@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.53: В Players добавлены per-player флаги Aim / Triggerbot / WH (Auto/On/Off) и multi-select с массовым применением к выбранным игрокам.
 -- v4.7.52: Triggerbot работает независимо от Aim; радиус не ограничивается FOV, а aim-only фильтры применяются только при включённом Aim. Сканирование целей ограничено 30 Гц для снижения лагов.
 -- v4.7.51: AIM ANTI-SNAPBACK (CAMERA CONTINUITY) + INSTANT TRIGGERBOT AUTO STOP — исправлены два критических бага: (1) Aim Assist больше НЕ откидывает прицел назад в старую точку после смерти цели или её выхода из FOV в играх с кастомной камерой (Bloxstrike, Strike Force, ACS и др.): добавлен движок непрерывности камеры NX.camPreStep/camPostStep, который автоматически распознаёт перезапись camera.CFrame контроллером игры и плавно сохраняет накопленный безкреновый (yaw/pitch) сдвиг камеры без потери управления пальцем/мышью и без вмешательства в стандартный CameraModule, а также очищает rcsRef при потере цели; (2) Triggerbot (Auto) больше НЕ продолжает стрелять после смерти цели или её выхода из поля зрения: в TB.sendUiCombo и TB.sendGui при отпускании добавлено полное LIFO-завершение всех нажатых подканалов (SendMouseButtonEvent(false) -> SendTouchEvent(2) -> MouseButton1Up / InputEnded + UIS.InputEnded / UIS.TouchEnded для синтетического InputObject, чтобы игры, слушающие отпускание на UserInputService, останавливали огонь мгновенно за 0 мс!), устранён 3-сторонний конфликт одновременного ввода G+T+M (M не дублирует живой G), TB.GRACE_HOLD обнулён и TB.step освобождает огонь немедленно при target == nil во всех режимах + выполняется ПОСЛЕ обновления камеры и pickTarget, а RIG.alive теперь проверяет кастомные атрибуты здоровья/смерти/ragdoll на модели и Player даже при наличии Humanoid.
 -- v4.7.50: REAL MULTI-CHANNEL MOBILE UI PRESS ENGINE (BLOXSTRIKE / STRIKE FORCE / ALL ANDROID & IOS EXECUTORS) — исправлено несрабатывание круга Triggerbot на мобильных кнопках выстрела в Bloxstrike, Strike Force и любых FPS-играх: (1) устранён фундаментальный баг одиночного канала (раньше либо firesignal, либо SendTouchEvent молча возвращал true и блокировал остальные каналы): введён TB.sendUiCombo для UI-кнопок/панелей на телефоне, который без взаимной блокировки объединяет: прямой вызов живых подключений через getconnections (conn:Fire / conn.Function) + firesignal по кнопке и её интерактивному родителю/потомку (MouseButton1Down, InputBegan с полным InputObject-прокси + одноразовые TouchTap/Activated/MouseButton1Click ТОЛЬКО при down, никогда при release), нативный SendTouchEvent(TOUCH_ID=9) строго в точку кнопки И нативный SendMouseButtonEvent(tx, ty, 0, down, game, 0) БЕЗ SendMouseMoveEvent на кнопках без прямого MouseButton1Down (на Android/iOS-экзекьюторах, где SendTouchEvent не прожимает GuiButton/ContextActionGui, именно он пробивает кнопку на уровне движка при gameProcessedEvent=true -> камера свободна!); (2) в TB.findButtonAt добавлен 4-й уровень (любой компактный видимый ImageLabel/Frame HUD-элемент 22..220 px прямо под центром круга — теперь ловятся даже безымянные UIS.TouchStarted-кнопки с Active=false); (3) защита TB.toRawPoint от увода тапа из-за бокового выреза DeviceSafeInsets (если вычисленная точка дальше радиуса круга — жмём ровно в визуальный центр круга); (4) подробная диагностика каналов (ui:G+T+M) в статусе и Test fire signal.
@@ -122,7 +123,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.52" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.53" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -886,8 +887,8 @@ local esp, pconn, conns, blur = {}, {}, {}, nil
 local npcs, npcConn = {}, {}
 local counterLbl, statsFps, statsPing, statsCard, plrHook, statusFn
 local marks = {} -- [UserId] = "Mark" | "Hide" (только на время сессии)
-local pset = {}  -- [tostring(UserId)] = {Name/Hl/Fill/Outline/HP/Dist = "On"|"Off", cols = {Fill/Outline/Name = {h,s,v}}}
-local PKEYS = {"Name", "Hl", "Fill", "Outline", "HP", "Dist"}
+local pset = {}  -- настройки внешнего вида и индивидуальные target flags по UserId
+local PKEYS = {"Name", "Hl", "Fill", "Outline", "HP", "Dist", "TargetAim", "TargetTrigger", "TargetWH"}
 local PCOLS = {"Fill", "Outline", "Name"}
 local fps, lastT, lastStat = 60, os.clock(), 0
 local alive = true
@@ -2425,6 +2426,13 @@ local function pv(plr, key, g)
 	if v == "On" then return true elseif v == "Off" then return false end
 	return g
 end
+function GLB.hasPlayerTargetOverride(key)
+	for _, plr in Players:GetPlayers() do
+		local s = psOf(plr)
+		if plr ~= LP and s and s[key] == "On" then return true end
+	end
+	return false
+end
 local function pcol(plr, n)
 	local s = psOf(plr)
 	local c = s and s.cols and s.cols[n]
@@ -3062,7 +3070,7 @@ local function allowed(plr, char)
 	if not CFG.On then return false end
     if char and not RIG.matches(char) then return false end
 	if plr then
-		if plr == LP or CFG.Mode == "NPC" then return false end
+		if plr == LP or not pv(plr, "TargetWH", CFG.Mode ~= "NPC") then return false end
 		if marks[plr.UserId] == "Hide" then return false end
 		if CFG.TeamCheck and LP.Team and plr.Team == LP.Team then return false end
 		if CFG.FriendMode == "Hide" and friendCache[plr.UserId] then return false end
@@ -8808,21 +8816,21 @@ local function buildAim(page, api)
 	end
 
 	-- единый обход целей: игроки (стандартные и кастомные модели игроков через RIG.playerOf) + NPC + тегированные модели
-	local function eachTarget(fn)
+	local function eachTarget(fn, feature)
 		local seen = {}
-		if A.TargetPlayers then
-			for _, plr in Players:GetPlayers() do
-				if plr ~= LP and not isTeammate(plr) and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then
-					seen[plr.Character] = true
-					fn(plr.Character)
-				end
+		feature = feature or "TargetAim"
+		for _, plr in Players:GetPlayers() do
+			if plr ~= LP and pv(plr, feature, A.TargetPlayers) and not isTeammate(plr)
+				and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then
+				seen[plr.Character] = true
+				fn(plr.Character)
 			end
 		end
 		for m in npcs do
 			if m.Parent and not seen[m] and m ~= LP.Character and RIG.matches(m) then
 				local cp = RIG.playerOf(m)
 				if cp then
-					if A.TargetPlayers and cp ~= LP and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
+					if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
 						seen[m] = true
 						fn(m)
 					end
@@ -8832,12 +8840,12 @@ local function buildAim(page, api)
 				end
 			end
 		end
-		if A.TargetNPCs or A.TargetPlayers then
+		if A.TargetNPCs or A.TargetPlayers or GLB.hasPlayerTargetOverride(feature) then
 			for m in tagged do
 				if m:IsA("Model") and m:IsDescendantOf(Workspace) and not seen[m] and m ~= LP.Character and RIG.matches(m) then
 					local cp = RIG.playerOf(m)
 					if cp then
-						if A.TargetPlayers and cp ~= LP and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
+						if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
 							seen[m] = true
 							fn(m)
 						end
@@ -8890,9 +8898,9 @@ local function buildAim(page, api)
 		if not model or not model:IsA("Model") or model == LP.Character then return nil end
 		if not RIG.matches(model) or not RIG.alive(model) then return nil end
         local player = RIG.playerOf(model)
-        if player then
-            if player == LP or not A.TargetPlayers or isTeammate(player) or GLB.isIgnoredFriend(player) then return nil end
-        elseif not A.TargetNPCs then
+	if player then
+		if player == LP or isTeammate(player) or GLB.isIgnoredFriend(player) then return nil end
+	elseif not A.TargetNPCs then
             return nil
         end
 		-- v4.0 Body Part Priority: основная часть, затем запасные по очереди
@@ -9215,6 +9223,8 @@ local function buildAim(page, api)
 	-- ===== Target Lock: цель удерживается, пока жива, видима и в радиусе LockRadius =====
 	local function lockedPart()
 		if not lockedModel or not lockedModel.Parent then return nil end
+		local plr = RIG.playerOf(lockedModel)
+		if plr and not pv(plr, "TargetAim", A.TargetPlayers) then return nil end
 		local part = getTargetPart(lockedModel)
 		if not part then return nil end
 		if evaluate(lockedModel, part, SP.lock) == nil then return nil end
@@ -9232,7 +9242,8 @@ local function buildAim(page, api)
 		local currentDistance
 		if currentTarget and currentTarget.Parent then
 			local model = humModel(currentTarget)
-			if model and getTargetPart(model) == currentTarget then
+			local plr = model and RIG.playerOf(model)
+			if model and (not plr or pv(plr, "TargetAim", A.TargetPlayers)) and getTargetPart(model) == currentTarget then
 				currentDistance = evaluate(model, currentTarget, nil, true)
 			end
 		end
@@ -9353,7 +9364,7 @@ local function buildAim(page, api)
 				if not RIG.alive(m) then return end
 				local d = V.dist(m, camPos, limit)
 				if d then table.insert(list, {m = m, d = d}) end
-			end)
+			end, "TargetWH")
 			table.sort(list, function(x, y) return x.d < y.d end)
 			V.sel = {}
 			for i = 1, math.min(#list, 6) do V.sel[list[i].m] = true end -- ближайшие 6 (нагрузка на телефон)
@@ -9864,7 +9875,7 @@ local function buildAim(page, api)
 	do
 		local ok, err = pcall(function()
 			TB.init({
-				og = og, SP = SP, getTargetPart = getTargetPart, eachTarget = eachTarget,
+				og = og, SP = SP, getTargetPart = getTargetPart, eachTarget = function(fn) eachTarget(fn, "TargetTrigger") end,
 				isVisible = isVisible, humModel = humModel, rayParams = rayParams,
 				playerGui = LP:WaitForChild("PlayerGui"),
 				menu = api and api.menu, isEditing = function() return editing end,
@@ -9876,7 +9887,7 @@ local function buildAim(page, api)
 					if not (RIG.matches(model) and RIG.alive(model)) then return false end
 					local plr = RIG.playerOf(model)
 					if plr then
-						return plr ~= LP and A.TargetPlayers and not isTeammate(plr) and not GLB.isIgnoredFriend(plr)
+						return plr ~= LP and pv(plr, "TargetTrigger", A.TargetPlayers) and not isTeammate(plr) and not GLB.isIgnoredFriend(plr)
 					end
 					return A.TargetNPCs == true
 				end,
@@ -10726,6 +10737,144 @@ function KB.buildUI(page, nextOrder, refreshers)
 	KB.refreshSettings()
 end
 
+-- Shared per-player targeting controls are file-scope helpers so startMain stays under Luau's local limit.
+function GLB.buildPlayerTargetDetail(detail, getPlayer, onChanged)
+	sectionLabel(detail, "TARGETING ДЛЯ ЭТОГО ИГРОКА (AUTO = ОБЩИЕ НАСТРОЙКИ)", 4)
+	local grid = chipGrid(detail, 5)
+	local specs = {{"Aim", "TargetAim"}, {"Triggerbot", "TargetTrigger"}, {"WH / ESP", "TargetWH"}}
+	local labels = {}
+	for i, spec in ipairs(specs) do
+		local card = Skin.setting(grid, i, true)
+		new("TextLabel", {
+			Size = U(1, -78, 1, 0), Position = O(Skin.Inset, 0), BackgroundTransparency = 1,
+			Text = spec[1], TextColor3 = C.W, FontFace = GM, TextSize = 11,
+			TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
+		}, card)
+		local state = new("TextLabel", {
+			Size = O(52, 24), AnchorPoint = V2(1, 0.5), Position = U(1, -Skin.Inset, 0.5, 0),
+			BackgroundColor3 = C.Sel, FontFace = GM, TextSize = 11, Text = "Auto", TextColor3 = C.Mut, Active = false,
+		}, card)
+		rr(state, 9)
+		labels[spec[2]] = state
+		on(card.Activated, function()
+			local plr = getPlayer()
+			if not plr then return end
+			local id = tostring(plr.UserId)
+			local entry = pset[id] or {}
+			local value = entry[spec[2]]
+			entry[spec[2]] = value == nil and "On" or value == "On" and "Off" or nil
+			pset[id] = entry
+			GLB.cleanPs(id)
+			if onChanged then onChanged(plr) end
+			GLB.paintPlayerTargetDetail()
+			if GLB.PlayerBulkRefresh then GLB.PlayerBulkRefresh() end
+			saveSoon()
+		end)
+	end
+	GLB.paintPlayerTargetDetail = function()
+		local plr = getPlayer()
+		local entry = plr and pset[tostring(plr.UserId)]
+		for _, spec in ipairs(specs) do
+			local state = labels[spec[2]]
+			local value = entry and entry[spec[2]]
+			state.Text = value or "Auto"
+			state.TextColor3 = value == "On" and C.On or value == "Off" and C.Off or C.Mut
+			state.BackgroundColor3 = value == "On" and C.Sel or C.Card
+		end
+	end
+	GLB.paintPlayerTargetDetail()
+end
+
+function GLB.buildPlayerBulkToolbar(parent, rowsUI, repaintRows, refreshWorld)
+	GLB.PlayerSelection = GLB.PlayerSelection or {}
+	local selected = GLB.PlayerSelection
+	local head = row(parent, 26, 5, 2)
+	local countLbl = new("TextLabel", {
+		Size = U(1, -146, 1, 0), BackgroundTransparency = 1, Text = "Selected: 0",
+		TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL, LayoutOrder = 1,
+	}, head)
+	local allBtn = button(head, "All", {Size = O(66, 26), TextSize = 10, LayoutOrder = 2})
+	local noneBtn = button(head, "None", {Size = O(66, 26), TextSize = 10, LayoutOrder = 3})
+	local bulk = row(parent, 32, 5, 3)
+	local specs = {{"Aim", "TargetAim"}, {"Trigger", "TargetTrigger"}, {"WH", "TargetWH"}}
+	local buttons = {}
+	local function paint()
+		local count = 0
+		for id, plr in pairs(selected) do
+			if plr and plr.Parent == Players then count += 1 else selected[id] = nil end
+		end
+		countLbl.Text = "Selected: " .. tostring(count)
+		for _, spec in ipairs(specs) do
+			local common, mixed, first = nil, false, true
+			for _, plr in pairs(selected) do
+				if plr and plr.Parent == Players then
+					local entry = pset[tostring(plr.UserId)]
+					local value = entry and entry[spec[2]] or "Auto"
+					if first then common, first = value, false elseif common ~= value then mixed = true end
+				end
+			end
+			local value = count == 0 and "—" or mixed and "Mixed" or common or "Auto"
+			local b = buttons[spec[2]]
+			b.Text = spec[1] .. ": " .. value
+			b.TextColor3 = value == "On" and C.On or value == "Off" and C.Off or C.W
+			b.BackgroundColor3 = count > 0 and C.Sel or C.Card
+		end
+	end
+	for i, spec in ipairs(specs) do
+		local b = new("TextButton", {
+			Size = U(1 / 3, -4, 1, 0), BackgroundColor3 = C.Card, Text = spec[1] .. ": Auto",
+			TextColor3 = C.W, FontFace = GM, TextSize = 10, AutoButtonColor = false, LayoutOrder = i,
+		}, bulk)
+		rr(b, 9)
+		outline(b)
+		buttons[spec[2]] = b
+		on(b.Activated, function()
+			local count, common, mixed, first = 0, nil, false, true
+			for _, plr in pairs(selected) do
+				if plr and plr.Parent == Players then
+					count += 1
+					local entry = pset[tostring(plr.UserId)]
+					local value = entry and entry[spec[2]] or "Auto"
+					if first then common, first = value, false elseif common ~= value then mixed = true end
+				end
+			end
+			if count == 0 then
+				UIPlus.toast("Select players", "Отметь одного или нескольких игроков", "info")
+				return
+			end
+			-- Кнопка применяется к включённому режиму; смешанная группа синхронизируется как On.
+			local nextValue = "On"
+			if not mixed and common == "On" then nextValue = "Off"
+			elseif not mixed and common == "Off" then nextValue = "Auto" end
+			for _, plr in pairs(selected) do
+				if plr and plr.Parent == Players then
+					local id = tostring(plr.UserId)
+					local entry = pset[id] or {}
+					entry[spec[2]] = nextValue ~= "Auto" and nextValue or nil
+					pset[id] = entry
+					GLB.cleanPs(id)
+				end
+			end
+			if repaintRows then repaintRows() end
+			if refreshWorld then refreshWorld() end
+			paint()
+			saveSoon()
+		end)
+	end
+	on(allBtn.Activated, function()
+		for _, plr in ipairs(Players:GetPlayers()) do if plr ~= LP then selected[plr.UserId] = plr end end
+		if repaintRows then repaintRows() end
+		paint()
+	end)
+	on(noneBtn.Activated, function()
+		table.clear(selected)
+		if repaintRows then repaintRows() end
+		paint()
+	end)
+	GLB.PlayerBulkRefresh = paint
+	paint()
+end
+
 local function startMain()
 	local PW, PH = DEF.UI.PanelW, DEF.UI.PanelH
 	local HDR, RAIL, TABH, TGAP = Skin.Header, Skin.Rail, Skin.Tab, 2
@@ -11442,12 +11591,12 @@ local function startMain()
 	new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, listView)
 	local head = row(listView, 26, 6, 1)
 	new("TextLabel", {
-		Size = U(1, -66, 1, 0), BackgroundTransparency = 1, Text = "Tap: Mark > Hide > Off",
+		Size = U(1, -66, 1, 0), BackgroundTransparency = 1, Text = "Tap: Mark / Hide • □: select",
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL, LayoutOrder = 1,
 	}, head)
 	local clearBtn = button(head, "Clear", {Size = O(60, 26), TextSize = 11, TextColor3 = C.Mut, LayoutOrder = 2})
 	local listUI = new("ScrollingFrame", {
-		Size = U(1, 0, 1, -32), LayoutOrder = 2, BackgroundTransparency = 1, BorderSizePixel = 0,
+		Size = U(1, 0, 1, -104), LayoutOrder = 4, BackgroundTransparency = 1, BorderSizePixel = 0,
 		ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 2, ScrollBarImageColor3 = C.Mut, ScrollBarImageTransparency = 0.6,
 		CanvasSize = U(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, listView)
@@ -11507,8 +11656,8 @@ local function startMain()
 			saveSoon()
 		end)
 	end
-	sectionLabel(detail, "ЦВЕТА ИГРОКА", 4)
-	local ctabs = row(detail, 30, 5, 5)
+	sectionLabel(detail, "ЦВЕТА ИГРОКА", 6)
+	local ctabs = row(detail, 30, 5, 7)
 	local pctab = {}
 	local function ctabPaint()
 		local e = selP and pset[tostring(selP.UserId)]
@@ -11537,8 +11686,8 @@ local function startMain()
 		return c
 	end
 	local _pc
-	_pc, pickRefresh = makePicker(detail, 6, getPC, refreshHL, ctabPaint)
-	local rrow = row(detail, 32, 6, 7)
+	_pc, pickRefresh = makePicker(detail, 8, getPC, refreshHL, ctabPaint)
+	local rrow = row(detail, 32, 6, 9)
 	local useGlobal = button(rrow, "Use global color", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 1})
 	local resetP = button(rrow, "Reset player", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 2}, {danger = true})
 	on(useGlobal.Activated, function()
@@ -11569,7 +11718,12 @@ local function startMain()
 			put(lbl, {TextColor3 = v == "On" and C.W or v == "Off" and C.Off or C.Mut}, CFG.Anim)
 		end
 		pickRefresh()
+		if GLB.paintPlayerTargetDetail then GLB.paintPlayerTargetDetail() end
 	end
+	GLB.buildPlayerTargetDetail(detail, function() return selP end, function(p)
+		upd(p.Character, p)
+		refreshHL()
+	end)
 	closeDetail = function()
 		selP = nil
 		detail.Visible = false
@@ -11611,8 +11765,13 @@ local function startMain()
 		put(r.acc, {BackgroundColor3 = tc, BackgroundTransparency = st and 0 or 1}, CFG.Anim)
 		put(r.ring, {Color = (CFG.TeamColors and p.Team and p.Team.TeamColor) and p.Team.TeamColor.Color or RING}, CFG.Anim)
 		r.sub.Text = p.Team and p.Team.Name or ("@" .. p.Name)
+		local selected = GLB.PlayerSelection and GLB.PlayerSelection[p.UserId] ~= nil
+		r.select.Text = selected and "✓" or "○"
+		r.select.TextColor3 = selected and C.On or C.Mut
+		r.select.BackgroundColor3 = selected and C.Sel or C.Card
 	end
 	local function refreshRows() for p in rowsUI do paintRow(p) end end
+	GLB.buildPlayerBulkToolbar(listView, rowsUI, refreshRows, function() updAll(); refreshHL() end)
 	plrHook = paintRow
 	table.insert(repaints, function() refreshRows(); paintDetail() end)
 	local function addRow(p)
@@ -11632,14 +11791,21 @@ local function startMain()
 			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
 		}, b)
 		local tag = new("TextLabel", {
-			Size = O(52, 48), AnchorPoint = V2(1, 0), Position = U(1, -40, 0, 0), BackgroundTransparency = 1,
-			Text = "Visible", TextColor3 = C.Mut, FontFace = GB, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
+			Size = O(46, 48), AnchorPoint = V2(1, 0), Position = U(1, -68, 0, 0), BackgroundTransparency = 1,
+			Text = "Visible", TextColor3 = C.Mut, FontFace = GB, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
 		}, b)
+		local selectBtn = new("TextButton", {
+			Name = "SelectPlayer", Size = O(24, 24), AnchorPoint = V2(1, 0.5), Position = U(1, -38, 0.5, 0),
+			BackgroundColor3 = C.Card, Text = "○", TextColor3 = C.Mut, FontFace = GB, TextSize = 16,
+			AutoButtonColor = false, ZIndex = 2,
+		}, b)
+		rr(selectBtn, 7)
+		outline(selectBtn)
 		-- кнопка справа: персональные настройки подсветки
 		local gear = Skin.iconAction(b, "Next", 0, {
 			Name = "PlayerDetail", Size = O(28, 28), AnchorPoint = V2(1, 0.5), Position = U(1, -5, 0.5, 0), TextSize = 18, ZIndex = 2,
 		})
-		rowsUI[p] = {btn = b, tag = tag, acc = acc, ring = ring, sub = sub}
+		rowsUI[p] = {btn = b, tag = tag, acc = acc, ring = ring, sub = sub, select = selectBtn}
 		task.spawn(function()
 			local ok, img = pcall(Players.GetUserThumbnailAsync, Players, p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
 			if ok and av.Parent then av.Image = img end
@@ -11651,6 +11817,12 @@ local function startMain()
 			paintRow(p)
 			upd(p.Character, p)
 			refreshHL()
+		end)
+		on(selectBtn.Activated, function()
+			GLB.PlayerSelection = GLB.PlayerSelection or {}
+			if GLB.PlayerSelection[p.UserId] then GLB.PlayerSelection[p.UserId] = nil else GLB.PlayerSelection[p.UserId] = p end
+			paintRow(p)
+			if GLB.PlayerBulkRefresh then GLB.PlayerBulkRefresh() end
 		end)
 		on(gear.Activated, function() openDetail(p) end)
 	end
@@ -11665,7 +11837,9 @@ local function startMain()
 	on(Players.PlayerAdded, addRow)
 	on(Players.PlayerRemoving, function(p)
 		if selP == p then closeDetail() end
+		if GLB.PlayerSelection then GLB.PlayerSelection[p.UserId] = nil end
 		if rowsUI[p] then rowsUI[p].btn:Destroy() rowsUI[p] = nil end
+		if GLB.PlayerBulkRefresh then GLB.PlayerBulkRefresh() end
 	end)
 
 	-- ===== Страница Performance =====
