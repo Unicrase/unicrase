@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.47: MENU ROUNDED CORNERS RESTORED & UPGRADED — возвращено и усилено выразительное скругление углов на всех элементах меню и кнопок: (1) GLB.corners переведён из weak-таблицы в постоянный реестр с очисткой при выгрузке (Luau GC больше не выбрасывает UICorner из реестра — ползунок Corner Radius в Appearance теперь надёжно обновляет все кнопки, карточки и окна на лету); (2) усилены базовые радиусы скругления без необходимости сбрасывать сейв: окно меню и экран ключа (16 px, ClipsDescendants = true), карточки настроек/ползунков/переключателей (Skin.Radius = 13 px), кнопки действий и вкладки папок (11 px), логотип/кнопка открытия меню (12 px, cap 22), бейджи шапки ESP/AIM/TB (10 px без тесного cap), кнопки шапки Min/Max/Close и поля ввода (10 px), пилюли cycleCard (10 px), плашки значений slider (8 px), диалоги (15 px), уведомления Toast (12 px), Keybinds (14/10/8 px) и панель круга Triggerbot TB.bar (14 px) переведены на живой rr().
 -- v4.7.46: MOBILE CAMERA-SAFE TRIGGERBOT FIX — устранён баг на телефонах (Android/iOS), из-за которого при срабатывании Triggerbot зависал/дёргался экран и нельзя было вращать камеру пальцем: (1) возвращён изолированный виртуальный слот TB.TOUCH_ID = 9 (вместо 1, который совпадал с реальным пальцем поворота камеры!); (2) на сенсорных устройствах (UIS.TouchEnabled) полностью отключены SendMouseMoveEvent / SendMouseButtonEvent в Auto и Hybrid (они переключали движок в режим мыши и ломали свайп камеры); (3) на пустом 3D-экране / полноэкранной зоне на телефоне приоритет №1 — бесконтактный Tool:Activate() и firesignal, а при фоллбэке на Touch используется ультра-короткий безопасный импульс (TB.touchOnWorld, <= 0.025s), чтобы Roblox CameraModule не захватывал виртуальное касание как палец камеры; (4) на UI-кнопках и сенсорных панелях приоритет №1 — бесконтактный firesignal, затем изолированный Touch(id=9) строго внутрь кнопки (gameProcessedEvent = true -> камера 100% свободна).
 -- v4.7.45: UNIVERSAL TRIGGERBOT SURFACES + ALL-MODEL RIG ENGINE (AIM & ESP/WH) — (1) Круг Triggerbot на всех типах поверхностей (IgnoreGuiInset/TB.toRawPoint, 13-точечный поиск PlayerGui+CoreGui, 3-уровневый приоритет btn/panel/zone, Hybrid, диагностика 3D/SurfaceGui/UI, 12-шаговый Raycast); (2) Универсальный движок моделей RIG для Aim Assist, Triggerbot, Hitbox и ESP/WH (R6/R15/Rthro/Skinned/AnimationController/вложенные FPS-риги/боты и турели с Health/папки сущностей/17 тегов/кастомные модели игроков).
 -- v4.7.44: FULL AUDIT & SILKY ANIMATION ENGINE — (1) Стабильность и аудит: движок твинов теперь отменяет конфликтующие активные твины по свойствам (нет дрожания/залипания при быстрых кликах/hover/смене вкладок) и защищён от уничтоженных объектов; исправлено деление на ноль (NaN) в drag() при нулевом размере виджета; защищён getPing() через pcall; исправлена утечка addNpc() после stop() (проверка alive в task.defer); защищены dragMoves/dragEnds и stop() от двойного вызова/ошибок/зависших ссылок; синхронизирован бейдж TB в шапке, aim.refresh(), fullReset() и updateSpace() (TB.release/updateHoldBtn/refreshUI/IRTERCore TriggerMode); защищён keyScreen от отсутствия OnScreenKeyboardPosition. (2) Новый шелковистый движок анимаций (100% уважает CFG.Anim): Quint/Back кривые (snap/ui/smooth/pop/spring/exit), живой stretch-морфинг бегунка makeSwitch, тактильный scale-отклик кнопок и пилюль cycleCard, подсветка и расширение бегунка sliderCard при перетаскивании, плавный maximize/restore и сброс размера окна, мягкое открытие/закрытие окна с пружинным pop пилюли openBtn, анимированные полоски вкладок и выезд заголовка страницы, слайд-ин тостов с таймер-полоской и мягким исчезновением, плавные модалки helpUI (справка и подтверждение), плавное сворачивание/разворачивание Keybinds и улучшенная анимация экрана ключа.
@@ -116,7 +117,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.46" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.47" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -733,7 +734,7 @@ local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
 -- Row — базовая высота карточки-строки в папке. Подпись стоит на 6 px от верха, пояснение —
 -- на 23 px: текст кончается на 37 px. Было 56 px при смещении текста на 8/29 (кончался на
 -- 45): карточки стали ниже на 10 px, а на экран помещается на ~18 % больше настроек.
-local Skin = {Header = 54, Rail = 0.125, RailBase = 88, Tab = 30, Gap = 6, Inset = 14, Row = 46, Radius = 11}
+local Skin = {Header = 54, Rail = 0.125, RailBase = 88, Tab = 30, Gap = 6, Inset = 14, Row = 46, Radius = 13}
 local C = {B = Color3.new()}
 local PURE = Color3.new(1, 1, 1)
 -- Статусы FPS/пинга — тоже токены палитры (Good / Mid / Bad), объявлены до applyPalette
@@ -1405,7 +1406,9 @@ function new(class, props, parent)
 end
 local function round(o, r) return new("UICorner", {CornerRadius = UDim.new(0, r)}, o) end
 -- реестры для живой настройки вида: скругления, акцентные элементы, плавающие элементы (UI Scale)
-GLB.corners = setmetatable({}, {__mode = "k"})
+-- GLB.corners хранится в обычной таблице (не weak), чтобы Luau GC не удалял живые UICorner;
+-- мёртвые элементы вычищаются в applyRadius() и при выгрузке stop().
+GLB.corners = {}
 local function cornerPx(r, cap)
 	return math.clamp(r + UICFG.Corner - DEF.UI.Corner, 0, cap or math.huge)
 end
@@ -1553,7 +1556,7 @@ local function button(parent, text, props, opt)
 	props.TextColor3 = props.TextColor3 or (opt.danger and C.Danger or C.W)
 	props.BackgroundColor3 = props.BackgroundColor3 or (opt.danger and C.DangerBg or C.Input)
 	local b = new("TextButton", props, parent)
-	rr(b, 8)
+	rr(b, 11)
 	if opt.primary then
 		accent(b, "BackgroundColor3")
 		accent(b, "TextColor3", "AccTx")
@@ -1597,7 +1600,7 @@ end
 
 GLB.fields = setmetatable({}, {__mode = "k"})
 function Skin.field(box)
-	rr(box, 7)
+	rr(box, 10)
 	local edge = outline(box)
 	edge.Thickness = UICFG.FieldStroke or 1
 	GLB.fields[edge] = true
@@ -2029,7 +2032,7 @@ local function logo(size, parent)
 		mark = new("CanvasGroup", props, parent) -- скругление обрезает весь рисунок, а не только подложку
 		Brand.paintBands(mark)
 	end
-	rr(mark, 7, 9)
+	rr(mark, 12, 22)
 	return mark, outline(mark, OUT.Window)
 end
 
@@ -2101,7 +2104,7 @@ function Skin.iconButton(parent, name, right)
 	local isClose = (name == "Close")
 	local b = new("TextButton", {Name = name, Size = O(30, 34), AnchorPoint = V2(1, 0.5), Position = U(1, -right, 0.5, 0),
 		BackgroundColor3 = isClose and C.DangerBg or C.Sel, BackgroundTransparency = 1, Text = "", AutoButtonColor = false}, parent)
-	rr(b, 7)
+	rr(b, 10)
 	local st = outline(b, 1)
 	if isClose then st.Color = C.Danger end
 	hoverable(b, st, {base = 1, hover = isClose and 0.35 or OUT.Hover, down = isClose and 0.15 or OUT.Active})
@@ -2152,7 +2155,7 @@ function Skin.badge(bar, text, x, w, withDot, onClick)
 	}
 	if onClick then props.Text, props.AutoButtonColor = "", false end
 	local chip = new(onClick and "TextButton" or "Frame", props, bar)
-	rr(chip, 6, 7)
+	rr(chip, 10)
 	local chipStroke = outline(chip, withDot and OUT.Soft or 0.78)
 	if onClick then
 		hoverable(chip, chipStroke, {bg = C.Sel, bgHover = C.Hi})
@@ -2217,7 +2220,7 @@ function UIPlus.toast(title, detail, tone)
 			BackgroundColor3 = C.Win, GroupTransparency = CFG.Anim and 1 or 0.05,
 			Active = false, ZIndex = 91,
 		}, host)
-		rr(card, 9)
+		rr(card, 12)
 		outline(card, OUT.Soft)
 		local strip = new("Frame", {
 			Size = U(0, 3, 1, -12), Position = O(6, 5), BackgroundColor3 = barCol, Active = false, ZIndex = 92,
@@ -2273,7 +2276,7 @@ function UIPlus.enhanceSearch(side, search)
 		Text = "×", TextColor3 = C.W, FontFace = GB, TextSize = 13,
 		AutoButtonColor = false, Visible = false, ZIndex = 6,
 	}, side)
-	round(clr, 6)
+	rr(clr, 11)
 	local function syncClear()
 		local show = search.Text ~= ""
 		if show and not clr.Visible then
@@ -2304,7 +2307,7 @@ function UIPlus.enhanceHeader(panel, HDR, RAIL)
 		FontFace = GM, TextSize = 10, Active = false,
 	}, panel)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, pill)
-	rr(pill, 6)
+	rr(pill, 10)
 	outline(pill, OUT.Soft)
 	UIPlus.pageSummary = pill
 end
@@ -3783,7 +3786,7 @@ local function cycleCard(parent, text, order, getv, nextv, isOn)
 		BackgroundColor3 = C.Sel, Text = "", TextColor3 = C.W, FontFace = GM, TextSize = 12, Active = false,
 	}, b)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)}, pill)
-	rr(pill, 6)
+	rr(pill, 10)
 	local pillStroke = outline(pill, OUT.Soft)
 	local function fitLabel()
 		if b.AbsoluteSize.X <= 0 then return end
@@ -3836,7 +3839,7 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Center, Active = false,
 	}, f)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6)}, val)
-	rr(val, 5)
+	rr(val, 8)
 	local valStroke = outline(val, 0.85)
 	helpUI.add(f, title, nil, label)
 	local hit = new("Frame", {Name = "SliderHit", Size = U(1, -2 * Skin.Inset, 0, 24), Position = O(Skin.Inset, 20), BackgroundTransparency = 1, Active = true}, f)
@@ -3893,7 +3896,7 @@ end
 -- вкладка выбора цвета: точка с текущим цветом + название, выбранная подсвечена яркой обводкой
 local function colorTab(parent, name, size, order, onClick)
 	local b = new("TextButton", {Size = size, BackgroundColor3 = C.Card, Text = "", AutoButtonColor = false, LayoutOrder = order}, parent)
-	rr(b, 8)
+	rr(b, 11)
 	local h = hoverable(b, outline(b), {bg = C.Card, bgHover = C.Sel})
 	local dot = new("Frame", {Size = O(10, 10), AnchorPoint = V2(0, 0.5), Position = U(0, 8, 0.5, 0), Active = false}, b)
 	round(dot, 5)
@@ -3928,11 +3931,11 @@ local function makePicker(parent, order, getC, onEdit, extra)
 	rr(card, Skin.Radius)
 	outline(card)
 	local sv = new("Frame", {Size = U(1, -20, 0, 92), Position = O(10, 10)}, card)
-	rr(sv, 6)
+	rr(sv, 9)
 	outline(sv, OUT.Hover)
 	for _, d in {{PURE, 0, NumberSequence.new(0, 1)}, {C.B, 90, NumberSequence.new(1, 0)}} do
 		local f = new("Frame", {Size = S(1, 1), BackgroundColor3 = d[1], Active = false}, sv)
-		rr(f, 6)
+		rr(f, 9)
 		new("UIGradient", {Rotation = d[2], Transparency = d[3]}, f)
 	end
 	local svCur = new("Frame", {Size = O(14, 14), AnchorPoint = V2(0.5, 0.5), BackgroundColor3 = PURE, ZIndex = 3, Active = false}, sv)
@@ -5256,7 +5259,7 @@ function TB.init(ctx)
 		Position = U(0.5, 0, 0, 14), BackgroundColor3 = C.Win, BackgroundTransparency = 0.06,
 		Visible = false, Active = true, ZIndex = 12,
 	}, og)
-	round(bar, 12) stroke(bar, C.Line, 0, 1)
+	rr(bar, 14) stroke(bar, C.Line, 0, 1)
 	TB.barLabel = new("TextLabel", {
 		Size = U(1, -16, 0, 20), Position = O(8, 6), BackgroundTransparency = 1,
 		Text = "Круг триггербота", TextColor3 = C.W, FontFace = GB, TextSize = 11, Active = false,
@@ -5578,7 +5581,7 @@ function KB.rebuildRows()
 			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, AutoButtonColor = false,
 			Active = true, ZIndex = 12, LayoutOrder = 1,
 		}, body)
-		round(emptyBtn, 7)
+		rr(emptyBtn, 10)
 		stroke(emptyBtn, C.Line, 0.45, 1)
 		KB.bindTap(emptyBtn, KB.rowConns, function()
 			KB.editing = true
@@ -5594,7 +5597,7 @@ function KB.rebuildRows()
 			Size = U(1, 0, 0, 28), BackgroundColor3 = C.Card, Text = "",
 			AutoButtonColor = false, Active = true, ZIndex = 12, LayoutOrder = idx,
 		}, body)
-		round(b, 7)
+		rr(b, 10)
 		local stObj = stroke(b, C.Line, 0.45, 1)
 		local dot = new("Frame", {
 			Size = O(7, 7), Position = O(9, 11), BackgroundColor3 = C.Mut, Active = false, ZIndex = 13,
@@ -5730,7 +5733,7 @@ function KB.init(og)
 		BackgroundColor3 = C.Win, BackgroundTransparency = 0.08, Visible = UICFG.KbShow == true,
 		ClipsDescendants = true, Active = true, ZIndex = 10,
 	}, kbgui)
-	round(box, 10)
+	rr(box, 14)
 	KB.boxStroke = stroke(box, C.Line, 0.25, 1)
 	KB.scale = new("UIScale", {Scale = (UICFG.UIScale or 1) * (UICFG.KbScale or 1)}, box)
 	KB.panel = box
@@ -5752,6 +5755,7 @@ function KB.init(og)
 		Text = "+", TextColor3 = C.Mut, FontFace = GB, TextSize = 15,
 		AutoButtonColor = false, Active = true, ZIndex = 12,
 	}, hdr)
+	rr(editBtn, 8)
 	KB.editBtn = editBtn
 	KB.bindTap(editBtn, KB.conns, function()
 		if UICFG.KbCollapsed then UICFG.KbCollapsed = false end
@@ -5765,6 +5769,7 @@ function KB.init(og)
 		Text = "−", TextColor3 = C.Mut, FontFace = GB, TextSize = 15,
 		AutoButtonColor = false, Active = true, ZIndex = 12,
 	}, hdr)
+	rr(minBtn, 8)
 	KB.minBtn = minBtn
 	KB.bindTap(minBtn, KB.conns, function()
 		UICFG.KbCollapsed = not UICFG.KbCollapsed
@@ -6909,7 +6914,7 @@ local function buildAim(page, api)
 		TextColor3 = C.W, TextSize = 12, FontFace = GM, Text = "", Visible = false,
 	}, og)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4)}, hud)
-	rr(hud, 7) outline(hud, OUT.Soft)
+	rr(hud, 10) outline(hud, OUT.Soft)
 	-- Позиция и цвет строки диагностики — живые настройки Appearance (HUD ON SCREEN).
 	-- Ссылка лежит в GLB: у инстансов Roblox нельзя заводить свои поля, иначе
 	-- «style is not a valid member of TextLabel» роняет весь модуль наводки.
@@ -7824,7 +7829,7 @@ local function buildAim(page, api)
 	ord += 9 -- 8 рядов частей тела: LayoutOrder = partBase + место в очереди
 	for _, slot in ipairs(V4.SLOTS) do
 		local f = new("Frame", {Size = U(1, 0, 0, 40), BackgroundColor3 = C.Card}, tgt)
-		rr(f, 8)
+		rr(f, 11)
 		outline(f)
 		local sw, swPaint = makeSwitch(f)
 		sw.AnchorPoint, sw.Position = V2(0, 0.5), U(0, 8, 0.5, 0)
@@ -9311,7 +9316,7 @@ function helpUI.mount(panel, unload)
 		BackgroundColor3 = C.Win, Active = true}, shade)
 	local boxScale = new("UIScale", {Scale = 1}, box)
 	new("UISizeConstraint", {MaxSize = V2(406, 180)}, box)
-	rr(box, 12)
+	rr(box, 15)
 	outline(box, OUT.Window)
 	local head = new("Frame", {Size = U(1, -24, 0, 42), Position = O(12, 2), BackgroundTransparency = 1}, box)
 	local glyph = icon("Info", head, 17, C.W)
@@ -9975,7 +9980,7 @@ function KB.buildUI(page, nextOrder, refreshers)
 					TextColor3 = C.Mut, FontFace = GM, TextSize = 11, AutoButtonColor = false,
 					LayoutOrder = j + 1,
 				}, r)
-				rr(b, 8)
+				rr(b, 11)
 				local bSt = outline(b)
 				pickBtns[item.id] = {btn = b, stroke = bSt}
 				on(b.Activated, function()
@@ -10080,9 +10085,9 @@ local function startMain()
 	-- окно (CanvasGroup: Menu Transparency = GroupTransparency, плавное появление)
 	local panel = new("CanvasGroup", {
 		Name = "MainWindow", Size = O(UICFG.PanelW, UICFG.PanelH), AnchorPoint = V2(0.5, 0.5), GroupTransparency = 1,
-		Position = U(0.5, 0, 0.5, 0), BackgroundColor3 = C.Win, Visible = false, Active = true, ZIndex = 20,
+		Position = U(0.5, 0, 0.5, 0), BackgroundColor3 = C.Win, ClipsDescendants = true, Visible = false, Active = true, ZIndex = 20,
 	}, gui)
-	rr(panel, 14)
+	rr(panel, 16)
 	-- Контур окна живёт по своим ползункам (Appearance > Menu outline), отдельно от кнопок
 	local panelStroke = stroke(panel, PURE, math.clamp(OUT.Window * ((UICFG.MenuStrokeAlpha or 89) / 89), 0, 1), UICFG.MenuStroke or 1)
 	GLB.menuStroke = panelStroke
@@ -10241,7 +10246,7 @@ local function startMain()
 		BackgroundColor3 = C.Card, Text = "", TextColor3 = C.W, FontFace = GB, TextSize = 11, Visible = false, Active = false, ZIndex = 29,
 	}, panel)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, sizeChip)
-	rr(sizeChip, 12)
+	rr(sizeChip, 14)
 	outline(sizeChip, OUT.Soft)
 
 	local rs, lastGripTap = {}, 0
@@ -10438,13 +10443,13 @@ local function startMain()
 			Name = n, Size = U(1, -5, 0, TABH), Position = O(2, (i-1) * (TABH + TGAP)), BackgroundColor3 = C.Sel,
 			BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
 		}, tabsHolder)
-		rr(tb, 8)
+		rr(tb, 11)
 		local st = outline(tb, 1)
 		local bar = new("Frame", {Size = O(3, 16), AnchorPoint = V2(0, 0.5), Position = U(0, 2, 0.5, 0),
 			BackgroundColor3 = C.Acc, BackgroundTransparency = 1, Active = false}, tb)
 		round(bar, 2)
 		local tile = new("Frame", {Size = O(24, 24), Position = U(0, 8, 0.5, 0), AnchorPoint = V2(0, 0.5), BackgroundColor3 = C.Card}, tb)
-		rr(tile, 6, 8)
+		rr(tile, 8, 12)
 		local _, icPaint = icon(n, tile, 15)
 		local headIcon = icon(n, panel, 18, C.W)
 		headIcon.Position, headIcon.Visible = U(RAIL, Skin.RailBase + 24, 0, HDR + 21), false
@@ -10536,10 +10541,10 @@ local function startMain()
 	sectionLabel(pm, "ЦЕЛИ ПОДСВЕТКИ", 2)
 	-- сегментированный переключатель: выбранный сегмент светлее и с тонким контуром
 	local segTrack = new("Frame", {Size = U(1, 0, 0, 40), BackgroundColor3 = C.Card, LayoutOrder = 3}, pm)
-	rr(segTrack, 8)
+	rr(segTrack, 11)
 	outline(segTrack)
 	local segInd = new("Frame", {Size = U(1 / 3, -6, 1, -6), Position = U(0, 3, 0, 3), BackgroundColor3 = C.Sel, Active = false}, segTrack)
-	rr(segInd, 6)
+	rr(segInd, 9)
 	outline(segInd, OUT.Hover)
 	local segBtns = {}
 	local function paintSeg(anim)
@@ -10792,7 +10797,7 @@ local function startMain()
 			Size = O(46, 24), AnchorPoint = V2(1, 0.5), Position = U(1, -Skin.Inset, 0.5, 0), BackgroundColor3 = C.Sel,
 			FontFace = GM, TextSize = 12, Text = "Auto", TextColor3 = C.Mut, Active = false,
 		}, b)
-		rr(triLbl[d[2]], 6)
+		rr(triLbl[d[2]], 9)
 		on(b.Activated, function()
 			if not selP then return end
 			local id = tostring(selP.UserId)
@@ -10907,7 +10912,7 @@ local function startMain()
 		local acc = new("Frame", {Size = O(3, 20), Position = O(6, 14), BackgroundColor3 = C.W, BackgroundTransparency = 1, BorderSizePixel = 0, Active = false}, b)
 		round(acc, 2)
 		local av = new("ImageLabel", {Size = O(30, 30), Position = O(14, 9), BackgroundColor3 = C.Input, Active = false}, b)
-		rr(av, 7, 10)
+		rr(av, 10, 18)
 		local ring = stroke(av, RING, 0, 1.5)
 		new("TextLabel", {
 			Size = U(1, -140, 0, 18), Position = O(54, 6), BackgroundTransparency = 1, Text = p.DisplayName,
@@ -11649,7 +11654,7 @@ local function startMain()
 			local b = new("TextButton", {Name = name, Size = O(navW, 24), AnchorPoint = V2(1, 0),
 				Position = U(1, -5, 0, CY + 4 + order * 28), BackgroundColor3 = C.Card, Text = "",
 				AutoButtonColor = false, Visible = false, ZIndex = 26}, panel)
-			rr(b, 7)
+			rr(b, 10)
 			local st = outline(b)
 			icon(glyph, b, 12, C.W)
 			hoverable(b, st, {bg = C.Card, bgHover = C.Sel})
@@ -11759,9 +11764,9 @@ local function keyScreen(done)
 	tween(dim, slow, {BackgroundTransparency = KEY_DIM})
 	local card = new("CanvasGroup", {
 		Name = "KeyWindow", Size = O(KW, KH), AnchorPoint = V2(0.5, 0.5), Position = U(0.5, 0, 0.5, 0),
-		BackgroundColor3 = C.Win, GroupTransparency = 1,
+		BackgroundColor3 = C.Win, ClipsDescendants = true, GroupTransparency = 1,
 	}, dim)
-	rr(card, 14)
+	rr(card, 16)
 	outline(card, OUT.Window)
 	local function keyScale()
 		local a = gui.AbsoluteSize
@@ -11927,6 +11932,7 @@ stop = function()
 	pcall(function() KB.stop() end)
 	pcall(function() IRTERCore:Stop() end)
 	pcall(UIPlus.stop)
+	table.clear(GLB.corners)
 	_G.TH_Stop = nil
 	_G.IRTERCore = nil
 	plrHook = nil
