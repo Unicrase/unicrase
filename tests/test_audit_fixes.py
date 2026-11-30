@@ -79,6 +79,17 @@ class TriggerbotRange(unittest.TestCase):
         self.assertIn('tool:GetAttribute("Range")', step)
         self.assertNotIn("A.MaxDistance", step)
 
+    def test_target_scans_are_rate_limited_and_skipped_during_cooldown(self):
+        self.assertIn("local triggerNextAt, TRIGGER_INTERVAL = 0, 1 / 30", TEXT)
+        heartbeat = between("connect(RS.Heartbeat, function()\n\t\tif not A.Trigger then", "-- ===== Основной цикл =====")
+        self.assertIn("if now < triggerNextAt then return end", heartbeat)
+        step = between("local function triggerStep(", "-- ===== Silent Aim")
+        self.assertLess(step.index("if now - (lastTrigger[tool] or 0) < cd * 1.06 then"), step.index("local tolPx ="))
+        self.assertIn('seenSince, seenModel, trigStatus = nil, nil, "cooldown"', step)
+        cooldown = between("local function toolCooldown(", "local function triggerStep(")
+        self.assertIn("math.clamp(cd, 0.03, 10)", cooldown)
+        self.assertGreaterEqual(TEXT.count("local cd = toolCooldown(tool)"), 2)
+
 
 class EspUpdateRate(unittest.TestCase):
     def test_throttle_applies_to_every_rate(self):

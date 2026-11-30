@@ -4183,6 +4183,9 @@ local function buildAim(page, api)
 	local pickMs, pickWarned = 0, false
 	local lastTrigger, seenSince, seenModel, lastWarm = setmetatable({}, {__mode = "k"}), nil, nil, 0
 	local trigStatus = "off"
+	-- Trigger detection does several target scans/raycasts. 30 Hz is more than enough for
+	-- the configured delay while avoiding a full scan on every high-refresh Heartbeat.
+	local triggerNextAt, TRIGGER_INTERVAL = 0, 1 / 30
 	local fireTool -- присваивается ниже (= shoot)
 	local silentTarget -- определена ниже (нужна triggerbot'у)
 	local function trigValid(model)
@@ -4215,10 +4218,23 @@ local function buildAim(page, api)
 		end)
 		return best
 	end
+	local function toolCooldown(tool)
+		local cd = tool:GetAttribute("Cooldown")
+		if type(cd) ~= "number" or cd ~= cd or cd == math.huge or cd < 0 then return 0.15 end
+		-- Сервер никогда не принимает выстрелы чаще, чем раз в 0.03 с.
+		return math.clamp(cd, 0.03, 10)
+	end
 	local function triggerStep(now)
 		local ch = LP.Character
 		local tool = ch and ch:FindFirstChildOfClass("Tool")
 		if not tool then seenSince, seenModel = nil, nil trigStatus = "no tool (equip weapon)" return end
+		local cd = toolCooldown(tool)
+		-- Пока оружие на кулдауне, повторные обходы всех целей ничего не меняют.
+		-- Сбрасываем dwell timer: после готовности цель должна по-прежнему быть в радиусе.
+		if now - (lastTrigger[tool] or 0) < cd * 1.06 then
+			seenSince, seenModel, trigStatus = nil, nil, "cooldown"
+			return
+		end
 		-- дальность триггера = Range самого оружия (Aim max distance к триггеру больше не применяется:
 		-- из-за него оружие с Range 800 молча не стреляло дальше 500 студов)
 		local range = tool:GetAttribute("Range")
@@ -4270,10 +4286,7 @@ local function buildAim(page, api)
 		end
 		if not model then seenSince, seenModel = nil, nil trigStatus = why or "no target" return end
 		if seenModel ~= model then seenModel, seenSince = model, now end
-		local cd = tool:GetAttribute("Cooldown")
-		cd = type(cd) == "number" and cd or 0.15
 		if now - seenSince < A.TriggerDelay then trigStatus = "aiming" return end
-		if now - (lastTrigger[tool] or 0) < cd * 1.06 then trigStatus = "cooldown" return end
 		bindRemote()
 		if tool:GetAttribute("Damage") ~= nil and fireRemote then
 			-- встроенное оружие (Damage + ремоут): выстрел через сервер
@@ -4326,8 +4339,7 @@ local function buildAim(page, api)
 		local head = ch and ch:FindFirstChild("Head")
 		if not head then return false, "no head" end
 		-- единый кулдаун на клиенте: Activated и triggerbot не стреляют дважды, сервер не режет почти-одновременные выстрелы
-		local cd = tool:GetAttribute("Cooldown")
-		cd = type(cd) == "number" and cd or 0.15
+		local cd = toolCooldown(tool)
 		local t = os.clock()
 		if t - (lastSent[tool] or 0) < cd * 1.05 then return false, "cooldown" end
 		local origin = head.Position
@@ -4384,9 +4396,12 @@ local function buildAim(page, api)
 			return
 		end
 		if editing then trigStatus = "editing" return end
+		local now = os.clock()
+		if now < triggerNextAt then return end
+		triggerNextAt = now + TRIGGER_INTERVAL
 		camera = Workspace.CurrentCamera
 		if not camera or not updateSpace() then trigStatus = "screen not ready" return end
-		local okT, eT = pcall(triggerStep, os.clock())
+		local okT, eT = pcall(triggerStep, now)
 		if not okT then trigStatus = "error: " .. tostring(eT):sub(1, 70) end
 	end)
 
