@@ -24,13 +24,17 @@ class SurfacesAndModelsV4745(unittest.TestCase):
         self.assertIn('return btn, rx, ry, "btn"', find_fn)
         self.assertIn('if panelObj then return panelObj, panelX, panelY, "panel" end', find_fn)
         self.assertIn('if zoneObj then return zoneObj, zoneX, zoneY, "zone" end', find_fn)
-        # SendMouseMoveEvent + repeatedPresses = 0 + TOUCH_ID = 1
-        self.assertIn("TOUCH_ID = 1", TEXT)
+        # Isolated TOUCH_ID = 9 (never collides with finger 0/1 camera rotation on phones!)
+        # + SendMouseMoveEvent guarded by `not UIS.TouchEnabled` so mobile camera swipe never breaks!
+        self.assertIn("TOUCH_ID = 9", TEXT)
         send_mouse = TEXT.split("function TB.sendMouse(", 1)[1].split("function TB.sendTool(", 1)[0]
+        self.assertIn("if not UIS.TouchEnabled then", send_mouse)
         self.assertIn("SendMouseMoveEvent(cx, cy, game)", send_mouse)
         self.assertIn("SendMouseButtonEvent(cx, cy, 0, down, game, 0)", send_mouse)
-        # Hybrid channel + paired release + 3D surface inspector + 12-step raycast
-        self.assertIn("function TB.sendHybrid(down, cx, cy)", TEXT)
+        # Hybrid mobile-safe (no mouse calls on TouchEnabled) + touchOnWorld camera protection
+        self.assertIn("function TB.sendHybrid(down, cx, cy, surfKind)", TEXT)
+        self.assertIn("TB.touchOnWorld = true", TEXT)
+        self.assertIn("if TB.touchOnWorld and UIS.TouchEnabled and (now - TB.pressedAt) >= 0.025 then", TEXT)
         self.assertIn("function TB.findWorldSurfaceAt(cx, cy)", TEXT)
         self.assertIn("for _ = 1, 12 do", TEXT)
         self.assertIn("inst.Transparency >= 0.92", TEXT)

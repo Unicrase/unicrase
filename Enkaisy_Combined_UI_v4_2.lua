@@ -1,5 +1,6 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.45: UNIVERSAL TRIGGERBOT SURFACES + ALL-MODEL RIG ENGINE (AIM & ESP/WH) — (1) Круг Triggerbot теперь стабильно срабатывает на ВСЕХ типах поверхностей: точный пересчёт координат с учётом IgnoreGuiInset родительского ScreenGui (TB.toRawPoint), 13-точечный поиск в PlayerGui и CoreGui с проверкой дочерних GuiButton и 3-уровневым приоритетом (кнопка -> сенсорная панель -> полноэкранная сенсорная зона), TB.sendMouse перед кликом перемещает курсор (SendMouseMoveEvent) и шлёт свежий клик (repeatedPresses = 0), TB.TOUCH_ID = 1 (нативный слот Android/iOS), добавлен гибридный режим сигнала Hybrid (Touch + Mouse с точным парным отпусканием), живая диагностика 3D/SurfaceGui/UI поверхностей под кругом и 12-шаговый пробивной Raycast сквозь стекло/прозрачные барьеры/аксессуары/трупы; (2) Максимальная поддержка ВСЕХ моделей для Aim Assist, Triggerbot, Hitbox и ESP/WH: R6, R15, Rthro, Skinned Mesh, AnimationController NPC, вложенные риги (Body/Rig/Hitboxes/Character/Mesh — Bad Business / Frontlines / Phantom Forces), боты/боссы/дроны/турели/мехи/манекены с Health/HP Value или атрибутами, модели в папках сущностей (Enemies/NPCs/Bots/Mobs/Zombies/Targets/Characters/Players/Entities/Teams...), расширенные CollectionService-теги (17 тегов), привязка кастомных моделей игроков (RIG.playerOf), HP-бар и Lowest HP без Humanoid (RIG.health), авто-скелет по Motor6D/Head->Root для нестандартных ригов, и контролы All model types / Custom player rigs / Rescan all models в Targets.
+-- v4.7.46: MOBILE CAMERA-SAFE TRIGGERBOT FIX — устранён баг на телефонах (Android/iOS), из-за которого при срабатывании Triggerbot зависал/дёргался экран и нельзя было вращать камеру пальцем: (1) возвращён изолированный виртуальный слот TB.TOUCH_ID = 9 (вместо 1, который совпадал с реальным пальцем поворота камеры!); (2) на сенсорных устройствах (UIS.TouchEnabled) полностью отключены SendMouseMoveEvent / SendMouseButtonEvent в Auto и Hybrid (они переключали движок в режим мыши и ломали свайп камеры); (3) на пустом 3D-экране / полноэкранной зоне на телефоне приоритет №1 — бесконтактный Tool:Activate() и firesignal, а при фоллбэке на Touch используется ультра-короткий безопасный импульс (TB.touchOnWorld, <= 0.025s), чтобы Roblox CameraModule не захватывал виртуальное касание как палец камеры; (4) на UI-кнопках и сенсорных панелях приоритет №1 — бесконтактный firesignal, затем изолированный Touch(id=9) строго внутрь кнопки (gameProcessedEvent = true -> камера 100% свободна).
+-- v4.7.45: UNIVERSAL TRIGGERBOT SURFACES + ALL-MODEL RIG ENGINE (AIM & ESP/WH) — (1) Круг Triggerbot на всех типах поверхностей (IgnoreGuiInset/TB.toRawPoint, 13-точечный поиск PlayerGui+CoreGui, 3-уровневый приоритет btn/panel/zone, Hybrid, диагностика 3D/SurfaceGui/UI, 12-шаговый Raycast); (2) Универсальный движок моделей RIG для Aim Assist, Triggerbot, Hitbox и ESP/WH (R6/R15/Rthro/Skinned/AnimationController/вложенные FPS-риги/боты и турели с Health/папки сущностей/17 тегов/кастомные модели игроков).
 -- v4.7.44: FULL AUDIT & SILKY ANIMATION ENGINE — (1) Стабильность и аудит: движок твинов теперь отменяет конфликтующие активные твины по свойствам (нет дрожания/залипания при быстрых кликах/hover/смене вкладок) и защищён от уничтоженных объектов; исправлено деление на ноль (NaN) в drag() при нулевом размере виджета; защищён getPing() через pcall; исправлена утечка addNpc() после stop() (проверка alive в task.defer); защищены dragMoves/dragEnds и stop() от двойного вызова/ошибок/зависших ссылок; синхронизирован бейдж TB в шапке, aim.refresh(), fullReset() и updateSpace() (TB.release/updateHoldBtn/refreshUI/IRTERCore TriggerMode); защищён keyScreen от отсутствия OnScreenKeyboardPosition. (2) Новый шелковистый движок анимаций (100% уважает CFG.Anim): Quint/Back кривые (snap/ui/smooth/pop/spring/exit), живой stretch-морфинг бегунка makeSwitch, тактильный scale-отклик кнопок и пилюль cycleCard, подсветка и расширение бегунка sliderCard при перетаскивании, плавный maximize/restore и сброс размера окна, мягкое открытие/закрытие окна с пружинным pop пилюли openBtn, анимированные полоски вкладок и выезд заголовка страницы, слайд-ин тостов с таймер-полоской и мягким исчезновением, плавные модалки helpUI (справка и подтверждение), плавное сворачивание/разворачивание Keybinds и улучшенная анимация экрана ключа.
 -- v4.7.43: TRIGGERBOT PRO SUITE — ПОЛНЫЙ НАБОР НОВЫХ ФУНКЦИЙ ТРИГГЕРБОТА: (1) Ритм и режимы стрельбы: добавлен режим Burst (очереди по 2–6 выстрелов с настраиваемой паузой TbBurstGap), пауза после выстрела/очереди (TbCooldown 0…1500 мс) и рандомизация задержки/удержания Humanize / Jitter (±0…120 мс); (2) Фильтры точности: фильтр зон попадания Trigger hitbox (Any / Head / HeadTorso), отдельная макс. дистанция триггера (TbMaxDist), режимы Only while Aim locked, Only on Target Lock, Only while ADS и проверка упреждения цели (Lead check); (3) Удобство круга и диагностика: живой определитель поверхности под кругом в статусе и Test fire signal + счётчик выстрелов/сек (SPS), авто-поиск и привязка к кнопке выстрела Auto-snap to Fire button, 3 сохраняемых слота позиции/размера круга (Slot 1/2/3), режим привязки круга к прицелу (Follow crosshair) и режим удержания Hold-to-trigger (клавиша E/Q/F/Alt/Shift/RMB + мобильная перетаскиваемая кнопка HOLD TB); (4) Безопасность и пресеты: авто-пауза при перезарядке/пустом магазине Tool (Pause on reload), визуальная вспышка круга при выстреле (Hit flash) и быстрые пресеты оружия (Sniper / Rifle / Shotgun / Pistol / Custom).
 -- v4.7.42: ИСПРАВЛЕН НЕВИДИМЫЙ КРУГ FOV + УНИВЕРСАЛЬНАЯ РАБОТА КРУГА ТРИГГЕРБОТА НА ВСЕХ ПОВЕРХНОСТЯХ: (1) FOV круг: drawOverlay() теперь синхронизирует видимость, позицию, радиус и экран в IRTERCore:UpdateState(...) и вызывает IRTERCore:Render(dt) без задержки кадра, а при неготовом экране (not updateSpace()) скрывает состояние в IRTERCore — круг FOV снова гарантированно виден во всех 3 режимах (TopOverlay / InGameUI / InWorld3D); (2) Триггербот на всех поверхностях: добавлен точный расчёт центра круга TB.getPadCenter() (по реальному AbsolutePosition/AbsoluteSize), 9-точечный поиск целей под кругом с проверкой с/без GuiInset, поддержкой не только GuiButton, но и активных Frame/ImageLabel сенсорных панелей и отсечением полноэкранных прозрачных перекрытий; TB.sendGui() поддерживает MouseButton1Down/Up и InputBegan/InputEnded без двойного срабатывания и корректно проваливается к VirtualInputManager (Touch/Mouse по найденной точке поверхности) и Tool; TB.detectTarget() расширен до 8 шагов, пропускает полупрозрачные неколлизионные поверхности/аксессуары/трупы и учитывает выключенный WallCheck; в InWorld3D круги FOV и триггера с якорем Character смещаются чуть перед персонажем к камере, чтобы не перекрываться собственным торсом.
@@ -115,7 +116,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.45" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.46" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -3980,7 +3981,8 @@ end
 TB = {
 	moving = false, pressing = false, seenAt = nil, lostAt = nil,
 	pressedAt = 0, releasedAt = 0, lastHitAt = 0, lastStatusT = 0, lastSurfT = 0,
-	pressedPos = nil, heldBtn = nil, heldGuiMode = nil, activeChannel = nil, mouseSub = nil,
+	pressedPos = nil, heldBtn = nil, heldGuiMode = nil, activeChannel = nil, mouseSub = nil, hybridSub = nil,
+	touchOnWorld = false,
 	lastTarget = nil, locked = false, shots = 0, lastMode = "idle", lastSurface = "—", warned = false,
 	vimTried = false, vim = nil, conns = {}, rayParams = nil,
 	-- v4.7.43 Triggerbot Pro runtime state
@@ -3988,7 +3990,7 @@ TB = {
 	curDelay = 0.04, curHold = 0.08, flashUntil = 0, shotTimes = {},
 	baseFov = 70, holdDown = false, pausedReason = nil,
 	holdBtn = nil, holdStroke = nil, holdLbl = nil, holdDragMove = nil, holdDragEnd = nil,
-	GRACE_HOLD = 0.045, GRACE_DELAY = 0.03, TOUCH_ID = 1,
+	GRACE_HOLD = 0.045, GRACE_DELAY = 0.03, TOUCH_ID = 9,
 	BODY_PARTS = {
 		"Head", "UpperTorso", "LowerTorso", "Torso", "HumanoidRootPart",
 		"Chest", "Body", "Hitbox", "Core", "Root", "RootPart", "Pelvis", "Spine",
@@ -4307,7 +4309,10 @@ function TB.sendMouse(down, cx, cy)
 	end
 	local v = TB.getVim()
 	if v then
-		pcall(function() v:SendMouseMoveEvent(cx, cy, game) end)
+		-- На телефонах (TouchEnabled) SendMouseMoveEvent переключает ввод в режим мыши и ломает вращение камеры пальцем!
+		if not UIS.TouchEnabled then
+			pcall(function() v:SendMouseMoveEvent(cx, cy, game) end)
+		end
 		local ok = pcall(function() v:SendMouseButtonEvent(cx, cy, 0, down, game, 0) end)
 		if ok then
 			TB.mouseSub = down and "vim" or nil
@@ -4338,12 +4343,31 @@ function TB.sendTool(down)
 	return ok
 end
 
-function TB.sendHybrid(down, cx, cy)
+function TB.sendHybrid(down, cx, cy, surfKind)
 	if down then
+		-- На телефонах НИКОГДА не шлём SendMouseMoveEvent/SendMouseButtonEvent в Hybrid,
+		-- чтобы не ломать сенсорное вращение экрана! Комбинируем бесконтактные Gui + Tool (+ Touch только на UI-кнопке).
+		if UIS.TouchEnabled then
+			local okG = TB.sendGui(true, cx, cy, true)
+			local okTool = TB.sendTool(true)
+			local okT = false
+			if not okG and (surfKind == "btn" or surfKind == "panel") then
+				okT = TB.sendTouch(true, cx, cy)
+			elseif not okG and not okTool then
+				TB.touchOnWorld = true
+				okT = TB.sendTouch(true, cx, cy)
+			end
+			if okG or okTool or okT then
+				TB.hybridSub = {g = okG, tl = okTool, t = okT, m = false}
+				return true
+			end
+			TB.hybridSub = nil
+			return false
+		end
 		local okT = TB.sendTouch(true, cx, cy)
 		local okM = TB.sendMouse(true, cx, cy)
 		if okT or okM then
-			TB.hybridSub = {t = okT, m = okM}
+			TB.hybridSub = {g = false, tl = false, t = okT, m = okM}
 			return true
 		end
 		TB.hybridSub = nil
@@ -4352,10 +4376,16 @@ function TB.sendHybrid(down, cx, cy)
 		local sub = TB.hybridSub
 		TB.hybridSub = nil
 		local okAny = false
+		if sub and sub.g then
+			if TB.sendGui(false, cx, cy) then okAny = true end
+		end
+		if sub and sub.tl then
+			if TB.sendTool(false) then okAny = true end
+		end
 		if not sub or sub.t then
 			if TB.sendTouch(false, cx, cy) then okAny = true end
 		end
-		if not sub or sub.m then
+		if (sub and sub.m) or (not sub and not UIS.TouchEnabled) then
 			if TB.sendMouse(false, cx, cy) then okAny = true end
 		end
 		return okAny
@@ -4375,6 +4405,7 @@ function TB.sendSignal(down, cx, cy)
 	-- На отпускании всегда отпускаем РОВНО тот канал, который нажимали,
 	-- иначе кнопка стрельбы «залипает» зажатой после смерти или исчезновения цели.
 	if not down then
+		TB.touchOnWorld = false
 		local ch = TB.activeChannel
 		TB.activeChannel = nil
 		if ch then
@@ -4385,20 +4416,23 @@ function TB.sendSignal(down, cx, cy)
 		if TB.hybridSub then TB.sendHybrid(false, cx, cy) end
 		return false
 	end
+	TB.touchOnWorld = false
 	local m = AIMCFG.TbSignal
 	if m == "Hybrid" then
-		local _, hx, hy = TB.findButtonAt(cx, cy)
+		local _, hx, hy, surfKind = TB.findButtonAt(cx, cy)
 		local tx, ty = hx or cx, hy or cy
 		if hx and hy then TB.pressedPos = V2(tx, ty) end
-		if TB.sendHybrid(true, tx, ty) then TB.activeChannel, TB.lastMode = "hybrid", "hybrid" return true end
+		if TB.sendHybrid(true, tx, ty, surfKind) then TB.activeChannel, TB.lastMode = "hybrid", "hybrid" return true end
 		if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
 		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 		return false
 	elseif m == "Touch" then
-		local _, hx, hy = TB.findButtonAt(cx, cy)
+		local foundObj, hx, hy, surfKind = TB.findButtonAt(cx, cy)
 		local tx, ty = hx or cx, hy or cy
 		if hx and hy then TB.pressedPos = V2(tx, ty) end
+		TB.touchOnWorld = UIS.TouchEnabled and (not foundObj or surfKind == "zone")
 		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
+		TB.touchOnWorld = false
 		return false
 	elseif m == "Mouse" then
 		local _, hx, hy = TB.findButtonAt(cx, cy)
@@ -4413,29 +4447,39 @@ function TB.sendSignal(down, cx, cy)
 		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 		return false
 	end
-	-- Auto (универсальная доставка на ВСЕ поверхности):
-	-- 1) Если под кругом кнопка/поверхность с подтверждёнными слушателями -> firesignal;
-	-- 2) Иначе вычисляем точную raw-точку (с учётом IgnoreGuiInset родительского ScreenGui):
-	--    - на пустой 3D/экранной поверхности (нет UI-кнопки) на мобиле шлём Hybrid (Touch+Mouse),
-	--      чтобы срабатывали и сенсорные зоны, и 3D/SurfaceGui/Mouse-оружие;
-	--    - на UI-кнопке/панели шлём нативное нажатие (Touch на мобиле, Mouse с SendMouseMoveEvent на ПК);
-	-- 3) Фоллбэк: прямой firesignal (без getconnections) и Tool:Activate().
-	if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+	-- Auto (безопасная доставка на ВСЕ поверхности с приоритетом защиты сенсорной камеры на телефонах):
+	-- НА ТЕЛЕФОНАХ (UIS.TouchEnabled):
+	--   * Никогда не шлём SendMouseMoveEvent / SendMouseButtonEvent (они ломают свайп камеры!).
+	--   * Если под кругом кнопка/сенсорная панель (btn/panel): сначала бесконтактный firesignal (Gui),
+	--     затем изолированный Touch(TOUCH_ID=9) строго внутрь кнопки (gameProcessedEvent=true -> камера свободна!).
+	--   * Если под кругом пустой 3D-экран или полноэкранная зона: сначала бесконтактный Tool:Activate() и firesignal,
+	--     а при фоллбэке на Touch ставим TB.touchOnWorld=true (короткий импульс <= 0.025s, камера не блокируется!).
+	-- НА ПК (мышь): firesignal -> Mouse (с SendMouseMoveEvent) -> Touch -> Tool.
 	local foundObj, hx, hy, surfKind = TB.findButtonAt(cx, cy)
 	local tx, ty = hx or cx, hy or cy
 	if hx and hy then TB.pressedPos = V2(tx, ty) end
 	if UIS.TouchEnabled then
-		if not foundObj or surfKind == "zone" then
-			if TB.sendHybrid(true, tx, ty) then TB.activeChannel, TB.lastMode = "hybrid", "hybrid" return true end
+		local onUiSurface = (foundObj ~= nil) and (surfKind == "btn" or surfKind == "panel")
+		if onUiSurface then
+			if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+			if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
+			if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+			if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
+		else
+			-- Пустой 3D-экран или полноэкранная зона: сначала 100% бесконтактные каналы (не трогают камеру!)
+			if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
+			if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+			TB.touchOnWorld = true
+			if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
+			TB.touchOnWorld = false
 		end
-		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
-		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
 	else
+		if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
 		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
 		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
+		if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 	end
-	if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-	if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 	TB.activeChannel, TB.lastMode = nil, "visual"
 	return false
 end
@@ -5073,10 +5117,20 @@ function TB.step(now)
 		local ready = (now - TB.seenAt) >= (TB.curDelay or AIMCFG.TbDelay)
 		local holdLen = TB.curHold or AIMCFG.TbHold
 		if AIMCFG.TbMode == "Hold" then
-			if ready and not TB.pressing then TB.press(cx, cy, now) end
+			if TB.pressing then
+				-- Защита камеры на телефоне: если виртуальный Touch пошёл в пустой 3D-экран (не на кнопку),
+				-- не держим его зажатым бесконечно, иначе CameraModule заблокирует вращение экрана пальцем.
+				if TB.touchOnWorld and UIS.TouchEnabled and (now - TB.pressedAt) >= 0.025 then
+					TB.release(now)
+					TB.cooldownUntil = now + math.max(0.06, AIMCFG.TbCooldown or 0)
+				end
+			elseif ready and now >= (TB.cooldownUntil or 0) then
+				TB.press(cx, cy, now)
+			end
 		elseif AIMCFG.TbMode == "Burst" then
 			if TB.pressing then
-				if (now - TB.pressedAt) >= holdLen then
+				local maxLen = (TB.touchOnWorld and UIS.TouchEnabled) and math.min(holdLen, 0.025) or holdLen
+				if (now - TB.pressedAt) >= maxLen then
 					TB.release(now)
 					if TB.burstLeft > 0 then
 						TB.burstNextAt = now + AIMCFG.TbBurstGap
@@ -5096,7 +5150,8 @@ function TB.step(now)
 		else -- Tap
 			local gap = math.max(0.03, AIMCFG.TbDelay, AIMCFG.TbCooldown or 0)
 			if TB.pressing then
-				if (now - TB.pressedAt) >= holdLen then
+				local maxLen = (TB.touchOnWorld and UIS.TouchEnabled) and math.min(holdLen, 0.025) or holdLen
+				if (now - TB.pressedAt) >= maxLen then
 					TB.release(now)
 					TB.cooldownUntil = now + (AIMCFG.TbCooldown or 0)
 				end
@@ -5239,7 +5294,8 @@ function TB.stop()
 	TB.release()
 	TB.moving = false
 	TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked = nil, nil, nil, false
-	TB.heldBtn, TB.heldGuiMode, TB.activeChannel, TB.mouseSub = nil, nil, nil, nil
+	TB.heldBtn, TB.heldGuiMode, TB.activeChannel, TB.mouseSub, TB.hybridSub = nil, nil, nil, nil, nil
+	TB.touchOnWorld = false
 	TB.burstLeft, TB.burstNextAt, TB.cooldownUntil, TB.flashUntil, TB.pausedReason, TB.holdDown = 0, 0, 0, 0, nil, false
 	table.clear(TB.shotTimes)
 	if IRTERCore and IRTERCore.UnbindTrigger then
