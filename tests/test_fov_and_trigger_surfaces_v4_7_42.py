@@ -64,11 +64,11 @@ class FovVisibilityAndTriggerSurfacesV4742(unittest.TestCase):
 
     def test_trigger_detect_target_handles_surfaces_and_wallcheck(self):
         det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(", 1)[0]
-        self.assertIn("for _ = 1, 8 do", det)
+        self.assertRegex(det, r"for _ = 1, (?:8|1\d) do")
         self.assertIn("IRTERCore.worldPart", det)
         self.assertIn("IRTERCore.tbWorldPart", det)
         self.assertIn("not AIMCFG.WallCheck", det)
-        self.assertIn("inst.Transparency >= 0.5", det)
+        self.assertRegex(det, r"inst\.Transparency >= 0\.(?:45|5)")
 
     def test_inworld3d_character_anchor_offsets_toward_camera(self):
         fov_render = TEXT.split("function IRTERCore:Render(_dt)", 1)[1].split("function IRTERCore:Init(", 1)[0]

@@ -14,7 +14,7 @@ class FireCircleTriggerbot(unittest.TestCase):
                     "TbDelay", "TbHold", "TbRadius", "TbMode", "TbSignal"):
             self.assertRegex(aim_block, r"\b" + key + r"\s*=", key)
         self.assertIn('if not table.find({"Hold", "Tap", "Burst"}, AIMCFG.TbMode) then AIMCFG.TbMode = "Hold" end', TEXT)
-        self.assertIn('if not table.find({"Auto", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal)', TEXT)
+        self.assertIn('if not table.find({"Auto", "Hybrid", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal)', TEXT)
 
     def test_circle_overlay_and_move_resize_controls(self):
         self.assertIn('Name = "EnkaisyTriggerPad"', TEXT)

@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.45: UNIVERSAL TRIGGERBOT SURFACES + ALL-MODEL RIG ENGINE (AIM & ESP/WH) — (1) Круг Triggerbot теперь стабильно срабатывает на ВСЕХ типах поверхностей: точный пересчёт координат с учётом IgnoreGuiInset родительского ScreenGui (TB.toRawPoint), 13-точечный поиск в PlayerGui и CoreGui с проверкой дочерних GuiButton и 3-уровневым приоритетом (кнопка -> сенсорная панель -> полноэкранная сенсорная зона), TB.sendMouse перед кликом перемещает курсор (SendMouseMoveEvent) и шлёт свежий клик (repeatedPresses = 0), TB.TOUCH_ID = 1 (нативный слот Android/iOS), добавлен гибридный режим сигнала Hybrid (Touch + Mouse с точным парным отпусканием), живая диагностика 3D/SurfaceGui/UI поверхностей под кругом и 12-шаговый пробивной Raycast сквозь стекло/прозрачные барьеры/аксессуары/трупы; (2) Максимальная поддержка ВСЕХ моделей для Aim Assist, Triggerbot, Hitbox и ESP/WH: R6, R15, Rthro, Skinned Mesh, AnimationController NPC, вложенные риги (Body/Rig/Hitboxes/Character/Mesh — Bad Business / Frontlines / Phantom Forces), боты/боссы/дроны/турели/мехи/манекены с Health/HP Value или атрибутами, модели в папках сущностей (Enemies/NPCs/Bots/Mobs/Zombies/Targets/Characters/Players/Entities/Teams...), расширенные CollectionService-теги (17 тегов), привязка кастомных моделей игроков (RIG.playerOf), HP-бар и Lowest HP без Humanoid (RIG.health), авто-скелет по Motor6D/Head->Root для нестандартных ригов, и контролы All model types / Custom player rigs / Rescan all models в Targets.
 -- v4.7.44: FULL AUDIT & SILKY ANIMATION ENGINE — (1) Стабильность и аудит: движок твинов теперь отменяет конфликтующие активные твины по свойствам (нет дрожания/залипания при быстрых кликах/hover/смене вкладок) и защищён от уничтоженных объектов; исправлено деление на ноль (NaN) в drag() при нулевом размере виджета; защищён getPing() через pcall; исправлена утечка addNpc() после stop() (проверка alive в task.defer); защищены dragMoves/dragEnds и stop() от двойного вызова/ошибок/зависших ссылок; синхронизирован бейдж TB в шапке, aim.refresh(), fullReset() и updateSpace() (TB.release/updateHoldBtn/refreshUI/IRTERCore TriggerMode); защищён keyScreen от отсутствия OnScreenKeyboardPosition. (2) Новый шелковистый движок анимаций (100% уважает CFG.Anim): Quint/Back кривые (snap/ui/smooth/pop/spring/exit), живой stretch-морфинг бегунка makeSwitch, тактильный scale-отклик кнопок и пилюль cycleCard, подсветка и расширение бегунка sliderCard при перетаскивании, плавный maximize/restore и сброс размера окна, мягкое открытие/закрытие окна с пружинным pop пилюли openBtn, анимированные полоски вкладок и выезд заголовка страницы, слайд-ин тостов с таймер-полоской и мягким исчезновением, плавные модалки helpUI (справка и подтверждение), плавное сворачивание/разворачивание Keybinds и улучшенная анимация экрана ключа.
 -- v4.7.43: TRIGGERBOT PRO SUITE — ПОЛНЫЙ НАБОР НОВЫХ ФУНКЦИЙ ТРИГГЕРБОТА: (1) Ритм и режимы стрельбы: добавлен режим Burst (очереди по 2–6 выстрелов с настраиваемой паузой TbBurstGap), пауза после выстрела/очереди (TbCooldown 0…1500 мс) и рандомизация задержки/удержания Humanize / Jitter (±0…120 мс); (2) Фильтры точности: фильтр зон попадания Trigger hitbox (Any / Head / HeadTorso), отдельная макс. дистанция триггера (TbMaxDist), режимы Only while Aim locked, Only on Target Lock, Only while ADS и проверка упреждения цели (Lead check); (3) Удобство круга и диагностика: живой определитель поверхности под кругом в статусе и Test fire signal + счётчик выстрелов/сек (SPS), авто-поиск и привязка к кнопке выстрела Auto-snap to Fire button, 3 сохраняемых слота позиции/размера круга (Slot 1/2/3), режим привязки круга к прицелу (Follow crosshair) и режим удержания Hold-to-trigger (клавиша E/Q/F/Alt/Shift/RMB + мобильная перетаскиваемая кнопка HOLD TB); (4) Безопасность и пресеты: авто-пауза при перезарядке/пустом магазине Tool (Pause on reload), визуальная вспышка круга при выстреле (Hit flash) и быстрые пресеты оружия (Sniper / Rifle / Shotgun / Pistol / Custom).
 -- v4.7.42: ИСПРАВЛЕН НЕВИДИМЫЙ КРУГ FOV + УНИВЕРСАЛЬНАЯ РАБОТА КРУГА ТРИГГЕРБОТА НА ВСЕХ ПОВЕРХНОСТЯХ: (1) FOV круг: drawOverlay() теперь синхронизирует видимость, позицию, радиус и экран в IRTERCore:UpdateState(...) и вызывает IRTERCore:Render(dt) без задержки кадра, а при неготовом экране (not updateSpace()) скрывает состояние в IRTERCore — круг FOV снова гарантированно виден во всех 3 режимах (TopOverlay / InGameUI / InWorld3D); (2) Триггербот на всех поверхностях: добавлен точный расчёт центра круга TB.getPadCenter() (по реальному AbsolutePosition/AbsoluteSize), 9-точечный поиск целей под кругом с проверкой с/без GuiInset, поддержкой не только GuiButton, но и активных Frame/ImageLabel сенсорных панелей и отсечением полноэкранных прозрачных перекрытий; TB.sendGui() поддерживает MouseButton1Down/Up и InputBegan/InputEnded без двойного срабатывания и корректно проваливается к VirtualInputManager (Touch/Mouse по найденной точке поверхности) и Tool; TB.detectTarget() расширен до 8 шагов, пропускает полупрозрачные неколлизионные поверхности/аксессуары/трупы и учитывает выключенный WallCheck; в InWorld3D круги FOV и триггера с якорем Character смещаются чуть перед персонажем к камере, чтобы не перекрываться собственным торсом.
@@ -114,7 +115,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.44" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.45" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -149,15 +150,31 @@ end
 -- ближайшее пересечение луча с расширенными хитбоксами модели: расстояние и часть тела
 -- Голова получает СВОЙ размер (Head hitbox size). Если Head hitbox выключен (0), голова
 -- расширяется как тело — иначе обычный Hitbox перестал бы работать по голове.
+local HB_HEAD_NAMES = {
+	Head = true, head = true, Skull = true, Face = true, Helmet = true, Visor = true,
+	HeadHitbox = true, HeadBox = true, HeadCollider = true, Crit = true, CritSpot = true,
+	WeakPoint = true, WeakSpot = true, Eye = true, Eyes = true, Brain = true, Turret = true, Cockpit = true,
+}
 local function rayModelHitbox(origin, dir, maxDist, model, bodyPad, headPad)
 	local bestT, bestPart
-	for _, p in model:GetChildren() do
-		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
-			local pad = bodyPad
-			if p.Name == "Head" then pad = headPad > 0 and headPad or bodyPad end
-			if pad > 0 then
-				local t = rayBox(origin, dir, bestT or maxDist, p.CFrame, p.Size, pad)
-				if t and (not bestT or t < bestT) then bestT, bestPart = t, p end
+	local function checkPart(p)
+		if not p:IsA("BasePart") or p.Name == "HumanoidRootPart" then return end
+		if p:FindFirstAncestorOfClass("Accessory") or p:FindFirstAncestorOfClass("Tool") then return end
+		local pad = bodyPad
+		if HB_HEAD_NAMES[p.Name] then pad = headPad > 0 and headPad or bodyPad end
+		if pad > 0 then
+			local t = rayBox(origin, dir, bestT or maxDist, p.CFrame, p.Size, pad)
+			if t and (not bestT or t < bestT) then bestT, bestPart = t, p end
+		end
+	end
+	for _, ch in model:GetChildren() do
+		if ch:IsA("BasePart") then
+			checkPart(ch)
+		elseif ch:IsA("Model") or ch:IsA("Folder") then
+			if not ch:IsA("Accessory") and not ch:IsA("Tool") then
+				for _, sub in ch:GetChildren() do
+					if sub:IsA("BasePart") then checkPart(sub) end
+				end
 			end
 		end
 	end
@@ -456,6 +473,7 @@ local CFG = {
 	-- Маркер — рамка вокруг силуэта в экранных координатах: видна на любой дистанции.
 	Marker = true, MarkerFrom = 120,
 	FriendMode = "Off", NpcFilter = "Off", NpcText = "", ModelNames = "", HideNative = true,
+	AllModels = true, CustomPlayers = true,
 	TeamColors = true, DistScale = true, Anim = true, ShowStats = true,
 	FpsUnlock = false, FpsCap = 0, EspHz = 60,
 	-- v4.1 Team Colors: включатели сторон, "всё цветом Team", трассы / скелет, имена пресетов
@@ -570,9 +588,37 @@ V4.NAMES = {
 }
 -- реальные имена частей: R15 и R6 (у R6 одна часть Torso закрывает обе позиции торса)
 V4.ALIAS = {
-	Head = {"Head"}, UpperTorso = {"UpperTorso", "Torso"}, LowerTorso = {"LowerTorso", "Torso"}, HumanoidRootPart = {"HumanoidRootPart"},
-	LeftArm = {"LeftUpperArm", "Left Arm"}, RightArm = {"RightUpperArm", "Right Arm"},
-	LeftLeg = {"LeftUpperLeg", "Left Leg"}, RightLeg = {"RightUpperLeg", "Right Leg"},
+	Head = {
+		"Head", "head", "Skull", "Face", "Helmet", "Visor", "HeadHitbox", "HeadBox",
+		"HeadCollider", "Crit", "CritSpot", "WeakPoint", "WeakSpot", "Eye", "Eyes",
+		"Brain", "Jaw", "Snout", "Beak", "Turret", "Cockpit",
+	},
+	UpperTorso = {
+		"UpperTorso", "Torso", "Chest", "UpperChest", "Body", "Spine", "Spine2",
+		"UpperBody", "Hull", "Chassis", "Core", "BodyHitbox", "Hitbox", "Center", "Main", "MainPart",
+	},
+	LowerTorso = {
+		"LowerTorso", "Torso", "Pelvis", "Abdomen", "Stomach", "Waist", "Hips", "LowerBody", "Back", "Base",
+	},
+	HumanoidRootPart = {
+		"HumanoidRootPart", "RootPart", "Root", "Primary", "Core", "Center", "Torso", "UpperTorso", "Body", "Main",
+	},
+	LeftArm = {
+		"LeftUpperArm", "Left Arm", "LeftLowerArm", "LeftHand", "LArm", "LeftArm",
+		"ArmL", "Arm_L", "L_Arm", "LeftWing", "LeftClaw", "LeftShoulder",
+	},
+	RightArm = {
+		"RightUpperArm", "Right Arm", "RightLowerArm", "RightHand", "RArm", "RightArm",
+		"ArmR", "Arm_R", "R_Arm", "RightWing", "RightClaw", "RightShoulder",
+	},
+	LeftLeg = {
+		"LeftUpperLeg", "Left Leg", "LeftLowerLeg", "LeftFoot", "LLeg", "LeftLeg",
+		"LegL", "Leg_L", "L_Leg", "LeftPaw", "LeftThigh",
+	},
+	RightLeg = {
+		"RightUpperLeg", "Right Leg", "RightLowerLeg", "RightFoot", "RLeg", "RightLeg",
+		"LegR", "Leg_R", "R_Leg", "RightPaw", "RightThigh",
+	},
 }
 V4.SLOT = {}
 for _, n in ipairs(V4.SLOTS) do V4.SLOT[n] = true end
@@ -1045,7 +1091,9 @@ AIMCFG.TbDelay = math.clamp(tonumber(AIMCFG.TbDelay) or 0.04, 0, 0.5)
 AIMCFG.TbHold = math.clamp(tonumber(AIMCFG.TbHold) or 0.08, 0.02, 0.4)
 AIMCFG.TbRadius = math.clamp(math.floor((tonumber(AIMCFG.TbRadius) or 14) + 0.5), 0, 120)
 if not table.find({"Hold", "Tap", "Burst"}, AIMCFG.TbMode) then AIMCFG.TbMode = "Hold" end
-if not table.find({"Auto", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal) then AIMCFG.TbSignal = "Auto" end
+if not table.find({"Auto", "Hybrid", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal) then AIMCFG.TbSignal = "Auto" end
+if type(CFG.AllModels) ~= "boolean" then CFG.AllModels = true end
+if type(CFG.CustomPlayers) ~= "boolean" then CFG.CustomPlayers = true end
 if type(AIMCFG.TbNeedTool) ~= "boolean" then AIMCFG.TbNeedTool = false end
 if type(AIMCFG.TbSkipShield) ~= "boolean" then AIMCFG.TbSkipShield = true end
 AIMCFG.TbBurstCount = math.clamp(math.floor((tonumber(AIMCFG.TbBurstCount) or 3) + 0.5), 2, 6)
@@ -2421,19 +2469,61 @@ function TC.draw(o, char, vis, cam)
 	if CFG.Skeleton and vis and cam then
 		o.sk = o.sk or {}
 		local c = TC.get(o.plr, "Skeleton") or fill
-		for i, pr in (char:FindFirstChild("UpperTorso") and TC.R15 or TC.R6) do
-			local a, b = char:FindFirstChild(pr[1]), char:FindFirstChild(pr[2])
-			local f, drawn = o.sk[i], false
-			if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
-				local pa, ia = cam:WorldToViewportPoint(a.Position)
-				local pb, ib = cam:WorldToViewportPoint(b.Position)
-				if ia and ib then
-					if not (f and f.Parent) then f = TC.frame() o.sk[i] = f end
-					TC.line(f, V2(pa.X, pa.Y), V2(pb.X, pb.Y), c)
-					drawn = true
+		local rig = GLB.RIG
+		local pairsList = nil
+		if rig and rig.part(char, "UpperTorso") then
+			pairsList = TC.R15
+		elseif rig and rig.part(char, "Torso") then
+			pairsList = TC.R6
+		elseif char:FindFirstChild("UpperTorso") then
+			pairsList = TC.R15
+		elseif char:FindFirstChild("Torso") then
+			pairsList = TC.R6
+		end
+		local drawnCount = 0
+		if pairsList then
+			for i, pr in ipairs(pairsList) do
+				local a = rig and rig.part(char, pr[1]) or char:FindFirstChild(pr[1])
+				local b = rig and rig.part(char, pr[2]) or char:FindFirstChild(pr[2])
+				local f, drawn = o.sk[i], false
+				if a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+					local pa, ia = cam:WorldToViewportPoint(a.Position)
+					local pb, ib = cam:WorldToViewportPoint(b.Position)
+					if ia and ib then
+						if not (f and f.Parent) then f = TC.frame() o.sk[i] = f end
+						TC.line(f, V2(pa.X, pa.Y), V2(pb.X, pb.Y), c)
+						drawn = true
+						drawnCount += 1
+					end
 				end
+				if not drawn and f then f.Visible = false end
 			end
-			if not drawn and f then f.Visible = false end
+		end
+		-- Авто-скелет для нестандартных моделей (Motor6D соединения или Head -> Root)
+		if drawnCount == 0 and rig then
+			local customPairs = o.skPairs
+			local nowSk = os.clock()
+			if not customPairs or nowSk - (o.skT or 0) > 1.0 then
+				customPairs = rig.skeletonPairs(char)
+				o.skPairs, o.skT = customPairs, nowSk
+			end
+			for i, pr in ipairs(customPairs) do
+				local a, b = pr[1], pr[2]
+				local f, drawn = o.sk[i], false
+				if a and b and a.Parent and b.Parent then
+					local pa, ia = cam:WorldToViewportPoint(a.Position)
+					local pb, ib = cam:WorldToViewportPoint(b.Position)
+					if ia and ib then
+						if not (f and f.Parent) then f = TC.frame() o.sk[i] = f end
+						TC.line(f, V2(pa.X, pa.Y), V2(pb.X, pb.Y), c)
+						drawn = true
+					end
+				end
+				if not drawn and f then f.Visible = false end
+			end
+			for i = #customPairs + 1, #o.sk do
+				if o.sk[i] then o.sk[i].Visible = false end
+			end
 		end
 	elseif o.sk then
 		for _, f in o.sk do f.Visible = false end
@@ -2475,39 +2565,316 @@ local function matchNpc(name)
 	return false
 end
 
--- Нестандартные риги: Humanoid, явно отмеченные AimTarget или похожие на персонажа модели.
--- При выборе имён разрешены также другие модели с деталями; без фильтра декорации не сканируются как цели.
-local RIG = {}
+-- ===== v4.7.45 Универсальный движок моделей (RIG) =====
+-- Поддерживает ВСЕ типы моделей игроков и NPC для Aim Assist, Triggerbot, Hitbox и ESP/WH:
+-- R6, R15, Rthro, Skinned Mesh, AnimationController NPC, вложенные риги (Body/Rig/Hitboxes/Character/Mesh —
+-- Bad Business / Frontlines / Phantom Forces), боты/боссы/зомби/монстры/животные/дроны/турели/мехи/манекены
+-- с Health/HP Value или атрибутами, модели в папках сущностей, теги CollectionService и кастомные модели игроков.
+local RIG = {
+	HEAD_NAMES = {
+		"Head", "head", "Skull", "Face", "Helmet", "Visor", "HeadHitbox", "HeadBox",
+		"HeadCollider", "Crit", "CritSpot", "WeakPoint", "WeakSpot", "Eye", "Eyes",
+		"Brain", "Jaw", "Snout", "Beak", "Turret", "Cockpit",
+	},
+	BODY_NAMES = {
+		"UpperTorso", "Torso", "Chest", "UpperChest", "Body", "Spine", "Spine2",
+		"LowerTorso", "Pelvis", "Abdomen", "Stomach", "Waist", "Hips",
+		"Hull", "Chassis", "Core", "BodyHitbox", "Hitbox", "Center", "Main", "MainPart",
+	},
+	ROOT_NAMES = {
+		"HumanoidRootPart", "RootPart", "Root", "Primary", "Core", "Center",
+		"Torso", "UpperTorso", "Chest", "Body", "Hull", "Chassis", "Hitbox", "Main", "MainPart",
+	},
+	SUB_CONTAINERS = {
+		"Body", "Rig", "Character", "Hitboxes", "Hitbox", "Parts", "Mesh", "Model",
+		"Visuals", "Skin", "Avatar", "Skeleton", "Humanoid",
+	},
+	ENTITY_TAGS = {
+		"AimTarget", "Enemy", "NPC", "Bot", "Zombie", "Boss", "Target", "Hostile",
+		"Mob", "Character", "Player", "Unit", "Dummy", "Monster", "Creature", "Guard", "Soldier",
+	},
+	ENTITY_FOLDERS = {
+		enemies = true, enemy = true, npcs = true, npc = true, bots = true, bot = true,
+		mobs = true, mob = true, zombies = true, zombie = true, targets = true, target = true,
+		characters = true, character = true, players = true, entities = true, entity = true,
+		bosses = true, boss = true, dummies = true, dummy = true, rigs = true, rig = true,
+		soldiers = true, guards = true, units = true, creatures = true, monsters = true,
+		aliens = true, bandits = true, raiders = true, ai = true, actors = true,
+		humans = true, civilians = true, hostiles = true, peds = true, troops = true,
+		teams = true, teamred = true, teamblue = true, red = true, blue = true,
+		living = true, alive = true, fighters = true, combatants = true, clones = true,
+		drones = true, turrets = true, mechs = true, vehicles = true,
+	},
+	MAP_BLACKLIST = {
+		map = true, workspace = true, camera = true, lighting = true, terrain = true,
+		debris = true, effects = true, vfx = true, projectiles = true, bullets = true,
+		ignored = true, ignore = true, lobby = true, spawn = true, spawns = true,
+		buildings = true, trees = true, props = true, decorations = true, environment = true,
+		world = true, baseplate = true, foliage = true, grass = true, water = true,
+		sky = true, sound = true, sounds = true, structures = true, walls = true,
+		floors = true, terrainobjects = true, scenery = true, assets = true,
+	},
+	HEALTH_KEYS = {"Health", "HP", "CurrentHealth", "HitPoints", "Life", "CurrentHP"},
+	MAX_HEALTH_KEYS = {"MaxHealth", "MaxHP", "MaxHitPoints", "MaxLife"},
+}
+GLB.RIG = RIG
+
+local function rigFirstIn(container, names)
+	if not container then return nil end
+	for _, n in ipairs(names) do
+		local p = container:FindFirstChild(n)
+		if p and p:IsA("BasePart") then return p end
+	end
+	return nil
+end
+
 function RIG.matches(m)
     if CFG.ModelNames:match("^%s*$") then return true end
     local name, path = string.lower(m.Name), string.lower(m:GetFullName())
     for word in CFG.ModelNames:gmatch("[^,]+") do
         word = string.lower(word:match("^%s*(.-)%s*$"))
-        if word ~= "" and (word == name or word == path) then return true end
+        if word ~= "" and (word == name or word == path or string.find(name, word, 1, true)) then return true end
     end
     return false
 end
+
 function RIG.part(m, name)
+    if not m then return nil end
+    local direct = m:FindFirstChild(name)
+    if direct and direct:IsA("BasePart") then return direct end
+    for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+        local sub = m:FindFirstChild(subName)
+        if sub then
+            local p = sub:FindFirstChild(name)
+            if p and p:IsA("BasePart") then return p end
+        end
+    end
     local p = m:FindFirstChild(name, true)
     return p and p:IsA("BasePart") and p or nil
 end
+
+function RIG.head(m)
+    if not m or not m:IsA("Model") then return nil end
+    local p = rigFirstIn(m, RIG.HEAD_NAMES)
+    if p then return p end
+    for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+        local sub = m:FindFirstChild(subName)
+        if sub then
+            p = rigFirstIn(sub, RIG.HEAD_NAMES)
+            if p then return p end
+        end
+    end
+    for _, n in ipairs(RIG.HEAD_NAMES) do
+        p = m:FindFirstChild(n, true)
+        if p and p:IsA("BasePart") and not p:FindFirstAncestorOfClass("Accessory") then return p end
+    end
+    return nil
+end
+
+function RIG.body(m)
+    if not m or not m:IsA("Model") then return nil end
+    local p = rigFirstIn(m, RIG.BODY_NAMES)
+    if p then return p end
+    for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+        local sub = m:FindFirstChild(subName)
+        if sub then
+            p = rigFirstIn(sub, RIG.BODY_NAMES)
+            if p then return p end
+        end
+    end
+    return nil
+end
+
 function RIG.root(m)
     if not m or not m:IsA("Model") then return nil end
-    return RIG.part(m, "HumanoidRootPart") or m.PrimaryPart or RIG.part(m, "Torso")
-        or RIG.part(m, "UpperTorso") or RIG.part(m, "Head") or m:FindFirstChildWhichIsA("BasePart", true)
+    local p = rigFirstIn(m, RIG.ROOT_NAMES)
+    if p then return p end
+    if m.PrimaryPart and m.PrimaryPart:IsA("BasePart") then return m.PrimaryPart end
+    for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+        local sub = m:FindFirstChild(subName)
+        if sub then
+            p = rigFirstIn(sub, RIG.ROOT_NAMES)
+            if p then return p end
+        end
+    end
+    p = RIG.head(m)
+    if p then return p end
+    return m:FindFirstChildWhichIsA("BasePart", true)
 end
+
+function RIG.health(m)
+    if not m then return nil, nil end
+    local hum = m:FindFirstChildOfClass("Humanoid")
+    if not hum then
+        for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+            local sub = m:FindFirstChild(subName)
+            if sub then
+                hum = sub:FindFirstChildOfClass("Humanoid")
+                if hum then break end
+            end
+        end
+    end
+    if hum then
+        return hum.Health, math.max(hum.MaxHealth or 100, 1)
+    end
+    -- Атрибуты модели (Health / HP / CurrentHealth)
+    for _, k in ipairs(RIG.HEALTH_KEYS) do
+        local v = m:GetAttribute(k)
+        if type(v) == "number" then
+            local mx = 100
+            for _, mk in ipairs(RIG.MAX_HEALTH_KEYS) do
+                local mv = m:GetAttribute(mk)
+                if type(mv) == "number" and mv > 0 then mx = mv break end
+            end
+            return v, math.max(mx, v, 1)
+        end
+    end
+    -- NumberValue / IntValue прямо в модели или в Stats / Values / Config / Health
+    local containers = {m}
+    for _, cname in ipairs({"Stats", "Values", "Config", "Data", "Status", "Humanoid", "Body"}) do
+        local c = m:FindFirstChild(cname)
+        if c then table.insert(containers, c) end
+    end
+    for _, c in ipairs(containers) do
+        for _, k in ipairs(RIG.HEALTH_KEYS) do
+            local obj = c:FindFirstChild(k)
+            if obj and (obj:IsA("NumberValue") or obj:IsA("IntValue")) then
+                local v = obj.Value
+                local mx = 100
+                for _, mk in ipairs(RIG.MAX_HEALTH_KEYS) do
+                    local mo = c:FindFirstChild(mk)
+                    if mo and (mo:IsA("NumberValue") or mo:IsA("IntValue")) and mo.Value > 0 then mx = mo.Value break end
+                end
+                return v, math.max(mx, v, 1)
+            end
+        end
+    end
+    return nil, nil
+end
+
+function RIG.hasTag(m)
+    local cs = game:GetService("CollectionService")
+    for _, tag in ipairs(RIG.ENTITY_TAGS) do
+        if cs:HasTag(m, tag) then return true end
+    end
+    return false
+end
+
+function RIG.inEntityFolder(m)
+    local p = m and m.Parent
+    if not p or p == Workspace then return false end
+    local pname = string.lower(p.Name)
+    if RIG.ENTITY_FOLDERS[pname] then return true end
+    if pname:find("enemy", 1, true) or pname:find("npc", 1, true) or pname:find("bot", 1, true)
+        or pname:find("zombie", 1, true) or pname:find("mob", 1, true) or pname:find("boss", 1, true)
+        or pname:find("team", 1, true) or pname:find("character", 1, true) or pname:find("target", 1, true)
+        or pname:find("player", 1, true) or pname:find("entity", 1, true) or pname:find("dummy", 1, true) then
+        return true
+    end
+    return false
+end
+
+function RIG.playerOf(m)
+    if not m or not m:IsA("Model") then return nil end
+    local p = Players:GetPlayerFromCharacter(m)
+    if p then return p end
+    if CFG.CustomPlayers == false then return nil end
+    -- Атрибуты / ObjectValue: Player / Owner / UserId
+    for _, k in ipairs({"Player", "Owner"}) do
+        local ov = m:FindFirstChild(k)
+        if ov and ov:IsA("ObjectValue") and ov.Value and ov.Value:IsA("Player") then
+            return ov.Value
+        end
+        local attr = m:GetAttribute(k)
+        if type(attr) == "string" and attr ~= "" then
+            local byName = Players:FindFirstChild(attr)
+            if byName and byName:IsA("Player") then return byName end
+        end
+    end
+    local uid = m:GetAttribute("UserId") or m:GetAttribute("PlayerId") or m:GetAttribute("OwnerId")
+    if type(uid) == "number" then
+        for _, pl in Players:GetPlayers() do
+            if pl.UserId == uid then return pl end
+        end
+    end
+    -- Совпадение имени модели с игроком (Phantom Forces / Bad Business / Frontlines / кастомные персонажи в папках)
+    local mName = m.Name
+    if m.Parent == Workspace or RIG.inEntityFolder(m) then
+        local byName = Players:FindFirstChild(mName)
+        if byName and byName:IsA("Player") and byName ~= LP then
+            return byName
+        end
+    end
+    return nil
+end
+
+function RIG.isMapLike(m)
+    if not m or not m:IsA("Model") or m == Workspace then return true end
+    if m:IsA("Accessory") or m:IsA("Tool") then return true end
+    if m:FindFirstAncestorOfClass("Accessory") or m:FindFirstAncestorOfClass("Tool") then return true end
+    if RIG.MAP_BLACKLIST[string.lower(m.Name)] then return true end
+    -- Если внутри модели лежит персонаж игрока — это контейнер/карта, а не персонаж
+    for _, pl in Players:GetPlayers() do
+        if pl.Character and pl.Character ~= m and pl.Character:IsDescendantOf(m) then
+            return true
+        end
+    end
+    return false
+end
+
 function RIG.characterLike(m)
     if not m or not m:IsA("Model") then return false end
-    if m:FindFirstChildOfClass("Humanoid") or game:GetService("CollectionService"):HasTag(m, "AimTarget") then return true end
+    if m:FindFirstChildOfClass("Humanoid") or RIG.hasTag(m) then return true end
     if not CFG.ModelNames:match("^%s*$") and RIG.matches(m) then return RIG.root(m) ~= nil end
-    -- Только прямые части: иначе модель карты с вложенным персонажем станет целью.
-    local head = m:FindFirstChild("Head")
-    local body = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Torso") or m:FindFirstChild("UpperTorso")
-    return head ~= nil and head:IsA("BasePart") and body ~= nil and body:IsA("BasePart")
+    if RIG.isMapLike(m) then return false end
+    -- Базовый риг: прямые части Head + Body/Root (работает всегда)
+    local head = rigFirstIn(m, RIG.HEAD_NAMES)
+    local body = rigFirstIn(m, RIG.BODY_NAMES) or rigFirstIn(m, RIG.ROOT_NAMES)
+    if head and body then return true end
+    if CFG.AllModels == false then return false end
+    -- Ограничение размера: огромные модели (>250 студов) — декорации/карта, не NPC
+    local okSz, ext = pcall(function() return m:GetExtentsSize() end)
+    if okSz and typeof(ext) == "Vector3" and (ext.X > 250 or ext.Y > 250 or ext.Z > 250) then
+        return false
+    end
+    -- 1. Вложенные контейнеры рига (Body / Rig / Hitboxes / Character / Mesh): Bad Business, Frontlines, Custom FPS
+    for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+        local sub = m:FindFirstChild(subName)
+        if sub then
+            if sub:FindFirstChildOfClass("Humanoid") then return true end
+            local sh = rigFirstIn(sub, RIG.HEAD_NAMES) or head
+            local sb = rigFirstIn(sub, RIG.BODY_NAMES) or rigFirstIn(sub, RIG.ROOT_NAMES) or body
+            if sh and sb then return true end
+        end
+    end
+    -- 2. AnimationController / Skinned Mesh (монстры, животные, роботы, цельные меши с костями)
+    if m:FindFirstChildOfClass("AnimationController") or (m:FindFirstChild("HumanoidRootPart") and m:FindFirstChildWhichIsA("BasePart", true)) then
+        local firstPart = m:FindFirstChildWhichIsA("BasePart", true)
+        if firstPart then return true end
+    end
+    -- 3. Модели с Health / HP значением или атрибутом (дроны, турели, мехи, боссы, манекены, техника)
+    local hp = RIG.health(m)
+    if type(hp) == "number" and RIG.root(m) ~= nil then
+        return true
+    end
+    -- 4. Модели в известных папках врагов / NPC / ботов / игроков / команд
+    if RIG.inEntityFolder(m) and RIG.root(m) ~= nil then
+        return true
+    end
+    -- 5. Кастомная модель игрока (по имени/атрибуту/ObjectValue)
+    if RIG.playerOf(m) ~= nil and RIG.root(m) ~= nil then
+        return true
+    end
+    return false
 end
+
 function RIG.alive(m)
     if not m or not m.Parent or not m:IsDescendantOf(Workspace) then return false end
-    if m:GetAttribute("Dead") == true or m:GetAttribute("IsDead") == true then return false end
+    if m:GetAttribute("Dead") == true or m:GetAttribute("IsDead") == true
+        or m:GetAttribute("Alive") == false or m:GetAttribute("IsAlive") == false
+        or m:GetAttribute("Knocked") == true or m:GetAttribute("Downed") == true then
+        return false
+    end
     local hum = m:FindFirstChildOfClass("Humanoid")
     if hum then
         if hum.Health <= 0 or hum.Health ~= hum.Health then return false end
@@ -2516,15 +2883,60 @@ function RIG.alive(m)
         return true
     end
     local health = m:GetAttribute("Health")
-    return type(health) ~= "number" or health > 0
+    if type(health) == "number" then return health > 0 end
+    local hp = RIG.health(m)
+    return type(hp) ~= "number" or hp > 0
 end
+
 function RIG.fromPart(inst)
     local m = inst
+    local best
     while m and m ~= Workspace do
-        if m:IsA("Model") and (npcs[m] or Players:GetPlayerFromCharacter(m)) then return m end
+        if m:IsA("Model") then
+            if npcs[m] or Players:GetPlayerFromCharacter(m) or RIG.playerOf(m) then
+                return m
+            end
+            if not best and RIG.characterLike(m) then
+                best = m
+            end
+        end
         m = m.Parent
     end
-    return nil
+    return best
+end
+
+function RIG.skeletonPairs(m)
+    local out = {}
+    if not m then return out end
+    local seen = {}
+    for _, d in m:GetDescendants() do
+        if d:IsA("Motor6D") and d.Part0 and d.Part1 and d.Part0 ~= d.Part1 then
+            if d.Part0.Name ~= "HumanoidRootPart" and d.Part1.Name ~= "HumanoidRootPart" then
+                local k = tostring(d.Part0) .. ">" .. tostring(d.Part1)
+                if not seen[k] then
+                    seen[k] = true
+                    table.insert(out, {d.Part0, d.Part1})
+                    if #out >= 14 then break end
+                end
+            end
+        end
+    end
+    if #out == 0 then
+        local h, b = RIG.head(m), RIG.body(m) or RIG.root(m)
+        if h and b and h ~= b then table.insert(out, {h, b}) end
+    end
+    return out
+end
+
+function RIG.kind(m)
+    if not m then return "?" end
+    if m:FindFirstChild("UpperTorso", true) then return "R15" end
+    if m:FindFirstChild("Torso", true) then return "R6" end
+    if m:FindFirstChildOfClass("AnimationController") then return "Skinned" end
+    if RIG.playerOf(m) then return "CustomPlayer" end
+    if RIG.health(m) ~= nil then return "Bot/HP" end
+    if RIG.inEntityFolder(m) then return "FolderNPC" end
+    return "CustomRig"
 end
 
 local function allowed(plr, char)
@@ -2654,7 +3066,7 @@ local function dohl(char, plr)
 	local function setup()
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		local root = RIG.root(char)
-		local head = RIG.part(char, "Head") or root
+		local head = RIG.head(char) or root
 		if not (head and root) then return false end
 		o.hum = hum
 		o.root = root
@@ -2748,7 +3160,7 @@ local function updAll()
 			upd(p.Character, p)
 		end
 	end
-	for m in npcs do upd(m, nil) end
+	for m in npcs do upd(m, RIG.playerOf(m)) end
 	refreshHL()
 end
 
@@ -2804,6 +3216,8 @@ local function addNpc(inst)
         local m = inst:IsA("Model") and inst or inst:FindFirstAncestorOfClass("Model")
         if not m or npcs[m] or not m:IsDescendantOf(Workspace) or not RIG.characterLike(m) then return end
         if Players:GetPlayerFromCharacter(m) or (LP.Character and (m == LP.Character or m:IsDescendantOf(LP.Character))) then return end
+        local customPlr = RIG.playerOf(m)
+        if customPlr == LP then return end
         npcs[m] = true
         npcConn[m] = m.AncestryChanged:Connect(function()
             if not m:IsDescendantOf(Workspace) then
@@ -2812,7 +3226,7 @@ local function addNpc(inst)
                 if npcConn[m] then npcConn[m]:Disconnect(); npcConn[m] = nil end
             end
         end)
-        upd(m, nil)
+        upd(m, customPlr)
     end)
 end
 -- Убираем модели, которые больше не соответствуют явному фильтру или автоматически распознаваемым ригам.
@@ -2881,14 +3295,16 @@ local function frame()
 		local want = (pv(o.plr, "Hl", CFG.Hl) and vis) and true or false
 		hlSet(char, o, want)
 		local hum = o.hum
-		local f = hum and math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) or 1
+		local hpNow, hpMax = RIG.health(char)
+		local hasHp = hpNow ~= nil
+		local f = hasHp and math.clamp(hpNow / math.max(hpMax or 100, 1), 0, 1) or 1
 		local marked = o.plr and marks[o.plr.UserId] == "Mark"
 		local isFr = o.plr and CFG.FriendMode == "Color" and friendCache[o.plr.UserId]
 		local ps = psOf(o.plr)
 		local custom = ps and ps.cols and ps.cols.Fill
 		if want and not marked and not custom and not isFr then
 			local fc = o.fill
-			if CFG.HPColor and hum then fc = Color3.fromHSV(f * 0.33, 0.85, 0.95) end
+			if CFG.HPColor and hasHp then fc = Color3.fromHSV(f * 0.33, 0.85, 0.95) end
 			if rb then fc = rb end
 			-- здоровье и радуга меняются каждый кадр: перекрашиваем, только если цвет реально другой
 			if o.h and fc and o.h.FillColor ~= fc then o.h.FillColor = fc end
@@ -2931,7 +3347,7 @@ local function frame()
 				setp(o.nb, "Size", O(200, sz + 10))
 			end
 			local hpOn = pv(o.plr, "HP", CFG.HP)
-			local showHB = hum ~= nil and (hpOn or CFG.Pct) and vis
+			local showHB = hasHp and (hpOn or CFG.Pct) and vis
 			setp(o.hb, "Enabled", showHB)
 			if showHB and doLbl then
 				local c = Color3.fromHSV(f * 0.33, 0.85, 0.95)
@@ -3178,7 +3594,9 @@ helpUI.info = {
  ["Fire hold time (ms)"] = {"Сколько миллисекунд удерживать нажатие в круге выстрела (в Tap — длительность каждого нажатия).", "How many milliseconds to hold the press on the fire circle (in Tap mode, each pulse length)."},
  ["Trigger radius (px)"] = {"Допуск вокруг прицела в пикселях: 0 — стрелять только при точном попадании луча, больше — запас вокруг точки прицела.", "Tolerance around the crosshair in pixels: 0 fires on direct raycast only, higher adds margin around the aim point."},
  ["Trigger mode"] = {"Hold — держит круг нажатым, пока цель в прицеле; Tap — одиночные импульсы; Burst — очереди по 2–6 выстрелов.", "Hold keeps the fire circle pressed while on target; Tap pulses discrete shots; Burst fires 2–6 round bursts."},
- ["Signal method"] = {"Как посылать сигнал в круг: Auto сам выбирает лучший способ, Touch/Mouse кликают по координатам круга, Gui нажимает кнопку под кругом, Tool активирует оружие.", "How to send the fire signal to the circle: Auto picks the best method, Touch/Mouse click the circle coordinates, Gui triggers the button under the circle, Tool activates the equipped weapon."},
+	["Signal method"] = {"Как посылать сигнал в круг: Auto сам подбирает лучший канал для любой поверхности (UI/3D/сенсор), Hybrid шлёт Touch + Mouse одновременно, Touch/Mouse кликают по координатам круга, Gui нажимает кнопку, Tool активирует оружие.", "How to send the fire signal: Auto picks the best channel for any surface (UI/3D/touch), Hybrid sends Touch + Mouse together, Touch/Mouse click the circle coordinates, Gui fires the button, Tool activates the equipped weapon."},
+	["All model types (R6/R15/Custom/NPC)"] = {"Автопоиск всех видов моделей для Aim и ESP: R6, R15, Rthro, Skinned Mesh, AnimationController NPC, вложенные риги (Body/Rig/Hitboxes), боты/дроны/турели/боссы с Health и модели из папок врагов/NPC.", "Auto-detect all model types for Aim & ESP: R6, R15, Rthro, Skinned Mesh, AnimationController NPCs, nested rigs (Body/Rig/Hitboxes), bots/drones/turrets/bosses with Health, and models in enemy/NPC folders."},
+	["Custom player rigs"] = {"Распознавать кастомные модели игроков в Workspace (по имени, папке Players/Characters/Teams или атрибутам Player/Owner/UserId), даже если Player.Character не используется игрой.", "Detect custom player models in Workspace (by name, Players/Characters/Teams folder, or Player/Owner/UserId attributes) even when the game does not use Player.Character."},
  ["Require weapon (Tool)"] = {"Стрелять только когда в руках персонажа экипирован Tool (оружие). Убирает случайные клики в лобби и без оружия.", "Fire only when a Tool (weapon) is equipped in your character. Prevents accidental clicks in lobbies or unarmed."},
  ["Skip ForceField"] = {"Игнорировать цели под защитным щитом ForceField (не тратит патроны на неуязвимых при спавне).", "Ignore targets protected by a ForceField shield so triggerbot does not waste ammo on spawn-protected players."},
  ["Weapon preset"] = {"Быстрый профиль параметров триггербота под тип оружия: Sniper (голова, пауза), Rifle (очереди Burst), Shotgun (ближняя дистанция), Pistol (быстрый Tap) или Custom.", "Quick triggerbot profile per weapon class: Sniper (head + cooldown), Rifle (Burst), Shotgun (close range), Pistol (fast Tap), or Custom."},
@@ -3570,8 +3988,12 @@ TB = {
 	curDelay = 0.04, curHold = 0.08, flashUntil = 0, shotTimes = {},
 	baseFov = 70, holdDown = false, pausedReason = nil,
 	holdBtn = nil, holdStroke = nil, holdLbl = nil, holdDragMove = nil, holdDragEnd = nil,
-	GRACE_HOLD = 0.045, GRACE_DELAY = 0.03, TOUCH_ID = 97,
-	BODY_PARTS = {"Head", "UpperTorso", "LowerTorso", "Torso", "HumanoidRootPart"},
+	GRACE_HOLD = 0.045, GRACE_DELAY = 0.03, TOUCH_ID = 1,
+	BODY_PARTS = {
+		"Head", "UpperTorso", "LowerTorso", "Torso", "HumanoidRootPart",
+		"Chest", "Body", "Hitbox", "Core", "Root", "RootPart", "Pelvis", "Spine",
+		"Skull", "HeadHitbox", "Hull", "Chassis", "Turret", "Cockpit", "Main",
+	},
 	HOLD_KEYS = {"E", "Q", "F", "LeftAlt", "LeftShift", "MouseButton2"},
 	HITBOX_MODES = {"Any", "Head", "HeadTorso"},
 	PRESET_ORDER = {"Custom", "Sniper", "Rifle", "Shotgun", "Pistol"},
@@ -3646,55 +4068,108 @@ local function tbMakeInput(stateEnum, cx, cy)
 	}
 end
 
+function TB.getViewport()
+	local cam = Workspace.CurrentCamera
+	local camVp = cam and cam.ViewportSize
+	if camVp and camVp.X > 1 and camVp.Y > 1 then return camVp end
+	local spVp = TB.ctx and TB.ctx.SP and TB.ctx.SP.vp
+	if spVp and spVp.X > 1 and spVp.Y > 1 then return spVp end
+	return V2(1280, 720)
+end
+
+-- Переводит координаты найденного GuiObject в сырые координаты окна (для VirtualInputManager),
+-- учитывая IgnoreGuiInset родительского ScreenGui и размер элемента (локальная кнопка vs большая сенсорная зона).
+function TB.toRawPoint(obj, cx, cy, ix, iy)
+	if not (obj and obj:IsA("GuiObject")) then return cx, cy end
+	local pos, sz = obj.AbsolutePosition, obj.AbsoluteSize
+	if not (pos and sz and sz.X >= 2 and sz.Y >= 2) then return cx, cy end
+	local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
+	local addX = (sg and not sg.IgnoreGuiInset) and (ix or 0) or 0
+	local addY = (sg and not sg.IgnoreGuiInset) and (iy or 0) or 0
+	local left, top = pos.X + addX, pos.Y + addY
+	local right, bottom = left + sz.X, top + sz.Y
+	local vp = TB.getViewport()
+	local isLarge = vp.X > 1 and vp.Y > 1 and (sz.X >= vp.X * 0.45 or sz.Y >= vp.Y * 0.45)
+	if isLarge then
+		local padX = math.min(4, sz.X * 0.25)
+		local padY = math.min(4, sz.Y * 0.25)
+		return math.floor(math.clamp(cx, left + padX, right - padX) + 0.5),
+			math.floor(math.clamp(cy, top + padY, bottom - padY) + 0.5)
+	end
+	return math.floor(left + sz.X * 0.5 + 0.5), math.floor(top + sz.Y * 0.5 + 0.5)
+end
+
 function TB.findButtonAt(cx, cy)
 	local pg = LP:FindFirstChildOfClass("PlayerGui")
-	if not pg then return nil end
+	local cg = nil
+	pcall(function() cg = game:GetService("CoreGui") end)
+	if not pg and not cg then return nil end
 	local okI, inset = pcall(function() return game:GetService("GuiService"):GetGuiInset() end)
 	local ix = (okI and typeof(inset) == "Vector2") and inset.X or 0
 	local iy = (okI and typeof(inset) == "Vector2") and inset.Y or 0
-	local vp = (TB.ctx and TB.ctx.SP and TB.ctx.SP.vp) or V2(1280, 720)
+	local vp = TB.getViewport()
 	local d = math.clamp(tonumber(AIMCFG.TbPadSize) or 76, 24, 220)
-	local r1 = math.max(4, math.floor(d * 0.22 + 0.5))
-	local r2 = math.max(6, math.floor(d * 0.36 + 0.5))
+	local r1 = math.max(4, math.floor(d * 0.20 + 0.5))
+	local r2 = math.max(6, math.floor(d * 0.34 + 0.5))
+	local r3 = math.max(8, math.floor(d * 0.46 + 0.5))
 	local function isOwn(obj)
 		local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
 		if not sg then return false end
 		local ownIrter = IRTERCore and (sg == IRTERCore.topGui or sg == IRTERCore.inGameGui or sg == IRTERCore.tbTopGui or sg == IRTERCore.tbInGameGui)
 		return sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or (KB and sg == KB.gui) or ownIrter or sg.Name == "EnkaisyProbe"
 	end
-	-- 9 точек по всей площади круга: центр, внутренний крест и внешняя диагональ
+	local function hasInputListener(obj)
+		local okS, sig = pcall(function() return obj.InputBegan end)
+		return okS and tbHasConn(sig) == true
+	end
+	-- 13 точек по всей площади круга: центр, внутренний крест, диагонали и внешний край
 	local pts = {
 		{0, 0},
 		{r1, 0}, {-r1, 0}, {0, r1}, {0, -r1},
 		{r2, r2}, {-r2, r2}, {r2, -r2}, {-r2, -r2},
+		{r3, 0}, {-r3, 0}, {0, r3}, {0, -r3},
 	}
 	-- Проверяем оба пространства координат: с вычетом GuiInset (стандарт PlayerGui) и без него (IgnoreGuiInset / мобильные оверлеи)
 	local bases = (ix ~= 0 or iy ~= 0) and {{cx - ix, cy - iy}, {cx, cy}} or {{cx, cy}}
-	local fallbackObj, fallbackX, fallbackY = nil, nil, nil
-	for _, base in ipairs(bases) do
-		for _, off in ipairs(pts) do
-			local qx, qy = base[1] + off[1], base[2] + off[2]
-			local ok, list = pcall(function() return pg:GetGuiObjectsAtPosition(qx, qy) end)
-			if ok and type(list) == "table" then
-				for _, obj in list do
-					if obj:IsA("GuiObject") and TB.isGuiVisible(obj) and not isOwn(obj) then
-						local btn = obj:IsA("GuiButton") and obj or obj:FindFirstAncestorWhichIsA("GuiButton")
-						if btn and TB.isGuiVisible(btn) and not isOwn(btn) then
-							local sz = btn.AbsoluteSize
-							local fullScreen = sz and vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
-							if not fullScreen then
-								return btn, cx + off[1], cy + off[2]
+	local roots = {}
+	if pg then table.insert(roots, pg) end
+	if cg then table.insert(roots, cg) end
+	local panelObj, panelX, panelY = nil, nil, nil
+	local zoneObj, zoneX, zoneY = nil, nil, nil
+	for _, rootGui in ipairs(roots) do
+		for _, base in ipairs(bases) do
+			for _, off in ipairs(pts) do
+				local qx, qy = base[1] + off[1], base[2] + off[2]
+				local ok, list = pcall(function() return rootGui:GetGuiObjectsAtPosition(qx, qy) end)
+				if ok and type(list) == "table" then
+					for _, obj in list do
+						if obj:IsA("GuiObject") and TB.isGuiVisible(obj) and not isOwn(obj) then
+							local btn = obj:IsA("GuiButton") and obj or obj:FindFirstAncestorWhichIsA("GuiButton")
+							if not btn then
+								local childBtn = obj:FindFirstChildWhichIsA("GuiButton")
+								if childBtn and TB.isGuiVisible(childBtn) and not isOwn(childBtn) then btn = childBtn end
 							end
-						elseif not fallbackObj then
-							-- Поддержка сенсорных Frame / ImageLabel / TextLabel панелей (Active или со слушателем InputBegan)
-							local sz = obj.AbsoluteSize
-							local fullScreen = sz and vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
-							if not fullScreen then
-								local hasInp = false
-								local okS, sig = pcall(function() return obj.InputBegan end)
-								if okS and tbHasConn(sig) == true then hasInp = true end
-								if hasInp or obj.Active == true then
-									fallbackObj, fallbackX, fallbackY = obj, cx + off[1], cy + off[2]
+							if btn and TB.isGuiVisible(btn) and not isOwn(btn) then
+								local sz = btn.AbsoluteSize
+								local fullScreen = sz and vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
+								local rx, ry = TB.toRawPoint(btn, cx + off[1], cy + off[2], ix, iy)
+								if not fullScreen then
+									return btn, rx, ry, "btn"
+								elseif not zoneObj then
+									zoneObj, zoneX, zoneY = btn, rx, ry
+								end
+							else
+								-- Поддержка сенсорных Frame / ImageLabel / TextLabel / CanvasGroup / ViewportFrame панелей
+								local sz = obj.AbsoluteSize
+								local fullScreen = sz and vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
+								local interactive = hasInputListener(obj) or obj.Active == true
+								if interactive then
+									local rx, ry = TB.toRawPoint(obj, cx + off[1], cy + off[2], ix, iy)
+									if not fullScreen and not panelObj then
+										panelObj, panelX, panelY = obj, rx, ry
+									elseif fullScreen and not zoneObj then
+										zoneObj, zoneX, zoneY = obj, rx, ry
+									end
 								end
 							end
 						end
@@ -3703,7 +4178,9 @@ function TB.findButtonAt(cx, cy)
 			end
 		end
 	end
-	return fallbackObj, fallbackX, fallbackY
+	if panelObj then return panelObj, panelX, panelY, "panel" end
+	if zoneObj then return zoneObj, zoneX, zoneY, "zone" end
+	return nil
 end
 
 function TB.sendGui(down, cx, cy, forAuto)
@@ -3830,7 +4307,8 @@ function TB.sendMouse(down, cx, cy)
 	end
 	local v = TB.getVim()
 	if v then
-		local ok = pcall(function() v:SendMouseButtonEvent(cx, cy, 0, down, game, 1) end)
+		pcall(function() v:SendMouseMoveEvent(cx, cy, game) end)
+		local ok = pcall(function() v:SendMouseButtonEvent(cx, cy, 0, down, game, 0) end)
 		if ok then
 			TB.mouseSub = down and "vim" or nil
 			return true
@@ -3860,8 +4338,33 @@ function TB.sendTool(down)
 	return ok
 end
 
+function TB.sendHybrid(down, cx, cy)
+	if down then
+		local okT = TB.sendTouch(true, cx, cy)
+		local okM = TB.sendMouse(true, cx, cy)
+		if okT or okM then
+			TB.hybridSub = {t = okT, m = okM}
+			return true
+		end
+		TB.hybridSub = nil
+		return false
+	else
+		local sub = TB.hybridSub
+		TB.hybridSub = nil
+		local okAny = false
+		if not sub or sub.t then
+			if TB.sendTouch(false, cx, cy) then okAny = true end
+		end
+		if not sub or sub.m then
+			if TB.sendMouse(false, cx, cy) then okAny = true end
+		end
+		return okAny
+	end
+end
+
 function TB.sendChannel(ch, down, cx, cy)
 	if ch == "gui" then return TB.sendGui(down, cx, cy)
+	elseif ch == "hybrid" then return TB.sendHybrid(down, cx, cy)
 	elseif ch == "touch" then return TB.sendTouch(down, cx, cy)
 	elseif ch == "mouse" then return TB.sendMouse(down, cx, cy)
 	elseif ch == "tool" then return TB.sendTool(down) end
@@ -3879,14 +4382,29 @@ function TB.sendSignal(down, cx, cy)
 			return true
 		end
 		if TB.heldBtn then TB.sendGui(false, cx, cy) end
+		if TB.hybridSub then TB.sendHybrid(false, cx, cy) end
 		return false
 	end
 	local m = AIMCFG.TbSignal
-	if m == "Touch" then
-		if TB.sendTouch(true, cx, cy) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
+	if m == "Hybrid" then
+		local _, hx, hy = TB.findButtonAt(cx, cy)
+		local tx, ty = hx or cx, hy or cy
+		if hx and hy then TB.pressedPos = V2(tx, ty) end
+		if TB.sendHybrid(true, tx, ty) then TB.activeChannel, TB.lastMode = "hybrid", "hybrid" return true end
+		if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
+		return false
+	elseif m == "Touch" then
+		local _, hx, hy = TB.findButtonAt(cx, cy)
+		local tx, ty = hx or cx, hy or cy
+		if hx and hy then TB.pressedPos = V2(tx, ty) end
+		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
 		return false
 	elseif m == "Mouse" then
-		if TB.sendMouse(true, cx, cy) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
+		local _, hx, hy = TB.findButtonAt(cx, cy)
+		local tx, ty = hx or cx, hy or cy
+		if hx and hy then TB.pressedPos = V2(tx, ty) end
+		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
 		return false
 	elseif m == "Gui" then
 		if TB.sendGui(true, cx, cy, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
@@ -3895,15 +4413,21 @@ function TB.sendSignal(down, cx, cy)
 		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 		return false
 	end
-	-- Auto:
-	-- 1) Если под кругом есть интерактивная кнопка/поверхность с подтверждёнными слушателями -> firesignal;
-	-- 2) Иначе нативное нажатие VirtualInputManager (Touch/Mouse — работает на любых UI, CoreGui, TouchGui, SurfaceGui и 3D-поверхностях);
+	-- Auto (универсальная доставка на ВСЕ поверхности):
+	-- 1) Если под кругом кнопка/поверхность с подтверждёнными слушателями -> firesignal;
+	-- 2) Иначе вычисляем точную raw-точку (с учётом IgnoreGuiInset родительского ScreenGui):
+	--    - на пустой 3D/экранной поверхности (нет UI-кнопки) на мобиле шлём Hybrid (Touch+Mouse),
+	--      чтобы срабатывали и сенсорные зоны, и 3D/SurfaceGui/Mouse-оружие;
+	--    - на UI-кнопке/панели шлём нативное нажатие (Touch на мобиле, Mouse с SendMouseMoveEvent на ПК);
 	-- 3) Фоллбэк: прямой firesignal (без getconnections) и Tool:Activate().
 	if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-	local _, hx, hy = TB.findButtonAt(cx, cy)
+	local foundObj, hx, hy, surfKind = TB.findButtonAt(cx, cy)
 	local tx, ty = hx or cx, hy or cy
 	if hx and hy then TB.pressedPos = V2(tx, ty) end
 	if UIS.TouchEnabled then
+		if not foundObj or surfKind == "zone" then
+			if TB.sendHybrid(true, tx, ty) then TB.activeChannel, TB.lastMode = "hybrid", "hybrid" return true end
+		end
 		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
 		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
 	else
@@ -4042,9 +4566,12 @@ function TB.partAllowed(part)
 	local mode = AIMCFG.TbHitbox or "Any"
 	if mode == "Any" then return true end
 	local nm = part.Name
-	if mode == "Head" then return nm == "Head" end
-	-- HeadTorso
+	if mode == "Head" then
+		return nm == "Head" or table.find(RIG.HEAD_NAMES, nm) ~= nil
+	end
+	-- HeadTorso: стандартные и кастомные названия головы и торса/ядра
 	return nm == "Head" or nm == "UpperTorso" or nm == "LowerTorso" or nm == "Torso" or nm == "HumanoidRootPart"
+		or table.find(RIG.HEAD_NAMES, nm) ~= nil or table.find(RIG.BODY_NAMES, nm) ~= nil or table.find(RIG.ROOT_NAMES, nm) ~= nil
 end
 
 function TB.isReloading()
@@ -4098,17 +4625,45 @@ function TB.isHoldActive()
 	return false
 end
 
+function TB.findWorldSurfaceAt(cx, cy)
+	local cam = Workspace.CurrentCamera
+	if not cam then return nil end
+	local okR, ray = pcall(function() return cam:ViewportPointToRay(cx, cy) end)
+	if not okR or not ray then return nil end
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.IgnoreWater = true
+	local ign = LP.Character and {LP.Character} or {}
+	if IRTERCore and IRTERCore.worldPart then table.insert(ign, IRTERCore.worldPart) end
+	if IRTERCore and IRTERCore.tbWorldPart then table.insert(ign, IRTERCore.tbWorldPart) end
+	rp.FilterDescendantsInstances = ign
+	local okH, hit = pcall(function() return Workspace:Raycast(ray.Origin, ray.Direction * 400, rp) end)
+	if okH and hit and hit.Instance then
+		local inst = hit.Instance
+		local sg = inst:FindFirstChildOfClass("SurfaceGui")
+		local cd = inst:FindFirstChildOfClass("ClickDetector") or (inst.Parent and inst.Parent:FindFirstChildOfClass("ClickDetector"))
+		if sg then return "SurfaceGui:" .. inst.Name end
+		if cd then return "Click3D:" .. inst.Name end
+		return "3D:" .. inst.Name
+	end
+	return nil
+end
+
 function TB.inspectSurface(cx, cy)
-	local btn = TB.findButtonAt(cx, cy)
-	if not btn then return "3D/экран [VIM]" end
+	local btn, _, _, surfKind = TB.findButtonAt(cx, cy)
+	if not btn then
+		local w = TB.findWorldSurfaceAt(cx, cy)
+		return (w and (w:sub(1, 20) .. " [Hybrid]") or "3D/экран [Hybrid]")
+	end
 	local sg = btn:FindFirstAncestorWhichIsA("ScreenGui")
 	local prefix = (sg and sg.Name ~= "" and (sg.Name .. ".") or "") .. (btn.Name or btn.ClassName)
-	if #prefix > 26 then prefix = prefix:sub(1, 24) .. ".." end
+	if #prefix > 24 then prefix = prefix:sub(1, 22) .. ".." end
 	local tags = {}
 	if btn:IsA("GuiButton") and tbHasConn(btn.MouseButton1Down) == true then table.insert(tags, "M1") end
 	local okS, sig = pcall(function() return btn.InputBegan end)
 	if okS and tbHasConn(sig) == true then table.insert(tags, "Inp") end
-	local tagStr = #tags > 0 and table.concat(tags, "+") or "VIM"
+	local kindTag = surfKind == "zone" and "Zone" or surfKind == "panel" and "Pad" or "Btn"
+	local tagStr = #tags > 0 and table.concat(tags, "+") or ("VIM/" .. kindTag)
 	return prefix .. " [" .. tagStr .. "]"
 end
 
@@ -4373,7 +4928,7 @@ function TB.detectTarget()
 	if IRTERCore and IRTERCore.tbWorldPart then table.insert(ignore, IRTERCore.tbWorldPart) end
 	rp.FilterDescendantsInstances = ignore
 
-	for _ = 1, 8 do
+	for _ = 1, 12 do
 		if rem <= 1 then break end
 		local hit = Workspace:Raycast(origin, dir * rem, rp)
 		if not hit or not hit.Instance then break end
@@ -4401,9 +4956,12 @@ function TB.detectTarget()
 				break
 			end
 		else
+			local isBase = inst:IsA("BasePart")
 			local isGhost = (not AIMCFG.WallCheck)
-				or (inst:IsA("BasePart") and not inst.CanCollide and inst.Transparency >= 0.5)
-				or (inst:IsA("BasePart") and not inst.CanCollide and inst:FindFirstAncestorOfClass("Accessory") ~= nil)
+				or (isBase and inst.CanQuery == false)
+				or (isBase and not inst.CanCollide and inst.Transparency >= 0.45)
+				or (isBase and inst.Transparency >= 0.92)
+				or (isBase and not inst.CanCollide and (inst:FindFirstAncestorOfClass("Accessory") ~= nil or inst:FindFirstAncestorOfClass("Tool") ~= nil))
 			if isGhost then
 				table.insert(ignore, inst)
 				rp.FilterDescendantsInstances = ignore
@@ -4415,7 +4973,7 @@ function TB.detectTarget()
 		end
 	end
 
-	-- Допуск вокруг прицела: проверяем разрешённые зоны тела (TbHitbox) + опциональное упреждение (TbLeadCheck)
+	-- Допуск вокруг прицела: проверяем разрешённые зоны тела (TbHitbox) + кастомные риги + опциональное упреждение (TbLeadCheck)
 	local rad = AIMCFG.TbRadius
 	if not AIMCFG.WallCheck and rad < 14 then rad = 14 end
 	if rad > 0 then
@@ -4427,8 +4985,10 @@ function TB.detectTarget()
 			local mainPart = ctx.getTargetPart(mdl)
 			if not (mainPart and mainPart:IsDescendantOf(Workspace)) then return end
 			if (mainPart.Position - camPos).Magnitude > maxDist then return end
+			local seenParts = {}
 			local function checkPart(part)
-				if not (part and part:IsA("BasePart") and part:IsDescendantOf(Workspace)) then return end
+				if not (part and part:IsA("BasePart") and part:IsDescendantOf(Workspace)) or seenParts[part] then return end
+				seenParts[part] = true
 				if not TB.partAllowed(part) then return end
 				local function checkPos(worldPos)
 					local sp, vis = cam:WorldToViewportPoint(worldPos)
@@ -4445,9 +5005,12 @@ function TB.detectTarget()
 				end
 			end
 			checkPart(mainPart)
+			checkPart(RIG.head(mdl))
+			checkPart(RIG.body(mdl))
+			checkPart(RIG.root(mdl))
 			for _, pname in ipairs(TB.BODY_PARTS) do
-				local bp = mdl:FindFirstChild(pname)
-				if bp and bp ~= mainPart then checkPart(bp) end
+				local bp = RIG.part(mdl, pname)
+				if bp then checkPart(bp) end
 			end
 		end)
 		if found then return found end
@@ -6156,6 +6719,46 @@ function IRTERCore:UnbindTrigger()
 	table.clear(self.tbListeners)
 end
 
+-- v4.7.45 UI управления типами моделей (вынесено из buildAim для экономии локалов)
+function RIG.buildModelUI(page, nextOrder, refreshers, doScan, doPrune, doUpd)
+	local _, pAll = toggleCard(page, "All model types (R6/R15/Custom/NPC)", nextOrder(),
+		function() return CFG.AllModels ~= false end,
+		function(v)
+			CFG.AllModels = v
+			doPrune()
+			doScan()
+			doUpd()
+			saveSoon()
+		end)
+	local _, pCust = toggleCard(page, "Custom player rigs", nextOrder(),
+		function() return CFG.CustomPlayers ~= false end,
+		function(v)
+			CFG.CustomPlayers = v
+			doPrune()
+			doScan()
+			doUpd()
+			saveSoon()
+		end)
+	local rescanBtn = button(page, "Rescan all models (R6/R15/Custom/NPC)", {Size = U(1, 0, 0, 38), LayoutOrder = nextOrder()})
+	on(rescanBtn.Activated, function()
+		doPrune()
+		doScan()
+		doUpd()
+		local pCnt, nCnt = 0, 0
+		for _, pl in Players:GetPlayers() do if pl ~= LP and pl.Character then pCnt += 1 end end
+		for m in npcs do
+			if m and m:IsDescendantOf(Workspace) then
+				if RIG.playerOf(m) then pCnt += 1 else nCnt += 1 end
+			end
+		end
+		UIPlus.toast("Models rescanned", string.format("Players: %d • NPC/Custom: %d", pCnt, nCnt), "on")
+	end)
+	table.insert(refreshers, function()
+		pAll(false)
+		pCust(false)
+	end)
+end
+
 -- ===== Aim assist (встроен в меню: папки Aim / Targets / Hitbox / FOV) =====
 local aim
 local function buildAim(page, api)
@@ -6165,16 +6768,20 @@ local function buildAim(page, api)
 	local camera = Workspace.CurrentCamera
 	local fireRemote = ReplicatedStorage:FindFirstChild(REMOTE_NAME)
 
-	local TAG = "AimTarget" -- NPC с этим тегом тоже считаются целями
+	local TAG = "AimTarget" -- NPC/модели с любым из тегов RIG.ENTITY_TAGS считаются целями
 	local tagged, aconns = {}, {}
 	local function connect(sig, fn)
 		local c = sig:Connect(fn)
 		table.insert(aconns, c)
 		return c
 	end
-	for _, inst in CS:GetTagged(TAG) do tagged[inst] = true end
-	connect(CS:GetInstanceAddedSignal(TAG), function(inst) tagged[inst] = true end)
-	connect(CS:GetInstanceRemovedSignal(TAG), function(inst) tagged[inst] = nil end)
+	for _, tagName in ipairs(RIG.ENTITY_TAGS) do
+		for _, inst in CS:GetTagged(tagName) do tagged[inst] = true end
+		connect(CS:GetInstanceAddedSignal(tagName), function(inst) tagged[inst] = true end)
+		connect(CS:GetInstanceRemovedSignal(tagName), function(inst)
+			if not RIG.hasTag(inst) then tagged[inst] = nil end
+		end)
+	end
 
 	-- ответ сервера на выстрел (hit / miss / причина отказа) — показывается в HUD
 	local srvCode, srvT, remoteBound = "-", 0, nil
@@ -7013,6 +7620,7 @@ local function buildAim(page, api)
 	note("Only — только совпавшие, Hide — скрыть совпавших. Работает для NPC.", 28)
 
 	section("TARGET MODELS / МОДЕЛИ ДЛЯ AIM И ESP")
+	RIG.buildModelUI(tgt, nextOrder, refreshers, scanModels, pruneModels, updAll)
 	local modelBox = new("TextBox", {
 		Size = U(1, 0, 0, 40), BackgroundColor3 = C.Input, LayoutOrder = nextOrder(),
 		Text = CFG.ModelNames, PlaceholderText = "Все модели / имена через запятую", TextColor3 = C.W,
@@ -7475,18 +8083,46 @@ local function buildAim(page, api)
 		return plr.Team ~= nil and LP.Team ~= nil and plr.Team == LP.Team
 	end
 
-	-- единый обход целей: игроки (кроме себя, тимейтов и друзей при IgnoreFriends) + NPC
+	-- единый обход целей: игроки (стандартные и кастомные модели игроков через RIG.playerOf) + NPC + тегированные модели
 	local function eachTarget(fn)
+		local seen = {}
 		if A.TargetPlayers then
 			for _, plr in Players:GetPlayers() do
-				if plr ~= LP and not isTeammate(plr) and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then fn(plr.Character) end
+				if plr ~= LP and not isTeammate(plr) and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then
+					seen[plr.Character] = true
+					fn(plr.Character)
+				end
 			end
 		end
-		if A.TargetNPCs then
-			for m in npcs do if m.Parent and RIG.matches(m) then fn(m) end end
+		for m in npcs do
+			if m.Parent and not seen[m] and m ~= LP.Character and RIG.matches(m) then
+				local cp = RIG.playerOf(m)
+				if cp then
+					if A.TargetPlayers and cp ~= LP and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
+						seen[m] = true
+						fn(m)
+					end
+				elseif A.TargetNPCs then
+					seen[m] = true
+					fn(m)
+				end
+			end
+		end
+		if A.TargetNPCs or A.TargetPlayers then
 			for m in tagged do
-                if m:IsA("Model") and m:IsDescendantOf(Workspace) and not npcs[m] and m ~= LP.Character and RIG.matches(m) then fn(m) end
-            end
+				if m:IsA("Model") and m:IsDescendantOf(Workspace) and not seen[m] and m ~= LP.Character and RIG.matches(m) then
+					local cp = RIG.playerOf(m)
+					if cp then
+						if A.TargetPlayers and cp ~= LP and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
+							seen[m] = true
+							fn(m)
+						end
+					elseif A.TargetNPCs then
+						seen[m] = true
+						fn(m)
+					end
+				end
+			end
 		end
 	end
 
@@ -7529,7 +8165,7 @@ local function buildAim(page, api)
 	local function getTargetPart(model)
 		if not model or not model:IsA("Model") or model == LP.Character then return nil end
 		if not RIG.matches(model) or not RIG.alive(model) then return nil end
-        local player = Players:GetPlayerFromCharacter(model)
+        local player = RIG.playerOf(model)
         if player then
             if player == LP or not A.TargetPlayers or isTeammate(player) or GLB.isIgnoredFriend(player) then return nil end
         elseif not A.TargetNPCs then
@@ -7543,13 +8179,13 @@ local function buildAim(page, api)
 		return A.AutoPredict and autoLead or A.Prediction
 	end
 
-	-- ===== Multipoint: ищем видимую точку по краям хитбокса (голова, плечи) =====
+	-- ===== Multipoint: ищем видимую точку по краям хитбокса (голова, плечи, кастомные риги) =====
 	local scanCache = setmetatable({}, {__mode = "k"})
 	local GROUPS = {
-		Head = {"Head"},
-		Torso = {"UpperTorso", "LowerTorso", "Torso", "HumanoidRootPart"},
-		Arms = {"LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "Left Arm", "Right Arm"},
-		Legs = {"LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Left Leg", "Right Leg"},
+		Head = V4.ALIAS.Head,
+		Torso = RIG.BODY_NAMES,
+		Arms = {"LeftUpperArm", "RightUpperArm", "LeftLowerArm", "RightLowerArm", "LeftHand", "RightHand", "Left Arm", "Right Arm", "LArm", "RArm", "LeftArm", "RightArm"},
+		Legs = {"LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "LeftFoot", "RightFoot", "Left Leg", "Right Leg", "LLeg", "RLeg", "LeftLeg", "RightLeg"},
 	}
 	local GROUP_ORDER = {{"Head", "MPHead"}, {"Torso", "MPTorso"}, {"Arms", "MPArms"}, {"Legs", "MPLegs"}}
 	local EDGES = {{0, 0, 0}, {0.4, 0, 0}, {-0.4, 0, 0}, {0, 0.4, 0}, {0, -0.4, 0}}
@@ -7571,7 +8207,7 @@ local function buildAim(page, api)
 			if A[g[2]] then
 				local offs = (A.MPEdges and (g[1] == "Head" or g[1] == "Torso")) and EDGES or CENTER
 				for _, name in GROUPS[g[1]] do
-					local p = model:FindFirstChild(name)
+					local p = RIG.part(model, name)
 					if p and p:IsA("BasePart") and p ~= part then add(p, offs) end
 				end
 			end
@@ -7833,9 +8469,9 @@ local function buildAim(page, api)
 			if A.Priority == "Distance" then
 				return dist / math.max(A.MaxDistance, 1) * lim * 0.999 + sd * 0.001
 			end
-			local hum = model:FindFirstChildOfClass("Humanoid")
-			if hum then
-				return math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) * lim * 0.999 + sd * 0.001
+			local hpNow, hpMax = RIG.health(model)
+			if hpNow ~= nil then
+				return math.clamp(hpNow / math.max(hpMax or 100, 1), 0, 1) * lim * 0.999 + sd * 0.001
 			end
 		end
 		return sd
@@ -8497,7 +9133,7 @@ local function buildAim(page, api)
 				isAllowedTarget = function(model)
 					if not (model and model:IsA("Model") and model ~= LP.Character) then return false end
 					if not (RIG.matches(model) and RIG.alive(model)) then return false end
-					local plr = Players:GetPlayerFromCharacter(model)
+					local plr = RIG.playerOf(model)
 					if plr then
 						return plr ~= LP and A.TargetPlayers and not isTeammate(plr) and not GLB.isIgnoredFriend(plr)
 					end
@@ -8870,10 +9506,11 @@ function TB.buildUI(page, nextOrder, refreshers)
 	table.insert(paints, paintMode)
 
 	local sigCard, paintSig = cycleCard(page, "Signal method", nextOrder(), function() return A.TbSignal end, function()
-		local order = {"Auto", "Touch", "Mouse", "Gui", "Tool"}
+		local order = {"Auto", "Hybrid", "Touch", "Mouse", "Gui", "Tool"}
 		A.TbSignal = order[(table.find(order, A.TbSignal) or 1) % #order + 1]
 		TB.release()
 		TB.updateStatus(true)
+		saveSoon()
 	end)
 	table.insert(slaves, sigCard)
 	table.insert(paints, paintSig)
@@ -11022,11 +11659,16 @@ local function startMain()
 	on(Players.PlayerAdded, track)
 	on(Players.PlayerRemoving, untrack)
 	on(Workspace.DescendantAdded, function(d)
-        if d:IsA("Model") or d:IsA("Humanoid") or d:IsA("BasePart") then addNpc(d) end
+        if d:IsA("Model") or d:IsA("Humanoid") or d:IsA("AnimationController")
+            or d:IsA("BasePart") or d:IsA("NumberValue") or d:IsA("IntValue") then
+            addNpc(d)
+        end
     end)
     local modelTags = game:GetService("CollectionService")
-    on(modelTags:GetInstanceAddedSignal("AimTarget"), function(d) if d:IsA("Model") then addNpc(d) end end)
-    on(modelTags:GetInstanceRemovedSignal("AimTarget"), pruneModels)
+    for _, tagName in ipairs(RIG.ENTITY_TAGS) do
+        on(modelTags:GetInstanceAddedSignal(tagName), function(d) if d:IsA("Model") then addNpc(d) end end)
+        on(modelTags:GetInstanceRemovedSignal(tagName), pruneModels)
+    end
 
 	paintToggle(false)
 	paintSeg(false)
