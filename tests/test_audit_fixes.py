@@ -80,7 +80,7 @@ class TriggerbotRange(unittest.TestCase):
         self.assertNotIn("A.MaxDistance", step)
 
     def test_target_scans_are_rate_limited_and_skipped_during_cooldown(self):
-        self.assertIn("local triggerNextAt, TRIGGER_INTERVAL = 0, 1 / 30", TEXT)
+        self.assertIn("local triggerNextAt, TRIGGER_INTERVAL = 0, 1 / 60", TEXT)
         heartbeat = between("connect(RS.Heartbeat, function()\n\t\tif not A.Trigger then", "-- ===== Основной цикл =====")
         self.assertIn("if now < triggerNextAt then return end", heartbeat)
         step = between("local function triggerStep(", "-- ===== Silent Aim")
@@ -89,6 +89,12 @@ class TriggerbotRange(unittest.TestCase):
         cooldown = between("local function toolCooldown(", "local function triggerStep(")
         self.assertIn("math.clamp(cd, 0.03, 10)", cooldown)
         self.assertGreaterEqual(TEXT.count("local cd = toolCooldown(tool)"), 2)
+
+    def test_trigger_radius_uses_actual_position_not_predicted_point(self):
+        candidate = between("local function tolCandidate(", "local function toolCooldown(")
+        self.assertIn("WorldToViewportPoint(part.Position)", candidate)
+        self.assertNotIn("getAimPoint(part)", candidate)
+        self.assertIn("local tolPx = math.min(SP.vp.X, SP.vp.Y) * A.TriggerR * 0.01", TEXT)
 
 
 class EspUpdateRate(unittest.TestCase):

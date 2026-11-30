@@ -4177,15 +4177,14 @@ local function buildAim(page, api)
 	-- Цель «в прицеле», если выполнено ЛЮБОЕ из (работает и без включённой наводки Aim):
 	--   1) луч из точки наведения попал прямо в тело цели;
 	--   2) луч проходит через расширенный хитбокс (Hitbox / Head hitbox) и стена не мешает;
-	--   3) упреждённая точка цели лежит в пределах допуска TriggerR от точки наведения и до неё есть прямая видимость.
+	--   3) реальная экранная позиция части цели лежит в пределах TriggerR и до неё есть прямая видимость.
 	-- В случаях 2 и 3 пуля отправляется точно в точку цели (как Silent Aim; сервер ограничивает угол, SILENT_MAX_ANGLE).
 	-- При включённом Silent Aim стреляем, когда цель есть в радиусе Silent.
 	local pickMs, pickWarned = 0, false
 	local lastTrigger, seenSince, seenModel, lastWarm = setmetatable({}, {__mode = "k"}), nil, nil, 0
 	local trigStatus = "off"
-	-- Trigger detection does several target scans/raycasts. 30 Hz is more than enough for
-	-- the configured delay while avoiding a full scan on every high-refresh Heartbeat.
-	local triggerNextAt, TRIGGER_INTERVAL = 0, 1 / 30
+	-- Cap scans at 60 Hz on high-refresh screens; cooldown checks below skip work between shots.
+	local triggerNextAt, TRIGGER_INTERVAL = 0, 1 / 60
 	local fireTool -- присваивается ниже (= shoot)
 	local silentTarget -- определена ниже (нужна triggerbot'у)
 	local function trigValid(model)
@@ -4200,7 +4199,9 @@ local function buildAim(page, api)
 		end
 		return true
 	end
-	-- цель, чья упреждённая точка в пределах tolPx от точки наведения и видна из головы (Wall check не важен — тут всегда)
+	-- Выбираем цель по фактической экранной позиции части тела: упреждение не должно
+	-- выталкивать противника из TriggerR до того, как он вообще попал в видимый радиус.
+	-- Выстрел при этом всё ещё может использовать getAimPoint() для предикта.
 	local function tolCandidate(range, tolPx)
 		local best, bestD = nil, tolPx
 		local origin = eyePos()
@@ -4208,7 +4209,7 @@ local function buildAim(page, api)
 		eachTarget(function(model)
 			local part = getTargetPart(model)
 			if not part or (part.Position - camPos).Magnitude > range then return end
-			local sp, vis = camera:WorldToViewportPoint(getAimPoint(part))
+			local sp, vis = camera:WorldToViewportPoint(part.Position)
 			if not vis then return end
 			local d = (V2(sp.X, sp.Y) - SP.aim).Magnitude
 			if d >= bestD then return end
