@@ -65,7 +65,8 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
         step = self.src.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
         self.assertIn('if targetGone or AIMCFG.TbMode == "Hold" or target == nil then', step)
         det = self.src.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
-        self.assertIn("fovCap", det, "TB.detectTarget must respect active FOV circle boundary")
+        self.assertNotIn("fovCap", det, "Trigger radius must remain independent from the visual FOV circle")
+        self.assertIn("AIMCFG.TbOnlyAim and mdl ~= aimMdl", det, "Only Aim must filter to the actual aimed target")
 
 
 if __name__ == "__main__":

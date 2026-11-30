@@ -45,6 +45,14 @@ class FireCircleTriggerbot(unittest.TestCase):
         self.assertIn("TB.pad:Destroy()", stop_fn)
         self.assertIn("TB.bar:Destroy()", stop_fn)
 
+    def test_trigger_radius_is_not_accidentally_capped_by_fov_and_scans_are_throttled(self):
+        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
+        self.assertNotIn("fovCap", det)
+        self.assertNotIn("ctx.SP.circle", det)
+        self.assertIn("AIMCFG.TbOnlyAim and mdl ~= aimMdl", det)
+        self.assertIn("TB.detectNextAt = tick + 1 / 30", det)
+        self.assertIn("TB.detectCached = mdl", det)
+
     def test_ui_cards_exist_and_have_bilingual_help(self):
         ui = TEXT.split("function TB.buildUI(", 1)[1].split("local function startMain()", 1)[0]
         help_block = TEXT.split("helpUI.info = {", 1)[1].split("function helpUI.add", 1)[0]
