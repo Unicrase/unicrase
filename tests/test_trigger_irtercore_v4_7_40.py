@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -7,7 +8,9 @@ SRC = (ROOT / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
 
 class TestTriggerIRTERCoreV4740(unittest.TestCase):
     def test_build_and_aimcfg_keys(self):
-        self.assertIn('GLB.BUILD = "4.7.40"', SRC)
+        m = re.search(r'GLB\.BUILD\s*=\s*"(\d+)\.(\d+)\.(\d+)"', SRC)
+        self.assertIsNotNone(m)
+        self.assertGreaterEqual(tuple(int(x) for x in m.groups()), (4, 7, 40))
         for key in ("TbRenderMode", "TbUiOrder", "TbWorldAnchor", "TbWorldDist", "TbWorldScale"):
             self.assertIn(f"{key} =", SRC)
             self.assertIn(f"AIMCFG.{key}", SRC)

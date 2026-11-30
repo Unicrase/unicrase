@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.41: КАЧЕСТВО МЕНЮ И КНОПОК + ПОЛНЫЙ АУДИТ СТАБИЛЬНОСТИ: (1) Кнопки и интерфейс: исправлен критический баг button() с неопределёнными TWEEN/spring/isPulsing (теперь объявлены в GLB.TWEEN / GLB.spring / GLB.isPulsing — пружинный отклик работает без ошибок на каждой кнопке), исправлен баг hoverable (уважает пользовательскую прозрачность контура btnStrokeT), обычные и danger-кнопки получили полноценный hover/press фон и подсветку, primary-кнопки и шапка — мягкий световой градиент и верхнюю акцентную линию, Skin.iconButton (Min/Max/Close) — фоновый ховер (красный для Close) и пружинный отклик, Skin.field — акцентную обводку при фокусе, makeSwitch — тонкий контур дорожки, toggleCard — левый индикатор активности ON, Keybinds — точные бейджи TOP/UI/3D для режимов круга; (2) Стабильность и функциональность: исправлен баг fullReset() (сохраняется маркер AIMCFG.Rpx = true и сбрасываются TB/IRTERCore/KB/UIPlus), TB.findButtonAt() исключает все 4 ScreenGui из IRTERCore, панель настройки круга TB.bar поднимается поверх круга в режиме перетаскивания, TB.testSignal() защищён проверкой alive и показывает канал в UIPlus.toast, добавлены nil-проверки Team.TeamColor.
 -- v4.7.40: IRTERCore ДЛЯ КРУГА ТРИГГЕРБОТА (TopOverlay / InGameUI / InWorld3D): контроллер IRTERCore теперь управляет не только FOV-кругом, но и кругом выстрела триггербота (TB.pad) в одном цикле RunService.RenderStepped без дубликатов и наложений. Добавлены методы IRTERCore:SetTriggerMode(mode), IRTERCore:GetTriggerMode(), IRTERCore:CycleTriggerMode(), IRTERCore:SetTriggerDisplayOrder(order), IRTERCore:SetTriggerWorldAnchor(anchor), IRTERCore:SetTriggerWorldPoint(pos), IRTERCore:SetAllModes(mode), а в Aim → TRIGGERBOT — FIRE CIRCLE вынесены настройки: Trigger display mode (TopOverlay / InGameUI / InWorld3D), Trigger UI order (-100…200), Trigger 3D anchor (Character / Camera / WorldPoint), Trigger 3D dist (st), Trigger 3D scale, кнопка Pin trigger 3D circle и строка статуса слоя; в Keybinds добавлен быстрый переключатель Trigger Mode.
 -- v4.7.39: УЛУЧШЕНИЕ ИНТЕРФЕЙСА (UIPlus): (1) интерактивные бейджи быстрого переключения ESP / AIM / TB прямо в шапке окна (включение в одно касание с зелёным индикатором C.On и подсветкой рамки, без наложения даже при минимальной ширине 440 px); (2) система плавных всплывающих уведомлений UIPlus.toast (показывает смену режима IRTERCore, быстрые переключения из шапки и панели KEYBINDS, не перехватывая клики); (3) кнопка мгновенной очистки «×» внутри строки поиска (удобно на телефоне); (4) боковая панель с акцентной левой полосой активной вкладки и зелёными индикаторами активных разделов (ESP / Aim / FOV / Hitbox); (5) живая статусная точка на свёрнутой кнопке-логотипе, разделитель и сводка активных модулей в шапке страницы; (6) тактильный отклик ползунков (подсвечиваемая пилюля значения + увеличение бегунка при перетаскивании) и тонкие контуры у пилюль cycleCard.
 -- v4.7.38: КОМПЛЕКСНОЕ УЛУЧШЕНИЕ СТАБИЛЬНОСТИ И ФУНКЦИОНАЛЬНОСТИ ВСЕХ МОДУЛЕЙ: (1) ESP: исправлен расчёт высоты маркера далёкой цели (раньше b.Y - a.Y уходил в минус и рамка сжималась до 3 px), убрана утечка слотов Highlight при выходе/респавне игрока (полная зачистка esp в untrack и авто-очистка покинувших Workspace моделей в frame), самовосстановление o.root/o.hum, O(1)-раскраска нового персонажа в dohl и повторная проверка друзей через 20 с при сетевом сбое IsFriendsWith; (2) Aim Assist: 3-шаговый пробивной WallCheck (NX.rayVisible + IgnoreWater = true — пропускает невидимые неколлизионные барьеры, аксессуары и трупы, не пробивает стены), сброс цели при смерти игрока, защита камеры от NaN/Inf и очистка rayParams на CharacterRemoving; (3) RCS: истечение импульсов rcsPulses прямо в rcsStep и авто-сброс rcsCorr/rcsRef — отдача больше не «залипает» после последнего выстрела; (4) Hitbox ESP: мгновенное затухание при смерти цели; (5) Keybinds + IRTERCore: добавлена 13-я функция «Circle Mode» для смены режима круга (TopOverlay / InGameUI / InWorld3D) в одно касание или клавишей, плюс чистая выгрузка _G.IRTERCore и отмена отложенного сохранения после stop().
@@ -110,7 +111,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.40" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.41" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -1188,6 +1189,19 @@ local function put(o, g, anim)
 		for k, v in g do o[k] = v end
 	end
 end
+-- Пружинные кривые анимации кнопок (используются в button() и Skin.iconButton() без расхода топ-локалей)
+GLB.TWEEN = {
+	snap = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	ui   = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	pop  = TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+}
+GLB.pulsing = setmetatable({}, {__mode = "k"})
+function GLB.spring(o, g, info)
+	tween(o, info or GLB.TWEEN.pop, g)
+end
+function GLB.isPulsing(b)
+	return b ~= nil and GLB.pulsing[b] == true
+end
 -- карточки / поля / кнопки меню регистрируются, чтобы фон-картинка просвечивала сквозь них (Appearance > Card Transparency)
 local glass, glassNow = setmetatable({}, {__mode = "k"}), 0
 function new(class, props, parent)
@@ -1349,7 +1363,7 @@ local function hoverable(btn, st, o)
 	function h.apply()
 		if h.locked then return end
 		local t = h.pressed and h.down or h.over and h.hover or h.base
-		tween(st, fast, {Transparency = t})
+		tween(st, fast, {Transparency = t >= 1 and 1 or btnStrokeT(t)})
 		if h.bg then
 			tween(btn, fast, {
 				BackgroundColor3 = val(h.pressed and (h.bgDown or h.bgHover or h.bg) or h.over and (h.bgHover or h.bg) or h.bg),
@@ -1370,29 +1384,47 @@ local function button(parent, text, props, opt)
 	props.Text, props.FontFace, props.AutoButtonColor = text, GM, false
 	props.TextSize = props.TextSize or 13
 	props.TextColor3 = props.TextColor3 or (opt.danger and C.Danger or C.W)
-	props.BackgroundColor3 = props.BackgroundColor3 or C.Input
+	props.BackgroundColor3 = props.BackgroundColor3 or (opt.danger and C.DangerBg or C.Input)
 	local b = new("TextButton", props, parent)
 	rr(b, 8)
 	if opt.primary then
 		accent(b, "BackgroundColor3")
 		accent(b, "TextColor3", "AccTx")
 		b.FontFace = GB
+		new("UIGradient", {
+			Rotation = 90,
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(228, 232, 240)),
+			}),
+		}, b)
 	end
 	local bStroke = outline(b)
 	bStroke:SetAttribute("BtnStroke", true)
-	hoverable(b, bStroke, opt.primary and {bg = "Acc", bgHover = "AccHover", bgDown = "AccDown"} or nil)
+	if opt.danger then
+		bStroke.Color = C.Danger
+	end
+	local hOpt
+	if opt.primary then
+		hOpt = {bg = "Acc", bgHover = "AccHover", bgDown = "AccDown"}
+	elseif opt.danger then
+		hOpt = {bg = nameOf(b.BackgroundColor3), bgHover = "DangerBg", bgDown = "Sel", hover = OUT.Active, down = 0.25}
+	else
+		hOpt = {bg = nameOf(b.BackgroundColor3), bgHover = "Sel", bgDown = "Hi"}
+	end
+	hoverable(b, bStroke, hOpt)
 	-- нажатие: кнопка чуть «вдавливается» и возвращается пружиной — отклик чувствуется без звука.
 	-- UIScale назван PulseScale, чтобы пульсация (pulse) переиспользовала его, а не создавала второй:
 	-- при двух UIScale на одном объекте Roblox учитывает только первый.
 	local bs = new("UIScale", {Name = "PulseScale", Scale = 1}, b)
 	local function pressScale(k, info, hard)
-		if isPulsing(b) and not hard then return end -- во время пульсации масштабом владеет она
+		if GLB.isPulsing(b) and not hard then return end -- во время пульсации масштабом владеет она
 		tween(bs, info, {Scale = k})
 	end
-	on(b.InputBegan, function(i) if press(i) then pressScale(0.96, TWEEN.snap, true) end end)
-	on(b.InputEnded, function(i) if press(i) then spring(bs, {Scale = 1}, TWEEN.pop) end end)
-	on(b.MouseEnter, function() pressScale(1.02, TWEEN.ui) end)
-	on(b.MouseLeave, function() if not isPulsing(b) then spring(bs, {Scale = 1}, TWEEN.pop) end end)
+	on(b.InputBegan, function(i) if press(i) then pressScale(0.96, GLB.TWEEN.snap, true) end end)
+	on(b.InputEnded, function(i) if press(i) then GLB.spring(bs, {Scale = 1}, GLB.TWEEN.pop) end end)
+	on(b.MouseEnter, function() pressScale(1.02, GLB.TWEEN.ui) end)
+	on(b.MouseLeave, function() if not GLB.isPulsing(b) then GLB.spring(bs, {Scale = 1}, GLB.TWEEN.pop) end end)
 	return b
 end
 
@@ -1402,8 +1434,8 @@ function Skin.field(box)
 	local edge = outline(box)
 	edge.Thickness = UICFG.FieldStroke or 1
 	GLB.fields[edge] = true
-	on(box.Focused, function() tween(edge, fast, {Transparency = OUT.Focus}) end)
-	on(box.FocusLost, function() tween(edge, fast, {Transparency = OUT.Idle}) end)
+	on(box.Focused, function() tween(edge, fast, {Transparency = OUT.Focus, Color = C.Acc}) end)
+	on(box.FocusLost, function() tween(edge, fast, {Transparency = btnStrokeT(OUT.Idle), Color = PURE}) end)
 end
 local function row(parent, h, pad, order)
 	local f = new("Frame", {Size = U(1, 0, 0, h), BackgroundTransparency = 1, LayoutOrder = order or 0}, parent)
@@ -1420,6 +1452,7 @@ end
 local function makeSwitch(parent)
 	local track = new("Frame", {Name = "Switch", Size = O(36, 20), BackgroundColor3 = C.Hi, Active = false}, parent)
 	round(track, 10)
+	local trStroke = stroke(track, PURE, 0.86, 1)
 	local knob = new("Frame", {
 		Name = "Thumb", Size = O(14, 14), AnchorPoint = V2(0, 0.5), Position = U(0, 3, 0.5, 0),
 		BackgroundColor3 = C.Mut, Active = false,
@@ -1427,6 +1460,7 @@ local function makeSwitch(parent)
 	round(knob, 7)
 	local function paint(enabled, anim)
 		put(track, {BackgroundColor3 = enabled and C.Acc or C.Hi}, anim)
+		put(trStroke, {Transparency = enabled and 0.65 or 0.86}, anim)
 		put(knob, {BackgroundColor3 = enabled and C.AccTx or C.Mut,
 			Position = enabled and U(1, -17, 0.5, 0) or U(0, 3, 0.5, 0)}, anim)
 	end
@@ -1867,16 +1901,43 @@ function Skin.iconAction(parent, glyph, rotation, props)
 end
 
 function Skin.iconButton(parent, name, right)
+	local isClose = (name == "Close")
 	local b = new("TextButton", {Name = name, Size = O(30, 34), AnchorPoint = V2(1, 0.5), Position = U(1, -right, 0.5, 0),
-		BackgroundTransparency = 1, Text = "", AutoButtonColor = false}, parent)
-	rr(b, 6)
-	hoverable(b, outline(b, 1), {base = 1})
-	local glyph = icon(name, b, 14)
+		BackgroundColor3 = isClose and C.DangerBg or C.Sel, BackgroundTransparency = 1, Text = "", AutoButtonColor = false}, parent)
+	rr(b, 7)
+	local st = outline(b, 1)
+	if isClose then st.Color = C.Danger end
+	hoverable(b, st, {base = 1, hover = isClose and 0.35 or OUT.Hover, down = isClose and 0.15 or OUT.Active})
+	local glyph, paintGlyph = icon(name, b, 14)
+	local bs = new("UIScale", {Name = "PulseScale", Scale = 1}, b)
+	on(b.MouseEnter, function()
+		tween(b, fast, {BackgroundTransparency = isClose and 0.15 or 0.35})
+		paintGlyph(isClose and C.Danger or C.W, true)
+	end)
+	on(b.MouseLeave, function()
+		tween(b, fast, {BackgroundTransparency = 1})
+		paintGlyph(C.Mut, true)
+		GLB.spring(bs, {Scale = 1}, GLB.TWEEN.pop)
+	end)
+	on(b.InputBegan, function(i) if press(i) then tween(bs, GLB.TWEEN.snap, {Scale = 0.92}) end end)
+	on(b.InputEnded, function(i) if press(i) then GLB.spring(bs, {Scale = 1}, GLB.TWEEN.pop) end end)
 	return b, glyph
 end
 
 function Skin.header(parent)
 	local bar = new("Frame", {Name = "TitleBar", Size = U(1, 0, 0, Skin.Header), BackgroundColor3 = C.Side, Active = true}, parent)
+	-- Деликатная верхняя акцентная нить в шапке окна
+	local topGlow = new("Frame", {Name = "HeaderAccent", Size = U(1, -24, 0, 1), Position = O(12, 0),
+		BackgroundColor3 = C.Acc, BackgroundTransparency = 0.45, BorderSizePixel = 0, Active = false}, bar)
+	accent(topGlow, "BackgroundColor3")
+	new("UIGradient", {
+		Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.2, 0),
+			NumberSequenceKeypoint.new(0.8, 0),
+			NumberSequenceKeypoint.new(1, 1),
+		}),
+	}, topGlow)
 	new("Frame", {Size = U(1, 0, 0, 1), Position = U(0, 0, 1, -1), BackgroundColor3 = C.Line}, bar)
 	local mark = logo(32, bar)
 	mark.AnchorPoint, mark.Position = V2(0, 0.5), U(0, 12, 0.5, 0)
@@ -2360,7 +2421,7 @@ local function paintEntryColor(o)
 				fc = hsv(col.Friend)
 			elseif tcf then
 				fc = tcf
-			elseif CFG.TeamColors and tm then
+			elseif CFG.TeamColors and tm and tm.TeamColor then
 				fc = tm.TeamColor.Color
 			else
 				fc = hsv(col.Fill)
@@ -3084,10 +3145,20 @@ end
 
 local function toggleCard(parent, text, order, getv, setv, desc)
 	local b = Skin.setting(parent, order, true)
+	local strip = new("Frame", {
+		Name = "ActiveStrip", Size = O(2, 22), AnchorPoint = V2(0, 0.5), Position = U(0, 3, 0.5, 0),
+		BackgroundColor3 = C.Acc, BackgroundTransparency = 1, BorderSizePixel = 0, Active = false,
+	}, b)
+	accent(strip, "BackgroundColor3")
+	round(strip, 2)
 	Skin.copy(b, text, desc, 80)
 	local sw, swPaint = makeSwitch(b)
 	sw.AnchorPoint, sw.Position = V2(1, 0.5), U(1, -Skin.Inset, 0.5, 0)
-	local function paint(anim) swPaint(getv(), anim) end
+	local function paint(anim)
+		local v = getv()
+		swPaint(v, anim)
+		put(strip, {BackgroundTransparency = v and 0.15 or 1}, anim)
+	end
 	paint(false)
 	on(b.Activated, function() setv(not getv()); paint(true) end)
 	return b, paint
@@ -3334,7 +3405,8 @@ function TB.findButtonAt(cx, cy)
 				local btn = obj:IsA("GuiButton") and obj or obj:FindFirstAncestorWhichIsA("GuiButton")
 				if btn and TB.isGuiVisible(btn) then
 					local sg = btn:FindFirstAncestorWhichIsA("ScreenGui")
-					local own = sg and (sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or (KB and sg == KB.gui) or sg.Name == "EnkaisyProbe")
+					local ownIrter = sg and IRTERCore and (sg == IRTERCore.topGui or sg == IRTERCore.inGameGui or sg == IRTERCore.tbTopGui or sg == IRTERCore.tbInGameGui)
+					local own = sg and (sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or (KB and sg == KB.gui) or ownIrter or sg.Name == "EnkaisyProbe")
 					if not own then return btn end
 				end
 			end
@@ -3496,7 +3568,10 @@ function TB.testSignal()
 	TB.press(cx, cy, os.clock())
 	TB.drawPad()
 	TB.updateStatus(true)
+	local ch = tostring(TB.lastMode or "idle")
+	UIPlus.toast("Test fire signal", "Канал: " .. ch, TB.activeChannel and "on" or "off")
 	task.delay(0.06, function()
+		if not alive then return end
 		TB.release(os.clock())
 		TB.drawPad()
 		TB.updateStatus(true)
@@ -3575,7 +3650,15 @@ function TB.setMoving(state)
 	if TB.moving == nextState then return end
 	TB.moving = nextState
 	if TB.moving then TB.release() end
-	if TB.bar then TB.bar.Visible = TB.moving end
+	if TB.bar then
+		if TB.moving and IRTERCore and IRTERCore.tbTopGui and IRTERCore.tbTopGui.Parent then
+			TB.bar.Parent = IRTERCore.tbTopGui
+		elseif TB.ctx and TB.ctx.og and TB.ctx.og.Parent then
+			TB.bar.Parent = TB.ctx.og
+		end
+		TB.bar.ZIndex = 20
+		TB.bar.Visible = TB.moving
+	end
 	if TB.ctx and TB.ctx.menu then TB.ctx.menu(not TB.moving) end
 	if not TB.moving then saveSoon() end
 	TB.drawPad()
@@ -3777,7 +3860,8 @@ function TB.init(ctx)
 	local dragAct, startPos, startX, startY
 	local function onMove(i)
 		if not (TB.moving and dragAct and move(i) and (i == dragAct or i.UserInputType == UT.MouseMovement)) then return end
-		local vp = og.AbsoluteSize
+		local parentGui = (pad.Parent and pad.Parent:IsA("ScreenGui")) and pad.Parent or og
+		local vp = parentGui.AbsoluteSize
 		if vp.X > 1 and vp.Y > 1 then
 			local d = i.Position - startPos
 			AIMCFG.TbPadX = math.clamp(startX + d.X / vp.X, 0.03, 0.97)
@@ -3986,6 +4070,10 @@ KB.ITEMS = {
 			local core = _G.IRTERCore
 			return core ~= nil and core:GetMode() ~= "TopOverlay"
 		end,
+		badge = function()
+			local m = _G.IRTERCore and _G.IRTERCore:GetMode() or "TopOverlay"
+			return m == "InWorld3D" and "3D" or m == "InGameUI" and "UI" or "TOP"
+		end,
 		toggle = function()
 			local core = _G.IRTERCore
 			if core then core:CycleMode() end
@@ -3998,6 +4086,10 @@ KB.ITEMS = {
 		get = function()
 			local core = _G.IRTERCore
 			return core ~= nil and core:GetTriggerMode() ~= "TopOverlay"
+		end,
+		badge = function()
+			local m = _G.IRTERCore and _G.IRTERCore:GetTriggerMode() or "TopOverlay"
+			return m == "InWorld3D" and "3D" or m == "InGameUI" and "UI" or "TOP"
 		end,
 		toggle = function()
 			local core = _G.IRTERCore
@@ -4220,7 +4312,8 @@ function KB.refresh()
 			else
 				local onNow = item.get() == true
 				local kname = KB.getKey(item.id)
-				local badge = (kname ~= "" and ("[" .. kname .. "] ") or "") .. (onNow and "ON" or "OFF")
+				local stateTxt = item.badge and item.badge() or (onNow and "ON" or "OFF")
+				local badge = (kname ~= "" and ("[" .. kname .. "] ") or "") .. stateTxt
 				setp(r.btn, "BackgroundColor3", onNow and C.Sel or C.Card)
 				setp(r.dot, "BackgroundColor3", onNow and C.On or C.Mut)
 				setp(r.lbl, "TextColor3", onNow and C.W or C.Mut)
@@ -9085,7 +9178,7 @@ local function startMain()
 			or st == "Hide" and Color3.fromRGB(34, 24, 26) or C.Card})
 		r.acc.BackgroundColor3 = tc
 		r.acc.BackgroundTransparency = st and 0 or 1
-		r.ring.Color = (CFG.TeamColors and p.Team) and p.Team.TeamColor.Color or RING
+		r.ring.Color = (CFG.TeamColors and p.Team and p.Team.TeamColor) and p.Team.TeamColor.Color or RING
 		r.sub.Text = p.Team and p.Team.Name or ("@" .. p.Name)
 	end
 	local function refreshRows() for p in rowsUI do paintRow(p) end end
@@ -9313,6 +9406,8 @@ local function startMain()
 		paintAccents()
 		for _, fn in repaints do fn() end
 		paintThemeTabs()
+		if KB and KB.refresh then KB.refresh() end
+		UIPlus.paintStatus()
 	end
 	applyUIAll = function()
 		chrome.maximize(false)
@@ -9337,6 +9432,7 @@ local function startMain()
 			elseif type(v) == "table" then AIMCFG[k] = deepCopy(v)
 			else AIMCFG[k] = v end
 		end
+		AIMCFG.Rpx = true -- радиус FOV в пикселях (не пересчитывать как старые % при следующем загрузке)
 		V4.normalizeParts(AIMCFG) -- очередь частей тела как после установки: основная = первая включённая
 		-- 3. Цвета подсветки и Team Colors — заводские
 		for n, t in DEF.col do
@@ -9347,11 +9443,17 @@ local function startMain()
 		for k, v in DEF.UI do
 			UICFG[k] = type(v) == "table" and deepCopy(v) or v
 		end
-		-- 5. Сессионные данные: метки игроков, фильтры имён моделей, редактор точки наведения
+		-- 5. Сессионные данные: метки игроков, фильтры имён моделей, редактор точки наведения, триггер, IRTERCore, Keybinds
 		table.clear(pset)
 		table.clear(marks)
 		cur = "Fill"
 		if aim and aim.cancelEdit then aim.cancelEdit() end
+		if TB.setMoving then TB.setMoving(false) end
+		if TB.release then TB.release() end
+		if TB.drawPad then TB.drawPad() end
+		if IRTERCore and IRTERCore.SetAllModes then IRTERCore:SetAllModes("TopOverlay", true) end
+		if KB.rebuildRows then KB.rebuildRows() end
+		if KB.refresh then KB.refresh() end
 		parseWords()
 		pruneModels()
 		scanModels()
@@ -9361,6 +9463,8 @@ local function startMain()
 		for _, fn in repaints do fn() end
 		updAll()
 		applyFps()
+		UIPlus.paintStatus()
+		UIPlus.toast("Сброс выполнен", "Все настройки возвращены к заводским", "on")
 		saveNow()
 		pcall(function()
 			game:GetService("StarterGui"):SetCore("SendNotification",
