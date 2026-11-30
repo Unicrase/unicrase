@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.44: FULL AUDIT & SILKY ANIMATION ENGINE — (1) Стабильность и аудит: движок твинов теперь отменяет конфликтующие активные твины по свойствам (нет дрожания/залипания при быстрых кликах/hover/смене вкладок) и защищён от уничтоженных объектов; исправлено деление на ноль (NaN) в drag() при нулевом размере виджета; защищён getPing() через pcall; исправлена утечка addNpc() после stop() (проверка alive в task.defer); защищены dragMoves/dragEnds и stop() от двойного вызова/ошибок/зависших ссылок; синхронизирован бейдж TB в шапке, aim.refresh(), fullReset() и updateSpace() (TB.release/updateHoldBtn/refreshUI/IRTERCore TriggerMode); защищён keyScreen от отсутствия OnScreenKeyboardPosition. (2) Новый шелковистый движок анимаций (100% уважает CFG.Anim): Quint/Back кривые (snap/ui/smooth/pop/spring/exit), живой stretch-морфинг бегунка makeSwitch, тактильный scale-отклик кнопок и пилюль cycleCard, подсветка и расширение бегунка sliderCard при перетаскивании, плавный maximize/restore и сброс размера окна, мягкое открытие/закрытие окна с пружинным pop пилюли openBtn, анимированные полоски вкладок и выезд заголовка страницы, слайд-ин тостов с таймер-полоской и мягким исчезновением, плавные модалки helpUI (справка и подтверждение), плавное сворачивание/разворачивание Keybinds и улучшенная анимация экрана ключа.
 -- v4.7.43: TRIGGERBOT PRO SUITE — ПОЛНЫЙ НАБОР НОВЫХ ФУНКЦИЙ ТРИГГЕРБОТА: (1) Ритм и режимы стрельбы: добавлен режим Burst (очереди по 2–6 выстрелов с настраиваемой паузой TbBurstGap), пауза после выстрела/очереди (TbCooldown 0…1500 мс) и рандомизация задержки/удержания Humanize / Jitter (±0…120 мс); (2) Фильтры точности: фильтр зон попадания Trigger hitbox (Any / Head / HeadTorso), отдельная макс. дистанция триггера (TbMaxDist), режимы Only while Aim locked, Only on Target Lock, Only while ADS и проверка упреждения цели (Lead check); (3) Удобство круга и диагностика: живой определитель поверхности под кругом в статусе и Test fire signal + счётчик выстрелов/сек (SPS), авто-поиск и привязка к кнопке выстрела Auto-snap to Fire button, 3 сохраняемых слота позиции/размера круга (Slot 1/2/3), режим привязки круга к прицелу (Follow crosshair) и режим удержания Hold-to-trigger (клавиша E/Q/F/Alt/Shift/RMB + мобильная перетаскиваемая кнопка HOLD TB); (4) Безопасность и пресеты: авто-пауза при перезарядке/пустом магазине Tool (Pause on reload), визуальная вспышка круга при выстреле (Hit flash) и быстрые пресеты оружия (Sniper / Rifle / Shotgun / Pistol / Custom).
 -- v4.7.42: ИСПРАВЛЕН НЕВИДИМЫЙ КРУГ FOV + УНИВЕРСАЛЬНАЯ РАБОТА КРУГА ТРИГГЕРБОТА НА ВСЕХ ПОВЕРХНОСТЯХ: (1) FOV круг: drawOverlay() теперь синхронизирует видимость, позицию, радиус и экран в IRTERCore:UpdateState(...) и вызывает IRTERCore:Render(dt) без задержки кадра, а при неготовом экране (not updateSpace()) скрывает состояние в IRTERCore — круг FOV снова гарантированно виден во всех 3 режимах (TopOverlay / InGameUI / InWorld3D); (2) Триггербот на всех поверхностях: добавлен точный расчёт центра круга TB.getPadCenter() (по реальному AbsolutePosition/AbsoluteSize), 9-точечный поиск целей под кругом с проверкой с/без GuiInset, поддержкой не только GuiButton, но и активных Frame/ImageLabel сенсорных панелей и отсечением полноэкранных прозрачных перекрытий; TB.sendGui() поддерживает MouseButton1Down/Up и InputBegan/InputEnded без двойного срабатывания и корректно проваливается к VirtualInputManager (Touch/Mouse по найденной точке поверхности) и Tool; TB.detectTarget() расширен до 8 шагов, пропускает полупрозрачные неколлизионные поверхности/аксессуары/трупы и учитывает выключенный WallCheck; в InWorld3D круги FOV и триггера с якорем Character смещаются чуть перед персонажем к камере, чтобы не перекрываться собственным торсом.
 -- v4.7.41: КАЧЕСТВО МЕНЮ И КНОПОК + ПОЛНЫЙ АУДИТ СТАБИЛЬНОСТИ: (1) Кнопки и интерфейс: исправлен критический баг button() с неопределёнными TWEEN/spring/isPulsing (теперь объявлены в GLB.TWEEN / GLB.spring / GLB.isPulsing — пружинный отклик работает без ошибок на каждой кнопке), исправлен баг hoverable (уважает пользовательскую прозрачность контура btnStrokeT), обычные и danger-кнопки получили полноценный hover/press фон и подсветку, primary-кнопки и шапка — мягкий световой градиент и верхнюю акцентную линию, Skin.iconButton (Min/Max/Close) — фоновый ховер (красный для Close) и пружинный отклик, Skin.field — акцентную обводку при фокусе, makeSwitch — тонкий контур дорожки, toggleCard — левый индикатор активности ON, Keybinds — точные бейджи TOP/UI/3D для режимов круга; (2) Стабильность и функциональность: исправлен баг fullReset() (сохраняется маркер AIMCFG.Rpx = true и сбрасываются TB/IRTERCore/KB/UIPlus), TB.findButtonAt() исключает все 4 ScreenGui из IRTERCore, панель настройки круга TB.bar поднимается поверх круга в режиме перетаскивания, TB.testSignal() защищён проверкой alive и показывает канал в UIPlus.toast, добавлены nil-проверки Team.TeamColor.
@@ -113,7 +114,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.43" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.44" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -826,8 +827,8 @@ local function applyFps()
 	end
 	GLB.FpsCapNow = nowCap
 end
-local fast = TweenInfo.new(0.16, Enum.EasingStyle.Quad)
-local slow = TweenInfo.new(0.3, Enum.EasingStyle.Quint)
+local fast = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local slow = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local esp, pconn, conns, blur = {}, {}, {}, nil
 local npcs, npcConn = {}, {}
 local counterLbl, statsFps, statsPing, statsCard, plrHook, statusFn
@@ -1212,27 +1213,105 @@ parseWords()
 
 -- ===== Хелперы =====
 local function hsv(t) return Color3.fromHSV(t.h, t.s, t.v) end
--- при выключенных анимациях свойства ставятся мгновенно
-local function tween(o, i, g)
-	if not CFG.Anim then
-		for k, v in g do o[k] = v end
+-- Трекинг активных твинов по объекту и свойству: отменяет конфликтующий твин перед стартом нового,
+-- чтобы быстрые клики, hover и переключение вкладок никогда не дёргались и не «залипали».
+local activeTweens = setmetatable({}, {__mode = "k"})
+local function cancelTweenProps(o, props)
+	local map = o and activeTweens[o]
+	if not map then return end
+	if not props then
+		local seen = {}
+		for k, t in map do
+			map[k] = nil
+			if not seen[t] then
+				seen[t] = true
+				pcall(t.Cancel, t)
+			end
+		end
+		activeTweens[o] = nil
 		return
 	end
-	TS:Create(o, i, g):Play()
+	local seen = {}
+	for k in props do
+		local t = map[k]
+		if t then
+			map[k] = nil
+			if not seen[t] then
+				seen[t] = true
+				pcall(t.Cancel, t)
+			end
+		end
+	end
 end
--- свойства сразу (anim = false) или плавно (anim = true)
+-- при выключенных анимациях (или вне дерева) конфликтующие твины отменяются и свойства ставятся мгновенно
+local function tween(o, i, g)
+	if not o or type(g) ~= "table" then return nil end
+	cancelTweenProps(o, g)
+	if not CFG.Anim or not o.Parent then
+		for k, v in g do pcall(function() o[k] = v end) end
+		return nil
+	end
+	local ok, t = pcall(TS.Create, TS, o, i or fast, g)
+	if not ok or not t then
+		for k, v in g do pcall(function() o[k] = v end) end
+		return nil
+	end
+	local map = activeTweens[o]
+	if not map then map = {} activeTweens[o] = map end
+	for k in g do map[k] = t end
+	pcall(function()
+		t.Completed:Connect(function()
+			local m = activeTweens[o]
+			if not m then return end
+			for k in g do
+				if m[k] == t then m[k] = nil end
+			end
+		end)
+	end)
+	pcall(t.Play, t)
+	return t
+end
+-- свойства сразу (anim = false) или плавно (anim = true); при anim = false отменяем старые твины
 local function put(o, g, anim)
+	if not o or type(g) ~= "table" then return end
 	if anim then
 		tween(o, fast, g)
 	else
-		for k, v in g do o[k] = v end
+		cancelTweenProps(o, g)
+		for k, v in g do pcall(function() o[k] = v end) end
 	end
 end
--- Пружинные кривые анимации кнопок (используются в button() и Skin.iconButton() без расхода топ-локалей)
+-- Шелковистые кривые анимации UI (все уважают CFG.Anim)
 GLB.TWEEN = {
-	snap = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-	ui   = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-	pop  = TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+	snap   = TweenInfo.new(0.09, Enum.EasingStyle.Quad,  Enum.EasingDirection.Out),
+	ui     = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+	smooth = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+	pop    = TweenInfo.new(0.26, Enum.EasingStyle.Back,  Enum.EasingDirection.Out),
+	spring = TweenInfo.new(0.32, Enum.EasingStyle.Back,  Enum.EasingDirection.Out),
+	exit   = TweenInfo.new(0.18, Enum.EasingStyle.Cubic, Enum.EasingDirection.In),
+	cancel = cancelTweenProps,
+	cancelAll = function(o) cancelTweenProps(o, nil) end,
+	stopAll = function()
+		for o in activeTweens do cancelTweenProps(o, nil) end
+	end,
+	-- Мягкий упругий поп через UIScale (для пилюль, бейджей, кнопок и модалок)
+	pulse = function(o, fromScale, info)
+		if not o or not o.Parent then return end
+		local sc = o:FindFirstChild("_AnimScale")
+		if not CFG.Anim then
+			if sc then sc.Scale = 1 end
+			return
+		end
+		if not sc then
+			sc = Instance.new("UIScale")
+			sc.Name = "_AnimScale"
+			sc.Scale = 1
+			sc.Parent = o
+		end
+		cancelTweenProps(sc, {Scale = true})
+		sc.Scale = fromScale or 0.92
+		tween(sc, info or GLB.TWEEN.pop, {Scale = 1})
+	end,
 }
 GLB.pulsing = setmetatable({}, {__mode = "k"})
 function GLB.spring(o, g, info)
@@ -1483,11 +1562,14 @@ local function row(parent, h, pad, order)
 end
 local function getPing()
 	local ok, v = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
-	if ok and type(v) == "number" then return v end
-	return LP:GetNetworkPing() * 2000
+	if ok and type(v) == "number" and v == v and v >= 0 then return v end
+	local ok2, v2 = pcall(function() return LP:GetNetworkPing() * 2000 end)
+	if ok2 and type(v2) == "number" and v2 == v2 and v2 >= 0 then return v2 end
+	return 0
 end
 
 -- Переключатель ON / OFF (под палец): ON = дорожка акцентного цвета, бегунок справа; OFF = тёмная дорожка, бегунок слева
+-- Живой iOS-style морфинг бегунка (растяжение в пилюлю во время переезда + упругая посадка; при CFG.Anim = false — мгновенно)
 local function makeSwitch(parent)
 	local track = new("Frame", {Name = "Switch", Size = O(36, 20), BackgroundColor3 = C.Hi, Active = false}, parent)
 	round(track, 10)
@@ -1497,11 +1579,38 @@ local function makeSwitch(parent)
 		BackgroundColor3 = C.Mut, Active = false,
 	}, track)
 	round(knob, 7)
+	local lastOn, swGen = nil, 0
 	local function paint(enabled, anim)
+		enabled = enabled == true
+		local changed = lastOn ~= nil and lastOn ~= enabled
+		lastOn = enabled
+		swGen += 1
+		local myGen = swGen
+		local finalPos = enabled and U(1, -17, 0.5, 0) or U(0, 3, 0.5, 0)
 		put(track, {BackgroundColor3 = enabled and C.Acc or C.Hi}, anim)
-		put(trStroke, {Transparency = enabled and 0.65 or 0.86}, anim)
-		put(knob, {BackgroundColor3 = enabled and C.AccTx or C.Mut,
-			Position = enabled and U(1, -17, 0.5, 0) or U(0, 3, 0.5, 0)}, anim)
+		put(trStroke, {Transparency = enabled and 0.62 or 0.86}, anim)
+		if anim and changed and CFG.Anim and track.Parent then
+			GLB.TWEEN.pulse(track, 0.94, GLB.TWEEN.pop)
+			local stretchPos = enabled and U(1, -23, 0.5, 0) or U(0, 3, 0.5, 0)
+			tween(knob, GLB.TWEEN.snap, {
+				BackgroundColor3 = enabled and C.AccTx or C.Mut,
+				Size = O(20, 14),
+				Position = stretchPos,
+			})
+			task.delay(0.085, function()
+				if swGen ~= myGen or not knob.Parent then return end
+				tween(knob, GLB.TWEEN.pop, {
+					Size = O(14, 14),
+					Position = finalPos,
+				})
+			end)
+		else
+			put(knob, {
+				BackgroundColor3 = enabled and C.AccTx or C.Mut,
+				Size = O(14, 14),
+				Position = finalPos,
+			}, anim)
+		end
 	end
 	return track, paint
 end
@@ -1998,7 +2107,10 @@ function Skin.badge(bar, text, x, w, withDot, onClick)
 	local chipStroke = outline(chip, withDot and OUT.Soft or 0.78)
 	if onClick then
 		hoverable(chip, chipStroke, {bg = C.Sel, bgHover = C.Hi})
-		on(chip.Activated, onClick)
+		on(chip.Activated, function()
+			GLB.TWEEN.pulse(chip, 0.91, GLB.TWEEN.pop)
+			onClick()
+		end)
 	end
 	new("TextLabel", {Size = U(1, withDot and -11 or 0, 1, 0), Position = O(withDot and 11 or 0, 0),
 		BackgroundTransparency = 1, Text = text, FontFace = GM, TextSize = 11, TextColor3 = C.W, Active = false}, chip)
@@ -2044,44 +2156,59 @@ function UIPlus.toast(title, detail, tone)
 		local host = UIPlus.ensureToastHost()
 		while #UIPlus.toasts >= 3 do
 			local old = table.remove(UIPlus.toasts, 1)
-			if old and old.Parent then old:Destroy() end
+			if old and old.Parent then
+				GLB.TWEEN.cancelAll(old)
+				old:Destroy()
+			end
 		end
 		local barCol = tone == "on" and C.On or tone == "off" and C.Off or tone == "danger" and C.Danger or C.Acc
+		local hasDetail = detail and detail ~= ""
 		local card = new("CanvasGroup", {
-			Name = "Toast", Size = O(232, detail and detail ~= "" and 44 or 32),
-			BackgroundColor3 = C.Win, GroupTransparency = CFG.Anim and 1 or 0.06,
+			Name = "Toast", Size = O(236, hasDetail and 48 or 36),
+			BackgroundColor3 = C.Win, GroupTransparency = CFG.Anim and 1 or 0.05,
 			Active = false, ZIndex = 91,
 		}, host)
 		rr(card, 9)
 		outline(card, OUT.Soft)
 		local strip = new("Frame", {
-			Size = U(0, 3, 1, -10), Position = O(6, 5), BackgroundColor3 = barCol, Active = false, ZIndex = 92,
+			Size = U(0, 3, 1, -12), Position = O(6, 5), BackgroundColor3 = barCol, Active = false, ZIndex = 92,
 		}, card)
 		round(strip, 2)
 		new("TextLabel", {
-			Size = U(1, -22, 0, 16), Position = O(16, detail and detail ~= "" and 5 or 8), BackgroundTransparency = 1,
+			Size = U(1, -22, 0, 16), Position = O(16, hasDetail and 5 or 8), BackgroundTransparency = 1,
 			Text = tostring(title or ""), TextColor3 = C.W, FontFace = GB, TextSize = 12,
 			TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false, ZIndex = 92,
 		}, card)
-		if detail and detail ~= "" then
+		if hasDetail then
 			new("TextLabel", {
 				Size = U(1, -22, 0, 14), Position = O(16, 22), BackgroundTransparency = 1,
 				Text = tostring(detail), TextColor3 = C.Mut, FontFace = GR, TextSize = 10,
 				TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false, ZIndex = 92,
 			}, card)
 		end
+		local prog = new("Frame", {
+			Name = "Progress", Size = U(1, -12, 0, 2), AnchorPoint = V2(0, 1),
+			Position = U(0, 6, 1, -3), BackgroundColor3 = barCol, BackgroundTransparency = 0.25,
+			Active = false, ZIndex = 92,
+		}, card)
+		round(prog, 1)
+		local sc = new("UIScale", {Name = "_AnimScale", Scale = CFG.Anim and 0.90 or 1}, card)
 		table.insert(UIPlus.toasts, card)
+		local lifetime = 2.2
 		if CFG.Anim then
-			tween(card, fast, {GroupTransparency = 0.06})
+			tween(card, GLB.TWEEN.ui, {GroupTransparency = 0.05})
+			tween(sc, GLB.TWEEN.pop, {Scale = 1})
+			tween(prog, TweenInfo.new(lifetime, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), {Size = U(0, 0, 0, 2)})
 		end
-		task.delay(2.1, function()
+		task.delay(lifetime, function()
 			if not card.Parent then return end
 			for i, t in ipairs(UIPlus.toasts) do
 				if t == card then table.remove(UIPlus.toasts, i) break end
 			end
 			if CFG.Anim then
-				tween(card, fast, {GroupTransparency = 1})
-				task.delay(0.18, function() if card.Parent then card:Destroy() end end)
+				tween(card, GLB.TWEEN.exit, {GroupTransparency = 1})
+				tween(sc, GLB.TWEEN.exit, {Scale = 0.93})
+				task.delay(0.20, function() if card.Parent then card:Destroy() end end)
 			else
 				card:Destroy()
 			end
@@ -2099,7 +2226,13 @@ function UIPlus.enhanceSearch(side, search)
 	}, side)
 	round(clr, 6)
 	local function syncClear()
-		clr.Visible = search.Text ~= ""
+		local show = search.Text ~= ""
+		if show and not clr.Visible then
+			clr.Visible = true
+			GLB.TWEEN.pulse(clr, 0.75, GLB.TWEEN.pop)
+		elseif not show then
+			clr.Visible = false
+		end
 	end
 	on(search:GetPropertyChangedSignal("Text"), syncClear)
 	on(clr.Activated, function()
@@ -2140,22 +2273,19 @@ end
 function UIPlus.paintStatus()
 	local espOn, aimOn, tbOn = CFG.On == true, AIMCFG.Enabled == true, AIMCFG.TbEnabled == true
 	if UIPlus.espStroke then
-		UIPlus.espStroke.Color = espOn and C.On or C.Line
-		UIPlus.espStroke.Transparency = espOn and 0.35 or OUT.Soft
+		tween(UIPlus.espStroke, GLB.TWEEN.ui, {Color = espOn and C.On or C.Line, Transparency = espOn and 0.32 or OUT.Soft})
 	end
 	if UIPlus.aimStroke then
-		UIPlus.aimStroke.Color = aimOn and C.On or C.Line
-		UIPlus.aimStroke.Transparency = aimOn and 0.35 or OUT.Soft
+		tween(UIPlus.aimStroke, GLB.TWEEN.ui, {Color = aimOn and C.On or C.Line, Transparency = aimOn and 0.32 or OUT.Soft})
 	end
 	if UIPlus.tbDot then
-		UIPlus.tbDot.BackgroundColor3 = tbOn and C.On or C.Mut
+		tween(UIPlus.tbDot, GLB.TWEEN.ui, {BackgroundColor3 = tbOn and C.On or C.Mut})
 	end
 	if UIPlus.tbStroke then
-		UIPlus.tbStroke.Color = tbOn and C.On or C.Line
-		UIPlus.tbStroke.Transparency = tbOn and 0.35 or OUT.Soft
+		tween(UIPlus.tbStroke, GLB.TWEEN.ui, {Color = tbOn and C.On or C.Line, Transparency = tbOn and 0.32 or OUT.Soft})
 	end
 	if UIPlus.openDot then
-		UIPlus.openDot.BackgroundColor3 = (espOn or aimOn or tbOn) and C.On or C.Mut
+		tween(UIPlus.openDot, GLB.TWEEN.ui, {BackgroundColor3 = (espOn or aimOn or tbOn) and C.On or C.Mut})
 	end
 	if UIPlus.pageSummary and UIPlus.pageSummary.Parent then
 		local active = {}
@@ -2670,6 +2800,7 @@ end
 
 local function addNpc(inst)
     task.defer(function()
+        if not alive then return end
         local m = inst:IsA("Model") and inst or inst:FindFirstAncestorOfClass("Model")
         if not m or npcs[m] or not m:IsDescendantOf(Workspace) or not RIG.characterLike(m) then return end
         if Players:GetPlayerFromCharacter(m) or (LP.Character and (m == LP.Character or m:IsDescendantOf(LP.Character))) then return end
@@ -2855,18 +2986,23 @@ end
 -- ===== Перетаскивание =====
 -- один общий обработчик на все ползунки: слушаются только активные касания (без лишней нагрузки)
 local dragMoves, dragEnds = {}, {}
-on(UIS.InputChanged, function(i) for fn in dragMoves do fn(i) end end)
+on(UIS.InputChanged, function(i)
+	for fn in dragMoves do pcall(fn, i) end
+end)
 -- Одна общая точка сохранения: любое отпускание пальца (переключатель, кнопка, ползунок,
 -- палитра) ставит запись в очередь. Раньше файл писался только при сворачивании окна,
 -- «Выгрузить» и раз в 0.5 с в кадровом цикле ESP — изменения перед закрытием игры терялись.
 on(UIS.InputEnded, function(i)
-	for fn in dragEnds do fn(i) end
+	local snap = {}
+	for fn in dragEnds do table.insert(snap, fn) end
+	for _, fn in ipairs(snap) do pcall(fn, i) end
 	if GLB.saveSoon then GLB.saveSoon() end
 end)
 local function drag(f, cb, onStart, onEnd)
 	local act
 	local function u(pos)
 		local a, s = f.AbsolutePosition, f.AbsoluteSize
+		if s.X <= 1e-3 or s.Y <= 1e-3 then return end
 		cb(math.clamp((pos.X - a.X) / s.X, 0, 1), math.clamp((pos.Y - a.Y) / s.Y, 0, 1))
 	end
 	local function moved(i)
@@ -3213,7 +3349,7 @@ local function toggleCard(parent, text, order, getv, setv, desc)
 	local function paint(anim)
 		local v = getv()
 		swPaint(v, anim)
-		put(strip, {BackgroundTransparency = v and 0.15 or 1}, anim)
+		put(strip, {BackgroundTransparency = v and 0.12 or 1, Size = v and O(2, 22) or O(2, 6)}, anim)
 	end
 	paint(false)
 	on(b.Activated, function() setv(not getv()); paint(true) end)
@@ -3229,7 +3365,7 @@ local function cycleCard(parent, text, order, getv, nextv, isOn)
 	}, b)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)}, pill)
 	rr(pill, 6)
-	outline(pill, OUT.Soft)
+	local pillStroke = outline(pill, OUT.Soft)
 	local function fitLabel()
 		if b.AbsoluteSize.X <= 0 then return end
 		-- Ширина значения в долях карточки остаётся верной при любом UIScale.
@@ -3239,13 +3375,23 @@ local function cycleCard(parent, text, order, getv, nextv, isOn)
 	end
 	on(pill:GetPropertyChangedSignal("AbsoluteSize"), fitLabel)
 	on(b:GetPropertyChangedSignal("AbsoluteSize"), fitLabel)
-	local function paint()
+	local function paint(anim)
 		pill.Text = tostring(getv()) .. "  ›"
-		pill.TextColor3 = (isOn == nil or isOn()) and C.W or C.Mut
+		local onNow = (isOn == nil or isOn())
+		put(pill, {TextColor3 = onNow and C.W or C.Mut}, anim)
+		if anim and CFG.Anim then
+			GLB.TWEEN.pulse(pill, 0.90, GLB.TWEEN.pop)
+			tween(pillStroke, GLB.TWEEN.snap, {Color = C.Acc, Transparency = 0.2})
+			task.delay(0.18, function()
+				if pillStroke.Parent then
+					tween(pillStroke, GLB.TWEEN.ui, {Color = PURE, Transparency = btnStrokeT(OUT.Soft)})
+				end
+			end)
+		end
 	end
-	paint()
+	paint(false)
 	fitLabel()
-	on(b.Activated, function() nextv(); paint() end)
+	on(b.Activated, function() nextv(); paint(true) end)
 	return b, paint
 end
 
@@ -3253,7 +3399,7 @@ end
 local lockedSF
 local function unlockSF()
 	if lockedSF then
-		lockedSF.ScrollingEnabled = true
+		pcall(function() lockedSF.ScrollingEnabled = true end)
 		lockedSF = nil
 	end
 end
@@ -3278,17 +3424,17 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	local track = new("Frame", {
 		Name = "Track", Size = U(1, 0, 0, 5), AnchorPoint = V2(0, 0.5), Position = U(0, 0, 0.5, 0), BackgroundColor3 = C.Hi, Active = false,
 	}, hit)
-	round(track, 3)
+	round(track, 4)
 	local bar = new("Frame", {Name = "ValueFill", Size = U(0, 0, 1, 0), Active = false}, track)
 	accent(bar, "BackgroundColor3")
-	round(bar, 3)
+	round(bar, 4)
 	local knob = new("Frame", {Name = "Thumb", Size = O(13, 13), AnchorPoint = V2(0.5, 0.5), ZIndex = 3, Active = false}, track)
 	accent(knob, "BackgroundColor3")
-	round(knob, 7)
+	round(knob, 9)
 	local knobStroke = stroke(knob, C.W, 0.75, 1.5)
 	local function paint()
 		local v = getv()
-		local x = math.clamp((v - min) / (max - min), 0, 1)
+		local x = math.clamp((v - min) / math.max(max - min, 1e-6), 0, 1)
 		val.Text = fmt(v)
 		bar.Size, knob.Position = U(x, 0, 1, 0), U(x, 0, 0.5, 0)
 	end
@@ -3300,8 +3446,9 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	end, function()
 		h.pressed = true
 		h.apply()
-		put(knob, {Size = O(16, 16)}, true)
-		put(knobStroke, {Transparency = 0.15}, true)
+		tween(knob, GLB.TWEEN.pop, {Size = O(17, 17)})
+		tween(track, GLB.TWEEN.ui, {Size = U(1, 0, 0, 7)})
+		put(knobStroke, {Transparency = 0.12}, true)
 		put(val, {BackgroundTransparency = 0, TextColor3 = C.W}, true)
 		put(valStroke, {Color = C.Acc, Transparency = 0.2}, true)
 		local sf = hit:FindFirstAncestorWhichIsA("ScrollingFrame")
@@ -3312,7 +3459,8 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	end, function()
 		h.pressed = false
 		h.apply()
-		put(knob, {Size = O(13, 13)}, true)
+		tween(knob, GLB.TWEEN.ui, {Size = O(13, 13)})
+		tween(track, GLB.TWEEN.ui, {Size = U(1, 0, 0, 5)})
 		put(knobStroke, {Transparency = 0.75}, true)
 		put(val, {BackgroundTransparency = 0.25, TextColor3 = C.Mut}, true)
 		put(valStroke, {Color = C.Line, Transparency = 0.85}, true)
@@ -4846,11 +4994,14 @@ function KB.rebuildRows()
 		KB.rows[item.id] = {btn = b, dot = dot, lbl = lbl, state = st, stroke = stObj}
 		if KB.editing then
 			KB.bindTap(b, KB.rowConns, function()
+				GLB.TWEEN.pulse(b, 0.95, GLB.TWEEN.pop)
 				KB.toggleInMenu(item.id)
 			end)
 		else
 			KB.bindTap(b, KB.rowConns, function()
+				GLB.TWEEN.pulse(b, 0.95, GLB.TWEEN.pop)
 				item.toggle()
+				if UIPlus and UIPlus.paintStatus then UIPlus.paintStatus() end
 			end)
 		end
 	end
@@ -4861,7 +5012,12 @@ function KB.refresh()
 	if KB.refreshSettings then KB.refreshSettings() end
 	local box = KB.panel
 	if not (box and box.Parent) then return end
-	setp(box, "Visible", UICFG.KbShow == true)
+	local wantVis = UICFG.KbShow == true
+	local wasVis = box.Visible
+	setp(box, "Visible", wantVis)
+	if wantVis and not wasVis and CFG.Anim then
+		GLB.TWEEN.pulse(box, 0.93, GLB.TWEEN.pop)
+	end
 	setp(box, "Position", S(UICFG.KbX, UICFG.KbY))
 	setp(box, "BackgroundColor3", C.Win)
 	if KB.boxStroke then setp(KB.boxStroke, "Color", KB.resizing and C.Acc or C.Line) end
@@ -4874,7 +5030,12 @@ function KB.refresh()
 	local customH = tonumber(UICFG.KbH) or 0
 	local bodyH = customH >= 60 and math.clamp(math.floor(customH + 0.5), 60, 460) or math.min(240, contentH)
 	local totalH = collapsed and 30 or (36 + bodyH + 6)
-	setp(box, "Size", O(w, totalH))
+	local targetSz = O(w, totalH)
+	if KB.resizing or not CFG.Anim then
+		setp(box, "Size", targetSz)
+	elseif box.Size ~= targetSz then
+		tween(box, GLB.TWEEN.smooth, {Size = targetSz})
+	end
 	if KB.body then
 		setp(KB.body, "Visible", not collapsed)
 		setp(KB.body, "Size", U(1, -12, 0, bodyH))
@@ -4948,7 +5109,7 @@ function KB.init(og)
 	local box = new("Frame", {
 		Name = "EnkaisyKeybinds", Size = O(UICFG.KbW or 176, 168), Position = S(UICFG.KbX, UICFG.KbY),
 		BackgroundColor3 = C.Win, BackgroundTransparency = 0.08, Visible = UICFG.KbShow == true,
-		Active = true, ZIndex = 10,
+		ClipsDescendants = true, Active = true, ZIndex = 10,
 	}, kbgui)
 	round(box, 10)
 	KB.boxStroke = stroke(box, C.Line, 0.25, 1)
@@ -8082,6 +8243,7 @@ local function buildAim(page, api)
 
 		if not updateSpace() then -- экран ещё не готов (0×0 при старте/повороте)
 			if IRTERCore.inited then IRTERCore:UpdateState(false) IRTERCore:Render(0) end
+			if TB.pressing then pcall(TB.release, now) end
 			fov.Visible, aimMark.Visible, currentTarget = false, false, nil
 			return
 		end
@@ -8363,7 +8525,12 @@ local function buildAim(page, api)
 			refreshAll(false)
 			pcall(function() IRTERCore:SetDisplayOrder(A.FovUiOrder or 0) end)
 			pcall(function() IRTERCore:SetMode(A.FovRenderMode or "TopOverlay", true) end)
+			pcall(function() IRTERCore:SetTriggerDisplayOrder(A.TbUiOrder or 0) end)
+			pcall(function() IRTERCore:SetTriggerMode(A.TbRenderMode or "TopOverlay", true) end)
+			if not A.TbEnabled then pcall(TB.release) end
 			pcall(function() TB.drawPad() end)
+			pcall(function() TB.updateHoldBtn() end)
+			if TB.refreshUI then pcall(TB.refreshUI) end
 			pcall(function() KB.rebuildRows() end)
 			pcall(function() KB.refresh() end)
 		end,
@@ -8373,13 +8540,15 @@ local function buildAim(page, api)
 			pcall(function() KB.stop() end)
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end)
-			rcsReset()
-			for _, c in aconns do c:Disconnect() end
+			pcall(rcsReset)
+			for _, c in aconns do pcall(function() c:Disconnect() end) end
 			table.clear(aconns)
-			clearHbVis()
-			og:Destroy()
-			probeGui:Destroy()
-			quick:Destroy()
+			pcall(clearHbVis)
+			GLB.aimRefresh = nil
+			GLB.hud = nil
+			if og and og.Parent then pcall(og.Destroy, og) end
+			if probeGui and probeGui.Parent then pcall(probeGui.Destroy, probeGui) end
+			if quick and quick.Parent then pcall(quick.Destroy, quick) end
 		end,
 	}
 end
@@ -8448,6 +8617,7 @@ function helpUI.mount(panel, unload)
 		Active = true, Visible = false, ZIndex = 50}, panel)
 	local box = new("Frame", {Size = U(1, -48, 0, 180), AnchorPoint = V2(0.5, 0.5), Position = S(0.5, 0.5),
 		BackgroundColor3 = C.Win, Active = true}, shade)
+	local boxScale = new("UIScale", {Scale = 1}, box)
 	new("UISizeConstraint", {MaxSize = V2(406, 180)}, box)
 	rr(box, 12)
 	outline(box, OUT.Window)
@@ -8470,22 +8640,45 @@ function helpUI.mount(panel, unload)
 	local danger = button(actions, "Сбросить всё", {Size = U(0.5, -4, 1, 0), LayoutOrder = 2,
 		BackgroundColor3 = C.DangerBg, TextColor3 = C.W, Visible = false}, {danger = true})
 	local pending -- что выполнить после подтверждения; nil у справочных окон
-	local function hide()
-		shade.Visible = false
+	local dlgGen = 0
+	local function hide(instant)
+		dlgGen += 1
+		local myGen = dlgGen
 		pending = nil
+		if instant or not CFG.Anim or not shade.Visible then
+			GLB.TWEEN.cancelAll(shade)
+			GLB.TWEEN.cancelAll(box)
+			GLB.TWEEN.cancelAll(boxScale)
+			shade.Visible = false
+			shade.BackgroundTransparency = 0.38
+			boxScale.Scale = 1
+			box.Position = S(0.5, 0.5)
+			return
+		end
+		tween(shade, GLB.TWEEN.exit, {BackgroundTransparency = 1})
+		tween(boxScale, GLB.TWEEN.exit, {Scale = 0.92})
+		tween(box, GLB.TWEEN.exit, {Position = U(0.5, 0, 0.5, 8)})
+		task.delay(0.19, function()
+			if dlgGen == myGen and shade.Parent then
+				shade.Visible = false
+				shade.BackgroundTransparency = 0.38
+				boxScale.Scale = 1
+				box.Position = S(0.5, 0.5)
+			end
+		end)
 	end
 	local function complete()
 		local fn = pending
-		pending = nil
-		shade.Visible = false
+		hide(true)
 		if fn then fn() end
 	end
-	on(close.Activated, hide)
-	on(cancel.Activated, hide)
+	on(close.Activated, function() hide(false) end)
+	on(cancel.Activated, function() hide(false) end)
 	on(confirm.Activated, function() if shade.Visible and actions.Visible and not danger.Visible then complete() end end)
 	on(danger.Activated, function() if shade.Visible and actions.Visible and danger.Visible then complete() end end)
 	-- ask = false: обычная справка без кнопок; danger = true: красная кнопка для необратимых действий
 	local function open(name, text, ask, okText, isDanger, onOk)
+		dlgGen += 1
 		title.Text, copy.Text = name, text
 		actions.Visible = ask and true or false
 		confirm.Visible = actions.Visible and not isDanger
@@ -8499,6 +8692,18 @@ function helpUI.mount(panel, unload)
 		body.Size = U(1, -28, 1, ask and -110 or -64)
 		body.CanvasPosition = V2(0, 0)
 		shade.Visible = true
+		if CFG.Anim then
+			shade.BackgroundTransparency = 1
+			boxScale.Scale = 0.89
+			box.Position = U(0.5, 0, 0.5, 12)
+			tween(shade, GLB.TWEEN.ui, {BackgroundTransparency = 0.38})
+			tween(boxScale, GLB.TWEEN.spring, {Scale = 1})
+			tween(box, GLB.TWEEN.smooth, {Position = S(0.5, 0.5)})
+		else
+			shade.BackgroundTransparency = 0.38
+			boxScale.Scale = 1
+			box.Position = S(0.5, 0.5)
+		end
 	end
 	local api = {}
 	api.help = function(name, desc)
@@ -9231,6 +9436,8 @@ local function startMain()
 	do
 		local td, _, ts = Skin.badge(titleBar, "TB", 232, 40, true, function()
 			AIMCFG.TbEnabled = not AIMCFG.TbEnabled
+			if not AIMCFG.TbEnabled then pcall(TB.release) end
+			if TB.refreshUI then pcall(TB.refreshUI) else pcall(TB.drawPad); pcall(TB.updateHoldBtn) end
 			if GLB.aimRefresh then GLB.aimRefresh() end
 			KB.refresh()
 			saveSoon()
@@ -9267,13 +9474,16 @@ local function startMain()
 		local gs, p = gui.AbsoluteSize, panel.Position
 		return p.X.Scale + p.X.Offset / gs.X, p.Y.Scale + p.Y.Offset / gs.Y
 	end
-	local function writeCenter(fx, fy) panel.Position = U(fx, 0, fy, 0) end
+	local function writeCenter(fx, fy, anim)
+		local pos = U(fx, 0, fy, 0)
+		if anim and CFG.Anim then tween(panel, GLB.TWEEN.smooth, {Position = pos}) else panel.Position = pos end
+	end
 	local function saveCenter()
 		if gui.AbsoluteSize.X < 50 then return end
 		UICFG.PanelCX, UICFG.PanelCY = readCenter()
 	end
 	-- положение: сохранённое или «справа по центру»; окно всегда целиком на экране
-	local function clampPanel()
+	local function clampPanel(anim)
 		local gs = gui.AbsoluteSize
 		if gs.X < 50 or gs.Y < 50 then return end
 		local k = fit()
@@ -9290,21 +9500,22 @@ local function startMain()
 		local mx, my = 6 + w / 2, 6 + h / 2
 		cx = gs.X - 12 < w and gs.X / 2 or math.clamp(cx, mx, gs.X - mx)
 		cy = gs.Y - 12 < h and gs.Y / 2 or math.clamp(cy, my, gs.Y - my)
-		writeCenter(cx / gs.X, cy / gs.Y)
+		writeCenter(cx / gs.X, cy / gs.Y, anim)
 	end
 	local function commitPanel() saveCenter(); clampPanel(); saveCenter() end
 	local function updateCols()
 		local cw = winW * (1 - RAIL) - Skin.RailBase - 36
 		applyGridCols(cw >= 600 and 2 or 1)
 	end
-	local function applySize()
+	local function applySize(anim)
 		if gui.AbsoluteSize.X < 50 or gui.AbsoluteSize.Y < 50 then return end
 		local loW, loH, hiW, hiH = sizeLimits()
 		winW = chrome.maximized and hiW or math.clamp(math.floor(UICFG.PanelW + 0.5), loW, hiW)
 		winH = chrome.maximized and hiH or math.clamp(math.floor(UICFG.PanelH + 0.5), loH, hiH)
-		panel.Size = O(winW, winH)
+		local sz = O(winW, winH)
+		if anim and CFG.Anim then tween(panel, GLB.TWEEN.smooth, {Size = sz}) else panel.Size = sz end
 		updateCols()
-		clampPanel()
+		clampPanel(anim)
 	end
 
 	-- ручка в правом нижнем углу (зона касания 36x36, рисунок — треугольник из точек) и плашка с размером
@@ -9312,12 +9523,12 @@ local function startMain()
 		Name = "ResizeGrip", Size = O(36, 36), AnchorPoint = V2(1, 1), Position = U(1, 0, 1, 0),
 		BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 30,
 	}, panel)
-	function chrome.maximize(state)
+	function chrome.maximize(state, anim)
 		chrome.maximized = state
 		chrome.maxIcon.Visible, chrome.restoreIcon.Visible, grip.Visible = not state, state, not state
-		applySize() -- сохранённый размер/центр не меняются при разворачивании
+		applySize(anim) -- сохранённый размер/центр не меняются при разворачивании
 	end
-	on(chrome.max.Activated, function() chrome.maximize(not chrome.maximized) end)
+	on(chrome.max.Activated, function() chrome.maximize(not chrome.maximized, true) end)
 	local gripDots = {}
 	for _, d in {{26, 26}, {20, 26}, {14, 26}, {26, 20}, {20, 20}, {26, 14}} do
 		local f = new("Frame", {
@@ -9383,7 +9594,7 @@ local function startMain()
 			if now - lastGripTap < 0.4 then
 				lastGripTap = 0
 				UICFG.PanelW, UICFG.PanelH, UICFG.PanelCX, UICFG.PanelCY = PW, PH, -1, -1
-				applySize()
+				applySize(true)
 			else
 				lastGripTap = now
 			end
@@ -9407,25 +9618,30 @@ local function startMain()
 	local isOpen = false
 	local function setOpen(s)
 		isOpen = s
+		chrome.openGen = (chrome.openGen or 0) + 1
+		local myGen = chrome.openGen
 		if not s then saveNow() end -- сворачивание окна = сохранить сразу, не дожидаясь кадра ESP
 		local k = fit()
-		if s then applySize() end
+		if s then applySize(false) end
 		if aim then aim.preview(s and curTab == "FOV") end
 		if s then
 			openBtn.Visible, panel.Visible = false, true
 			if CFG.Anim then
 				scale.Scale, panel.GroupTransparency = k * 0.92, 1
-				tween(scale, slow, {Scale = k})
-				tween(panel, slow, {GroupTransparency = UICFG.MenuAlpha})
+				tween(scale, GLB.TWEEN.spring, {Scale = k})
+				tween(panel, GLB.TWEEN.smooth, {GroupTransparency = UICFG.MenuAlpha})
 			else
 				scale.Scale, panel.GroupTransparency = k, UICFG.MenuAlpha
 			end
 		else
 			if CFG.Anim then
-				tween(scale, fast, {Scale = k * 0.92})
-				tween(panel, fast, {GroupTransparency = 1})
-				task.delay(0.17, function()
-					if not isOpen and panel.Parent then panel.Visible, openBtn.Visible = false, true end
+				tween(scale, GLB.TWEEN.exit, {Scale = k * 0.93})
+				tween(panel, GLB.TWEEN.exit, {GroupTransparency = 1})
+				task.delay(0.19, function()
+					if chrome.openGen == myGen and not isOpen and panel.Parent then
+						panel.Visible, openBtn.Visible = false, true
+						GLB.TWEEN.pulse(openBtn, 0.80, GLB.TWEEN.spring)
+					end
 				end)
 			else
 				panel.Visible, openBtn.Visible = false, true
@@ -9475,18 +9691,34 @@ local function startMain()
 		t.h.locked, t.h.over, t.h.pressed = sel, false, false
 		put(t.button, {BackgroundTransparency = sel and 0 or 1}, anim)
 		put(t.st, {Transparency = sel and OUT.Idle or 1}, anim)
-		if t.bar then put(t.bar, {BackgroundTransparency = sel and 0 or 1, BackgroundColor3 = C.Acc}, anim) end
+		if t.bar then
+			put(t.bar, {
+				BackgroundTransparency = sel and 0 or 1,
+				BackgroundColor3 = C.Acc,
+				Size = sel and O(3, 18) or O(3, 4),
+			}, anim)
+		end
 		-- «Dim inactive folders»: неактивные папки гаснут, открытая остаётся яркой.
 		local dim = UICFG.DimTabs and not sel
 		put(t.label, {TextColor3 = sel and C.W or C.Mut, TextTransparency = dim and 0.35 or 0}, anim)
 		put(t.tile, {BackgroundTransparency = dim and 0.35 or 0}, anim)
 		put(t.tile, {BackgroundColor3 = sel and C.Acc or C.Card}, anim)
+		if anim and sel and CFG.Anim then GLB.TWEEN.pulse(t.tile, 0.86, GLB.TWEEN.pop) end
 		t.paintIcon(sel and C.AccTx or C.Mut, anim)
 	end
 	local function show(n)
 		if not ptabs[n] then n = "Main" end
+		local changed = curTab ~= n
 		curTab, UICFG.Tab = n, n
 		pTitle.Text = ptabs[n].label.Text
+		if changed and CFG.Anim then
+			pTitle.Position = U(RAIL, Skin.RailBase + 50, 0, HDR + 9)
+			pTitle.TextTransparency = 0.45
+			tween(pTitle, GLB.TWEEN.ui, {Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9), TextTransparency = 0})
+		else
+			pTitle.Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9)
+			pTitle.TextTransparency = 0
+		end
 		if aim then aim.preview(isOpen and n == "FOV") end
 		local tab = ptabs[n].button
 		local y = tab.AbsolutePosition.Y - tabsHolder.AbsolutePosition.Y
@@ -9497,8 +9729,8 @@ local function startMain()
 		for k, f in pages do
 			local sel = k == n
 			if sel and not f.Visible and CFG.Anim then
-				f.Position, f.Visible = pagePos(8), true
-				tween(f, slow, {Position = pagePos()})
+				f.Position, f.Visible = pagePos(12), true
+				tween(f, GLB.TWEEN.smooth, {Position = pagePos()})
 			else
 				f.Visible = sel
 				if sel then f.Position = pagePos() end
@@ -10242,8 +10474,16 @@ local function startMain()
 		if aim and aim.cancelEdit then aim.cancelEdit() end
 		if TB.setMoving then TB.setMoving(false) end
 		if TB.release then TB.release() end
-		if TB.drawPad then TB.drawPad() end
-		if IRTERCore and IRTERCore.SetAllModes then IRTERCore:SetAllModes("TopOverlay", true) end
+		if TB.stats then TB.stats.shots, TB.stats.fires, TB.stats.lastShotT = 0, {}, 0 end
+		if TB.refreshUI then pcall(TB.refreshUI) else
+			if TB.drawPad then TB.drawPad() end
+			if TB.updateHoldBtn then TB.updateHoldBtn() end
+		end
+		if IRTERCore then
+			if IRTERCore.SetDisplayOrder then pcall(function() IRTERCore:SetDisplayOrder(0) end) end
+			if IRTERCore.SetTriggerDisplayOrder then pcall(function() IRTERCore:SetTriggerDisplayOrder(0) end) end
+			if IRTERCore.SetAllModes then IRTERCore:SetAllModes("TopOverlay", true) end
+		end
 		if KB.rebuildRows then KB.rebuildRows() end
 		if KB.refresh then KB.refresh() end
 		parseWords()
@@ -10284,7 +10524,7 @@ local function startMain()
 	local winReset = button(pa, "Reset window size & position", {Size = U(1, 0, 0, 40), LayoutOrder = nextA()})
 	on(winReset.Activated, function()
 		UICFG.PanelW, UICFG.PanelH, UICFG.PanelCX, UICFG.PanelCY = PW, PH, -1, -1
-		chrome.maximize(false)
+		chrome.maximize(false, true)
 	end)
 	new("TextLabel", {
 		Size = U(1, 0, 0, 28), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextA(),
@@ -10830,8 +11070,9 @@ local function keyScreen(done)
 		local maxK = math.max(0.4, math.min((a.X - 24) / KW, (a.Y - 24) / KH))
 		return math.min(maxK, UICFG.UIScale)
 	end
-	local sc = new("UIScale", {Scale = keyScale() * 0.92}, card)
-	tween(card, slow, {GroupTransparency = 0}) tween(sc, slow, {Scale = keyScale()})
+	local sc = new("UIScale", {Scale = keyScale() * 0.90}, card)
+	tween(card, GLB.TWEEN.smooth, {GroupTransparency = 0})
+	tween(sc, GLB.TWEEN.spring, {Scale = keyScale()})
 	local closed = false
 	local header = Skin.header(card)
 	Skin.badge(header, "v" .. GLB.BUILD .. " · Mobile", 138, 78)
@@ -10889,11 +11130,12 @@ local function keyScreen(done)
 	local shiftY = 0
 	local function place(anim)
 		shiftY = 0
-		if box:IsFocused() and UIS.OnScreenKeyboardVisible then
+		local okKb, kbVis, kbPos = pcall(function() return UIS.OnScreenKeyboardVisible, UIS.OnScreenKeyboardPosition end)
+		if box:IsFocused() and okKb and kbVis and kbPos then
 			local a = gui.AbsoluteSize
 			local half = KH * sc.Scale / 2
 			local bottom = a.Y / 2 + half
-			local top = UIS.OnScreenKeyboardPosition.Y
+			local top = kbPos.Y
 			shiftY = math.clamp(bottom - top + 12, 0, math.max(0, a.Y / 2 - half - 8))
 		end
 		local pos = U(0.5, 0, 0.5, -shiftY)
@@ -10905,8 +11147,10 @@ local function keyScreen(done)
 			place(false)
 		end
 	end)
-	on(UIS:GetPropertyChangedSignal("OnScreenKeyboardVisible"), function()
-		if dim.Parent then place(true) end
+	pcall(function()
+		on(UIS:GetPropertyChangedSignal("OnScreenKeyboardVisible"), function()
+			if dim.Parent then place(true) end
+		end)
 	end)
 
 	local busy, tries = false, 0
@@ -10915,15 +11159,20 @@ local function keyScreen(done)
 		if busy then return end
 		busy = true
 		if hashKey((box.Text:gsub("%s", ""))) == KEY_HASH then
-			status.TextColor3, status.Text = C.W, "Ключ принят"
-			task.wait(0.4)
+			status.TextColor3, status.Text = C.On, "Ключ принят"
+			GLB.TWEEN.pulse(btn, 0.94, GLB.TWEEN.pop)
+			task.wait(0.32)
 			if closed then return end
-			tween(card, slow, {GroupTransparency = 1})
-			tween(dim, slow, {BackgroundTransparency = 1}) tween(blur, slow, {Size = 0})
-			task.wait(0.4)
+			tween(sc, GLB.TWEEN.smooth, {Scale = keyScale() * 1.04})
+			tween(card, GLB.TWEEN.smooth, {GroupTransparency = 1})
+			tween(dim, GLB.TWEEN.smooth, {BackgroundTransparency = 1})
+			tween(blur, GLB.TWEEN.smooth, {Size = 0})
+			task.wait(0.34)
 			if closed then return end
-			rc:Disconnect()
-			dim:Destroy() blur:Destroy() blur = nil
+			pcall(function() rc:Disconnect() end)
+			if dim and dim.Parent then pcall(dim.Destroy, dim) end
+			if blur and blur.Parent then pcall(blur.Destroy, blur) end
+			blur = nil
 			pcall(function() gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
 			done()
 			return
@@ -10933,7 +11182,7 @@ local function keyScreen(done)
 		if CFG.Anim then
 			for _, dx in {-12, 12, -8, 8, -4, 4, 0} do
 				if closed then return end
-				local t = TS:Create(card, TweenInfo.new(0.045), {Position = U(0.5, dx, 0.5, -shiftY)})
+				local t = TS:Create(card, TweenInfo.new(0.042, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {Position = U(0.5, dx, 0.5, -shiftY)})
 				t:Play()
 				t.Completed:Wait()
 			end
@@ -10965,29 +11214,45 @@ local function keyScreen(done)
 	end)
 end
 
+local stopped = false
 stop = function()
+	if stopped then return end
+	stopped = true
 	alive = false
-	saveNow()
+	pcall(saveNow)
+	pcall(GLB.TWEEN.stopAll)
+	pcall(unlockSF)
+	table.clear(dragMoves)
+	table.clear(dragEnds)
 	if aim then pcall(aim.destroy) aim = nil end
+	pcall(function() TB.stop() end)
+	pcall(function() KB.stop() end)
 	pcall(function() IRTERCore:Stop() end)
 	pcall(UIPlus.stop)
 	_G.TH_Stop = nil
 	_G.IRTERCore = nil
 	plrHook = nil
 	statusFn = nil
+	GLB.aimRefresh = nil
+	GLB.hud = nil
 	-- выгрузка: возвращаем клиенту штатный лимит и отпускаем FFlag, иначе игра остаётся разогнанной
 	if canFps then pcall(fpsSetter, 60) end
-	fpsFflagSet(60)
-	for _, c in conns do c:Disconnect() end
-	for _, c in npcConn do c:Disconnect() end
+	pcall(function() fpsFflagSet(60) end)
+	for _, c in conns do pcall(function() c:Disconnect() end) end
+	table.clear(conns)
+	for _, c in npcConn do pcall(function() c:Disconnect() end) end
 	table.clear(npcConn)
 	table.clear(npcs)
-	for p in pconn do untrack(p) end
-	for ch in esp do unhl(ch) end
-	if blur then blur:Destroy(); blur = nil end
-	if TC.gui then TC.gui:Destroy(); TC.gui = nil end
-	gui:Destroy()
-	Brand.release()
+	local pList = {}
+	for p in pconn do table.insert(pList, p) end
+	for _, p in ipairs(pList) do pcall(untrack, p) end
+	local eList = {}
+	for ch in esp do table.insert(eList, ch) end
+	for _, ch in ipairs(eList) do pcall(unhl, ch) end
+	if blur then pcall(blur.Destroy, blur); blur = nil end
+	if TC.gui then pcall(TC.gui.Destroy, TC.gui); TC.gui = nil end
+	if gui and gui.Parent then pcall(gui.Destroy, gui) end
+	pcall(Brand.release)
 end
 _G.TH_Stop = stop
 if script then script.Destroying:Connect(stop) end

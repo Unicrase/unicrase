@@ -38,11 +38,14 @@ class TestUIPolishV4739(unittest.TestCase):
         self.assertIn('Name = "PageDivider"', SRC)
         self.assertIn('Name = "PageSummary"', SRC)
         self.assertIn('Name = "LiveDot"', SRC)
-        self.assertIn("if t.bar then put(t.bar, {BackgroundTransparency = sel and 0 or 1, BackgroundColor3 = C.Acc}, anim) end", SRC)
+        self.assertRegex(
+            SRC,
+            r"if t\.bar then\s*put\(t\.bar, \{[\s\S]*?BackgroundTransparency = sel and 0 or 1,[\s\S]*?BackgroundColor3 = C\.Acc",
+        )
 
     def test_slider_and_cycle_tactile_feedback(self):
         self.assertIn("local valStroke = outline(val, 0.85)", SRC)
-        self.assertIn("put(knob, {Size = O(16, 16)}, true)", SRC)
+        self.assertRegex(SRC, r"(?:put\(knob, \{Size = O\(1[67], 1[67]\)\}, true\)|tween\(knob, GLB\.TWEEN\.pop, \{Size = O\(17, 17\)\}\))")
         self.assertIn("put(valStroke, {Color = C.Acc, Transparency = 0.2}, true)", SRC)
         self.assertIn("outline(pill, OUT.Soft)", SRC)
 

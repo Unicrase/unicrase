@@ -9,7 +9,7 @@ TEXT = MAIN.read_text(encoding="utf-8")
 
 class TriggerbotProV4743(unittest.TestCase):
     def test_build_version_and_loadstring_sync(self):
-        self.assertIn('GLB.BUILD = "4.7.43"', TEXT)
+        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.7\.(?:4[3-9]|[5-9]\d)"')
         self.assertEqual(MAIN.read_bytes(), LOADSTRING.read_bytes())
 
     def test_all_pro_config_keys_and_normalization(self):
