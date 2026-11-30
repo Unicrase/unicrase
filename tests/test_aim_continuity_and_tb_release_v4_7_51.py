@@ -37,6 +37,9 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
         self.assertIn("NX.camPreStep(camera", loop)
         self.assertIn("NX.camPostStep(camera)", loop)
         self.assertIn("rcsRef = nil", loop)
+        lost_target = loop.split("if NX.camHadTarget and not currentTarget then", 1)[1].split("end", 1)[0]
+        self.assertIn("NX.resetCamCont()", lost_target)
+        self.assertIn("NX.turn, NX.userYaw, NX.userPitch = 0, 0, 0", lost_target)
         # TB.step must run AFTER pickTarget & NX.stepAimTurn & NX.camPostStep
         self.assertLess(loop.find("NX.camPreStep"), loop.find("pickTarget"))
         self.assertLess(loop.find("NX.stepAimTurn"), loop.find("NX.camPostStep"))

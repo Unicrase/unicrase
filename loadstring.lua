@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.55: WH prioritizes player highlights over NPCs when the 31-slot cap is hit; Aim clears camera-continuity offsets and turn state immediately when its target dies or disappears.
 -- v4.7.54: Исправлены ложные цели на моделях окружения: фильтрация предков Map/Walls/Props/Buildings и более строгая проверка generic-tag моделей перед Aim/ESP.
 -- v4.7.53: В Players добавлены per-player флаги Aim / Triggerbot / WH (Auto/On/Off) и multi-select с массовым применением к выбранным игрокам.
 -- v4.7.52: Triggerbot работает независимо от Aim; радиус не ограничивается FOV, а aim-only фильтры применяются только при включённом Aim. Сканирование целей ограничено 30 Гц для снижения лагов.
@@ -124,7 +125,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.54" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.55" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -3511,7 +3512,12 @@ local function frame()
 		for _, ch in staleChars do unhl(ch) end
 	end
 	if list then
-		table.sort(list, function(a, b) return a.dist < b.dist end)
+		-- Не позволяем ближайшим NPC занять лимит Highlight и вытеснить игроков.
+		-- Среди игроков и среди NPC сохраняем сортировку по дистанции.
+		table.sort(list, function(a, b)
+			if (a.plr ~= nil) ~= (b.plr ~= nil) then return a.plr ~= nil end
+			return a.dist < b.dist
+		end)
 		for i, o in list do o.rank = i end
 	end
 	if counterLbl then
@@ -9775,8 +9781,11 @@ local function buildAim(page, api)
 			if LP.Character and not RIG.alive(LP.Character) then lockedModel = nil end
 		end
 		if NX.camHadTarget and not currentTarget then
-			-- Цель только что умерла или вышла из FOV: сбрасываем rcsRef, чтобы RCS не оттягивал прицел назад!
+			-- Цель умерла/пропала: не удерживаем накопленный camera offset, иначе после потери цели
+			-- Aim продолжает вмешиваться в штатный поворот камеры и ощущается как другая чувствительность.
 			rcsRef = nil
+			NX.resetCamCont()
+			NX.turn, NX.userYaw, NX.userPitch = 0, 0, 0
 		end
 		NX.camHadTarget = (currentTarget ~= nil)
 		pickMs += ((os.clock() - t0) * 1000 - pickMs) * 0.1
