@@ -9,7 +9,7 @@ TEXT = MAIN.read_text(encoding="utf-8")
 
 class ModernizationV4748(unittest.TestCase):
     def test_version_and_sync(self):
-        self.assertIn('GLB.BUILD = "4.7.48"', TEXT)
+        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.7\.(?:4[89]|[5-9]\d)"')
         self.assertEqual(MAIN.read_bytes(), LOADSTRING.read_bytes())
 
     def test_persistent_ui_registries_and_cleanup(self):

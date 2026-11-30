@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.49: MOBILE FPS BUTTON TRIGGERBOT FIX (BLOXSTRIKE / STRIKE FORCE / CONTEXTACTIONGUI / CUSTOM HUD) — исправлено несрабатывание круга Triggerbot на мобильных кнопках выстрела в Bloxstrike, Strike Force и аналогичных FPS-шутерах (при 100% сохранении свободной камеры на телефоне): (1) на UI-кнопках/сенсорных панелях на телефоне в Auto приоритет №1 переведён на нативный VirtualInputManager:SendTouchEvent(TOUCH_ID=9) строго внутрь кнопки (реальный C++ InputObject, gameProcessedEvent=true -> камера свободна, срабатывают Bloxstrike, Strike Force, ContextActionGui, InputBegan, MouseButton1Down, Activated, TouchTap, UIS.TouchStarted; раньше firesignal с фейковой таблицей возвращал true впустую и блокировал SendTouchEvent!); (2) в TB.sendTool(down, forAuto) добавлена проверка подключений tool.Activated (пустые Tool-маркеры в Bloxstrike/Strike Force больше не перехватывают выстрел!); (3) добавлена точная калибровка TB.getInsetDelta() через EnkaisyProbe (устранён двойной сдвиг GuiInset на 36–58 px мимо кнопки на Android/iOS с вырезом, плюс сохранение точной точки круга внутри кнопки в TB.toRawPoint); (4) многофакторный скоринг в TB.findButtonAt (компактная кнопка огня всегда побеждает большую зону поворота камеры, поддержка глубоко вложенных GuiButton и кастомных ImageLabel/Frame кнопок огня + геометрический fallback при нестандартных ScreenInsets); (5) полноценный InputObject-прокси в TB._makeInput (KeyCode, Delta, IsA, GetPropertyChangedSignal с сигналом End при отпускании) и усиленный мобильно-безопасный Hybrid; (6) улучшенный Auto-snap Fire btn с фильтром исключений (reload/jump/crouch/scope/ads/knife/grenade).
 -- v4.7.48: DEEP MODERNIZATION (STABILITY + PERFORMANCE + SILKY UI ANIMATIONS) — комплексная модернизация всего скрипта: (1) Стабильность и исправление багов: устранён конфликт двойного UIScale в GLB.TWEEN.pulse (переиспользует PulseScale/существующий UIScale с учётом UICFG.UIScale/KbScale), все 11 UI-реестров (GLB.corners/accents/floatScales/cards/lists/grids/labels/side/strokes/fields/glass/grids) переведены из weak-таблиц в постоянные с полной очисткой GLB.clearUiRegistries() в stop() (Luau GC больше не ломает Appearance на длинных сессиях), исправлен баг AimMode=Auto на телефонах/планшетах (точка прицела не уезжает в угол последнего тапа), усилена защита findCrosshair() (исключены IRTERCore/KB), добавлена очистка Completed/пустых карт в tween(), закрытие справки по тапу на затемнение; (2) Производительность: TTL-кэш в RIG (skeletonPairs 1.0s без GetDescendants каждый кадр и без строковых аллокаций + head/body/root кэш 0.4s), ленивый TB.updateStatus (0 лишних GetGuiObjectsAtPosition/Raycast при закрытом меню), устранение лишнего JSONEncode в UIS.InputEnded во время игры, защита от двойного рендера IRTERCore в одном кадре, setp на HP-бар ESP; (3) Анимации и UX: плавный въезд/выход MainWindow с вертикальным смещением и упругим масштабом, горизонтальный слайд списка/карточки Players, плавная анимация строк и тапа в Keybinds, упругий iOS-сегмент Modes, тактильный пульс toggleCard/QuickAim, явное сохранение и toast-уведомления.
 -- v4.7.47: MENU ROUNDED CORNERS RESTORED & UPGRADED — возвращено и усилено выразительное скругление углов на всех элементах меню и кнопок: (1) GLB.corners переведён из weak-таблицы в постоянный реестр с очисткой при выгрузке (Luau GC больше не выбрасывает UICorner из реестра — ползунок Corner Radius в Appearance теперь надёжно обновляет все кнопки, карточки и окна на лету); (2) усилены базовые радиусы скругления без необходимости сбрасывать сейв: окно меню и экран ключа (16 px, ClipsDescendants = true), карточки настроек/ползунков/переключателей (Skin.Radius = 13 px), кнопки действий и вкладки папок (11 px), логотип/кнопка открытия меню (12 px, cap 22), бейджи шапки ESP/AIM/TB (10 px без тесного cap), кнопки шапки Min/Max/Close и поля ввода (10 px), пилюли cycleCard (10 px), плашки значений slider (8 px), диалоги (15 px), уведомления Toast (12 px), Keybinds (14/10/8 px) и панель круга Triggerbot TB.bar (14 px) переведены на живой rr().
 -- v4.7.46: MOBILE CAMERA-SAFE TRIGGERBOT FIX — устранён баг на телефонах (Android/iOS), из-за которого при срабатывании Triggerbot зависал/дёргался экран и нельзя было вращать камеру пальцем: (1) возвращён изолированный виртуальный слот TB.TOUCH_ID = 9 (вместо 1, который совпадал с реальным пальцем поворота камеры!); (2) на сенсорных устройствах (UIS.TouchEnabled) полностью отключены SendMouseMoveEvent / SendMouseButtonEvent в Auto и Hybrid (они переключали движок в режим мыши и ломали свайп камеры); (3) на пустом 3D-экране / полноэкранной зоне на телефоне приоритет №1 — бесконтактный Tool:Activate() и firesignal, а при фоллбэке на Touch используется ультра-короткий безопасный импульс (TB.touchOnWorld, <= 0.025s), чтобы Roblox CameraModule не захватывал виртуальное касание как палец камеры; (4) на UI-кнопках и сенсорных панелях приоритет №1 — бесконтактный firesignal, затем изолированный Touch(id=9) строго внутрь кнопки (gameProcessedEvent = true -> камера 100% свободна).
@@ -118,7 +119,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.48" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.49" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -4097,8 +4098,8 @@ local IRTERCore
 TB = {
 	moving = false, pressing = false, seenAt = nil, lostAt = nil,
 	pressedAt = 0, releasedAt = 0, lastHitAt = 0, lastStatusT = 0, lastSurfT = 0,
-	pressedPos = nil, heldBtn = nil, heldGuiMode = nil, activeChannel = nil, mouseSub = nil, hybridSub = nil,
-	touchOnWorld = false,
+	pressedPos = nil, heldBtn = nil, heldGuiMode = nil, heldInput = nil, activeChannel = nil, mouseSub = nil, hybridSub = nil,
+	touchOnWorld = false, touchDownPos = nil,
 	lastTarget = nil, locked = false, shots = 0, lastMode = "idle", lastSurface = "—", warned = false,
 	vimTried = false, vim = nil, conns = {}, rayParams = nil,
 	-- v4.7.43 Triggerbot Pro runtime state
@@ -4121,7 +4122,8 @@ TB = {
 		Shotgun = {TbMode = "Tap", TbHitbox = "Any", TbDelay = 0.01, TbHold = 0.07, TbCooldown = 0.35, TbRadius = 24, TbMaxDist = 65, TbJitter = 0.01, TbLeadCheck = false},
 		Pistol = {TbMode = "Tap", TbHitbox = "HeadTorso", TbDelay = 0.02, TbHold = 0.05, TbCooldown = 0.09, TbRadius = 14, TbMaxDist = 180, TbJitter = 0.015, TbLeadCheck = false},
 	},
-	SNAP_WORDS = {"fire", "shoot", "attack", "trigger", "gun", "shot", "огонь", "выстрел", "стрел"},
+	SNAP_WORDS = {"fire", "shoot", "attack", "trigger", "gun", "shot", "weapon", "action", "primary", "bullet", "огонь", "выстрел", "стрел"},
+	SNAP_EXCLUDE = {"reload", "jump", "crouch", "prone", "scope", "aim", "ads", "knife", "melee", "grenade", "flash", "smoke", "bomb", "defuse", "drop", "shop", "buy", "chat", "menu", "close", "exit", "back", "settings", "inspect", "emote", "sprint", "run", "walk", "swap", "switch", "equip", "scoreboard", "map"},
 }
 GLB.TB = TB
 
@@ -4179,11 +4181,59 @@ function TB._hasConn(sig)
 end
 
 function TB._makeInput(stateEnum, cx, cy)
-	return {
+	local listeners = {}
+	local inp
+	inp = {
 		UserInputType = UIS.TouchEnabled and Enum.UserInputType.Touch or Enum.UserInputType.MouseButton1,
 		UserInputState = stateEnum,
+		KeyCode = Enum.KeyCode.Unknown,
 		Position = Vector3.new(cx or 0, cy or 0, 0),
+		Delta = Vector3.new(0, 0, 0),
+		IsA = function(_, cls) return cls == "InputObject" or cls == "Instance" end,
+		GetPropertyChangedSignal = function(_, prop)
+			listeners[prop] = listeners[prop] or {}
+			return {
+				Connect = function(_, fn)
+					local rec = {fn = fn, alive = true}
+					table.insert(listeners[prop], rec)
+					return {Disconnect = function() rec.alive = false end}
+				end,
+				Once = function(_, fn)
+					local rec = {fn = fn, alive = true, once = true}
+					table.insert(listeners[prop], rec)
+					return {Disconnect = function() rec.alive = false end}
+				end,
+			}
+		end,
+		_setState = function(st)
+			inp.UserInputState = st
+			local list = listeners.UserInputState
+			if list then
+				for _, rec in ipairs(list) do
+					if rec.alive then
+						if rec.once then rec.alive = false end
+						pcall(rec.fn)
+					end
+				end
+			end
+		end,
 	}
+	return inp
+end
+
+function TB._isFireLike(obj)
+	if not obj then return false end
+	local hay = string.lower(tostring(obj.Name or ""))
+	local okT, txt = pcall(function() return obj.Text end)
+	if okT and type(txt) == "string" and txt ~= "" then hay ..= " " .. string.lower(txt) end
+	if obj.Parent then hay ..= " " .. string.lower(tostring(obj.Parent.Name or "")) end
+	for _, ex in ipairs(TB.SNAP_EXCLUDE) do
+		if string.find(hay, ex, 1, true) then return false end
+	end
+	for _, kw in ipairs(TB.SNAP_WORDS) do
+		if string.find(hay, kw, 1, true) then return true end
+	end
+	return false
 end
 
 function TB.getViewport()
@@ -4195,22 +4245,44 @@ function TB.getViewport()
 	return V2(1280, 720)
 end
 
+-- Точная калибровка реального сдвига AbsolutePosition для ScreenGui с IgnoreGuiInset = false.
+-- На части телефонов/экзекьюторов AbsolutePosition УЖЕ включает GuiInset (36–58 px),
+-- и слепое прибавление ix/iy уводит VirtualInputManager:SendTouchEvent мимо кнопки стрельбы!
+function TB.getInsetDelta(ix, iy)
+	local dx, dy = ix or 0, iy or 0
+	if dx == 0 and dy == 0 then return 0, 0 end
+	local pg = LP:FindFirstChildOfClass("PlayerGui")
+	local probeSg = pg and pg:FindFirstChild("EnkaisyProbe")
+	local probeFr = probeSg and probeSg:FindFirstChildOfClass("Frame")
+	if probeFr and probeFr.AbsolutePosition then
+		local p = probeFr.AbsolutePosition
+		dx = math.clamp(dx - p.X, 0, math.max(0, dx))
+		dy = math.clamp(dy - p.Y, 0, math.max(0, dy))
+	end
+	return dx, dy
+end
+
 -- Переводит координаты найденного GuiObject в сырые координаты окна (для VirtualInputManager),
--- учитывая IgnoreGuiInset родительского ScreenGui и размер элемента (локальная кнопка vs большая сенсорная зона).
+-- учитывая откалиброванный IgnoreGuiInset родительского ScreenGui.
+-- Если центр круга (cx, cy) УЖЕ лежит внутри кнопки — жмём ровно в точку круга, не уводя тап в сторону!
 function TB.toRawPoint(obj, cx, cy, ix, iy)
 	if not (obj and obj:IsA("GuiObject")) then return cx, cy end
 	local pos, sz = obj.AbsolutePosition, obj.AbsoluteSize
 	if not (pos and sz and sz.X >= 2 and sz.Y >= 2) then return cx, cy end
 	local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
-	local addX = (sg and not sg.IgnoreGuiInset) and (ix or 0) or 0
-	local addY = (sg and not sg.IgnoreGuiInset) and (iy or 0) or 0
+	local dx, dy = TB.getInsetDelta(ix, iy)
+	local addX = (sg and not sg.IgnoreGuiInset) and dx or 0
+	local addY = (sg and not sg.IgnoreGuiInset) and dy or 0
 	local left, top = pos.X + addX, pos.Y + addY
 	local right, bottom = left + sz.X, top + sz.Y
+	local padX = math.min(4, sz.X * 0.25)
+	local padY = math.min(4, sz.Y * 0.25)
+	if cx and cy and cx >= left + padX and cx <= right - padX and cy >= top + padY and cy <= bottom - padY then
+		return math.floor(cx + 0.5), math.floor(cy + 0.5)
+	end
 	local vp = TB.getViewport()
 	local isLarge = vp.X > 1 and vp.Y > 1 and (sz.X >= vp.X * 0.45 or sz.Y >= vp.Y * 0.45)
 	if isLarge then
-		local padX = math.min(4, sz.X * 0.25)
-		local padY = math.min(4, sz.Y * 0.25)
 		return math.floor(math.clamp(cx, left + padX, right - padX) + 0.5),
 			math.floor(math.clamp(cy, top + padY, bottom - padY) + 0.5)
 	end
@@ -4225,6 +4297,7 @@ function TB.findButtonAt(cx, cy)
 	local okI, inset = pcall(function() return game:GetService("GuiService"):GetGuiInset() end)
 	local ix = (okI and typeof(inset) == "Vector2") and inset.X or 0
 	local iy = (okI and typeof(inset) == "Vector2") and inset.Y or 0
+	local dx, dy = TB.getInsetDelta(ix, iy)
 	local vp = TB.getViewport()
 	local d = math.clamp(tonumber(AIMCFG.TbPadSize) or 76, 24, 220)
 	local r1 = math.max(4, math.floor(d * 0.20 + 0.5))
@@ -4240,6 +4313,16 @@ function TB.findButtonAt(cx, cy)
 		local okS, sig = pcall(function() return obj.InputBegan end)
 		return okS and TB._hasConn(sig) == true
 	end
+	local function pointInObj(obj, px, py, pad)
+		local pos, sz = obj.AbsolutePosition, obj.AbsoluteSize
+		if not (pos and sz and sz.X >= 2 and sz.Y >= 2) then return false end
+		local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
+		local ax = (sg and not sg.IgnoreGuiInset) and dx or 0
+		local ay = (sg and not sg.IgnoreGuiInset) and dy or 0
+		local m = pad or 0
+		return px >= (pos.X + ax - m) and px <= (pos.X + ax + sz.X + m)
+			and py >= (pos.Y + ay - m) and py <= (pos.Y + ay + sz.Y + m)
+	end
 	-- 13 точек по всей площади круга: центр, внутренний крест, диагонали и внешний край
 	local pts = {
 		{0, 0},
@@ -4252,8 +4335,53 @@ function TB.findButtonAt(cx, cy)
 	local roots = {}
 	if pg then table.insert(roots, pg) end
 	if cg then table.insert(roots, cg) end
-	local panelObj, panelX, panelY = nil, nil, nil
+	local bestBtn, bestBtnX, bestBtnY, bestBtnScore = nil, nil, nil, -1e9
+	local panelObj, panelX, panelY, bestPanelScore = nil, nil, nil, -1e9
 	local zoneObj, zoneX, zoneY = nil, nil, nil
+	local function considerBtn(btn, ox, oy)
+		local sz = btn.AbsoluteSize
+		if not (sz and sz.X >= 6 and sz.Y >= 6) then return end
+		local fullScreen = vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
+		local rx, ry = TB.toRawPoint(btn, cx + ox, cy + oy, ix, iy)
+		if fullScreen then
+			if not zoneObj then zoneObj, zoneX, zoneY = btn, rx, ry end
+			return
+		end
+		local sc = 100
+		if ox == 0 and oy == 0 then sc += 25 end
+		if pointInObj(btn, cx, cy, 2) then sc += 20 end
+		if sz.X <= 220 and sz.Y <= 220 then sc += 25 end
+		if vp.X > 1 and vp.Y > 1 and (sz.X >= vp.X * 0.40 or sz.Y >= vp.Y * 0.40) then sc -= 40 end
+		if TB._isFireLike(btn) then sc += 35 end
+		if TB._hasConn(btn.MouseButton1Down) == true or hasInputListener(btn) then sc += 15 end
+		if sc > bestBtnScore then
+			bestBtn, bestBtnX, bestBtnY, bestBtnScore = btn, rx, ry, sc
+		end
+	end
+	local function considerPanel(obj, ox, oy)
+		local sz = obj.AbsoluteSize
+		if not (sz and sz.X >= 8 and sz.Y >= 8) then return end
+		local fullScreen = vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
+		local fireLike = TB._isFireLike(obj)
+		local hasLst = hasInputListener(obj)
+		local interactive = hasLst or obj.Active == true or fireLike
+		if not interactive then return end
+		local rx, ry = TB.toRawPoint(obj, cx + ox, cy + oy, ix, iy)
+		if fullScreen then
+			if not zoneObj then zoneObj, zoneX, zoneY = obj, rx, ry end
+			return
+		end
+		local sc = 50
+		if ox == 0 and oy == 0 then sc += 20 end
+		if pointInObj(obj, cx, cy, 2) then sc += 15 end
+		if sz.X <= 220 and sz.Y <= 220 then sc += 25 end
+		if vp.X > 1 and vp.Y > 1 and (sz.X >= vp.X * 0.40 or sz.Y >= vp.Y * 0.40) then sc -= 30 end
+		if hasLst then sc += 20 end
+		if fireLike then sc += 35 end
+		if sc > bestPanelScore then
+			panelObj, panelX, panelY, bestPanelScore = obj, rx, ry, sc
+		end
+	end
 	for _, rootGui in ipairs(roots) do
 		for _, base in ipairs(bases) do
 			for _, off in ipairs(pts) do
@@ -4265,36 +4393,41 @@ function TB.findButtonAt(cx, cy)
 							local btn = obj:IsA("GuiButton") and obj or obj:FindFirstAncestorWhichIsA("GuiButton")
 							if not btn then
 								local childBtn = obj:FindFirstChildWhichIsA("GuiButton")
+								if not childBtn then
+									local deepBtn = obj:FindFirstChildWhichIsA("GuiButton", true)
+									if deepBtn and pointInObj(deepBtn, cx, cy, r2) then childBtn = deepBtn end
+								end
 								if childBtn and TB.isGuiVisible(childBtn) and not isOwn(childBtn) then btn = childBtn end
 							end
 							if btn and TB.isGuiVisible(btn) and not isOwn(btn) then
-								local sz = btn.AbsoluteSize
-								local fullScreen = sz and vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
-								local rx, ry = TB.toRawPoint(btn, cx + off[1], cy + off[2], ix, iy)
-								if not fullScreen then
-									return btn, rx, ry, "btn"
-								elseif not zoneObj then
-									zoneObj, zoneX, zoneY = btn, rx, ry
-								end
+								considerBtn(btn, off[1], off[2])
 							else
 								-- Поддержка сенсорных Frame / ImageLabel / TextLabel / CanvasGroup / ViewportFrame панелей
-								local sz = obj.AbsoluteSize
-								local fullScreen = sz and vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
-								local interactive = hasInputListener(obj) or obj.Active == true
-								if interactive then
-									local rx, ry = TB.toRawPoint(obj, cx + off[1], cy + off[2], ix, iy)
-									if not fullScreen and not panelObj then
-										panelObj, panelX, panelY = obj, rx, ry
-									elseif fullScreen and not zoneObj then
-										zoneObj, zoneX, zoneY = obj, rx, ry
-									end
-								end
+								-- и кастомных UIS.TouchStarted-кнопок огня (Bloxstrike / Strike Force)
+								considerPanel(obj, off[1], off[2])
 							end
 						end
 					end
 				end
 			end
 		end
+	end
+	-- Геометрический fallback: если GetGuiObjectsAtPosition промахнулся из-за нестандартных ScreenInsets / выреза экрана
+	-- (Bloxstrike / Strike Force / ContextActionGui на Android/iOS), проверяем реальные экранные границы кнопок!
+	if not bestBtn and not panelObj and pg then
+		for _, obj in ipairs(pg:GetDescendants()) do
+			if obj:IsA("GuiObject") and TB.isGuiVisible(obj) and not isOwn(obj) and pointInObj(obj, cx, cy, r2) then
+				if obj:IsA("GuiButton") then
+					considerBtn(obj, 0, 0)
+				elseif obj.Active == true or hasInputListener(obj) or TB._isFireLike(obj) then
+					considerPanel(obj, 0, 0)
+				end
+			end
+		end
+	end
+	if bestBtn then
+		local btn, rx, ry = bestBtn, bestBtnX, bestBtnY
+		return btn, rx, ry, "btn"
 	end
 	if panelObj then return panelObj, panelX, panelY, "panel" end
 	if zoneObj then return zoneObj, zoneX, zoneY, "zone" end
@@ -4311,7 +4444,7 @@ function TB.sendGui(down, cx, cy, forAuto)
 		btn = (TB.heldBtn and TB.heldBtn.Parent) and TB.heldBtn or TB.findButtonAt(cx, cy)
 	end
 	if not btn then
-		if not down then TB.heldBtn, TB.heldGuiMode = nil, nil end
+		if not down then TB.heldBtn, TB.heldGuiMode, TB.heldInput = nil, nil, nil end
 		return false
 	end
 	local fx, fy = hx or cx, hy or cy
@@ -4339,8 +4472,12 @@ function TB.sendGui(down, cx, cy, forAuto)
 			if inpBegan then
 				local okS, sig = pcall(function() return btn.InputBegan end)
 				if okS and sig then
-					local ok = pcall(fs, sig, TB._makeInput(Enum.UserInputState.Begin, fx, fy))
-					if ok then fired, mode.inp = true, true end
+					local fakeInp = TB._makeInput(Enum.UserInputState.Begin, fx, fy)
+					local ok = pcall(fs, sig, fakeInp)
+					if ok then
+						fired, mode.inp = true, true
+						TB.heldInput = fakeInp
+					end
 				end
 			end
 			if fired then
@@ -4364,20 +4501,26 @@ function TB.sendGui(down, cx, cy, forAuto)
 			else
 				local okS, sig = pcall(function() return btn.InputBegan end)
 				if okS and sig then
+					local fakeInp = TB._makeInput(Enum.UserInputState.Begin, fx, fy)
 					TB.heldBtn = btn
 					TB.heldGuiMode = {m1 = false, inp = true}
-					local ok = pcall(fs, sig, TB._makeInput(Enum.UserInputState.Begin, fx, fy))
-					if not ok then TB.heldBtn, TB.heldGuiMode = nil, nil end
+					TB.heldInput = fakeInp
+					local ok = pcall(fs, sig, fakeInp)
+					if not ok then TB.heldBtn, TB.heldGuiMode, TB.heldInput = nil, nil, nil end
 					return ok
 				end
 				return false
 			end
 		end
 	else
-		-- При отпускании шлём ТОЛЬКО парный сигнал завершения (MouseButton1Up / InputEnded):
+		-- При отпускании шлём ТОЛЬКО парный сигнал завершения (MouseButton1Up / InputEnded + UserInputState.End):
 		-- лишний клик вызывает дополнительный выстрел уже после смерти цели.
 		local mode = TB.heldGuiMode
-		TB.heldBtn, TB.heldGuiMode = nil, nil
+		local prevInp = TB.heldInput
+		TB.heldBtn, TB.heldGuiMode, TB.heldInput = nil, nil, nil
+		if prevInp and prevInp._setState then
+			pcall(prevInp._setState, Enum.UserInputState.End)
+		end
 		if mode then
 			local okAny = false
 			if mode.m1 then
@@ -4387,7 +4530,7 @@ function TB.sendGui(down, cx, cy, forAuto)
 			if mode.inp then
 				local okS, sig = pcall(function() return btn.InputEnded end)
 				if okS and sig then
-					local ok = pcall(fs, sig, TB._makeInput(Enum.UserInputState.End, fx, fy))
+					local ok = pcall(fs, sig, prevInp or TB._makeInput(Enum.UserInputState.End, fx, fy))
 					if ok then okAny = true end
 				end
 			end
@@ -4399,7 +4542,7 @@ function TB.sendGui(down, cx, cy, forAuto)
 		else
 			local okS, sig = pcall(function() return btn.InputEnded end)
 			if okS and sig then
-				local ok = pcall(fs, sig, TB._makeInput(Enum.UserInputState.End, fx, fy))
+				local ok = pcall(fs, sig, prevInp or TB._makeInput(Enum.UserInputState.End, fx, fy))
 				return ok
 			end
 			return false
@@ -4410,7 +4553,19 @@ end
 function TB.sendTouch(down, cx, cy)
 	local v = TB.getVim()
 	if not v then return false end
-	local ok = pcall(function() v:SendTouchEvent(TB.TOUCH_ID, down and 0 or 2, cx, cy) end)
+	local tx, ty
+	if down then
+		tx = math.floor((cx or 0) + 0.5)
+		ty = math.floor((cy or 0) + 0.5)
+		TB.touchDownPos = V2(tx, ty)
+	else
+		local p = TB.touchDownPos
+		TB.touchDownPos = nil
+		tx = p and p.X or math.floor((cx or 0) + 0.5)
+		ty = p and p.Y or math.floor((cy or 0) + 0.5)
+	end
+	local ok = pcall(function() v:SendTouchEvent(TB.TOUCH_ID, down and 0 or 2, tx, ty) end)
+	if not ok and down then TB.touchDownPos = nil end
 	return ok
 end
 
@@ -4449,10 +4604,15 @@ function TB.sendMouse(down, cx, cy)
 	return false
 end
 
-function TB.sendTool(down)
+function TB.sendTool(down, forAuto)
 	local ch = LP.Character
 	local tool = ch and ch:FindFirstChildOfClass("Tool")
 	if not tool then return false end
+	-- В Bloxstrike / Strike Force / современных FPS оружие в Character бывает пустым Tool-маркером без Tool.Activated!
+	-- В авторежиме пропускаем такой Tool, чтобы не блокировать реальное нажатие мобильной кнопки огня.
+	if down and forAuto and TB._hasConn(tool.Activated) == false then
+		return false
+	end
 	local ok = pcall(function()
 		if down then tool:Activate() else tool:Deactivate() end
 	end)
@@ -4462,16 +4622,26 @@ end
 function TB.sendHybrid(down, cx, cy, surfKind)
 	if down then
 		-- На телефонах НИКОГДА не шлём SendMouseMoveEvent/SendMouseButtonEvent в Hybrid,
-		-- чтобы не ломать сенсорное вращение экрана! Комбинируем бесконтактные Gui + Tool (+ Touch только на UI-кнопке).
+		-- чтобы не ломать сенсорное вращение экрана!
+		-- На UI-кнопках/панелях ВСЕГДА шлём нативный SendTouchEvent(TOUCH_ID=9) строго внутрь кнопки
+		-- (реальный C++ InputObject -> срабатывают Bloxstrike, Strike Force, ContextActionGui, UIS.TouchStarted)
+		-- + страхуем бесконтактным Tool (если подключён) и Gui (если VIM отсутствует).
 		if UIS.TouchEnabled then
-			local okG = TB.sendGui(true, cx, cy, true)
-			local okTool = TB.sendTool(true)
+			local onUi = (surfKind == "btn" or surfKind == "panel")
 			local okT = false
-			if not okG and (surfKind == "btn" or surfKind == "panel") then
+			local okG = false
+			local okTool = TB.sendTool(true, true)
+			if onUi then
 				okT = TB.sendTouch(true, cx, cy)
-			elseif not okG and not okTool then
-				TB.touchOnWorld = true
-				okT = TB.sendTouch(true, cx, cy)
+				if not okT then
+					okG = TB.sendGui(true, cx, cy, false)
+				end
+			else
+				okG = TB.sendGui(true, cx, cy, true)
+				if not okTool and not okG then
+					TB.touchOnWorld = true
+					okT = TB.sendTouch(true, cx, cy)
+				end
 			end
 			if okG or okTool or okT then
 				TB.hybridSub = {g = okG, tl = okTool, t = okT, m = false}
@@ -4563,13 +4733,15 @@ function TB.sendSignal(down, cx, cy)
 		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 		return false
 	end
-	-- Auto (безопасная доставка на ВСЕ поверхности с приоритетом защиты сенсорной камеры на телефонах):
+	-- Auto (безопасная доставка на ВСЕ мобильные кнопки и поверхности с защитой сенсорной камеры):
 	-- НА ТЕЛЕФОНАХ (UIS.TouchEnabled):
 	--   * Никогда не шлём SendMouseMoveEvent / SendMouseButtonEvent (они ломают свайп камеры!).
-	--   * Если под кругом кнопка/сенсорная панель (btn/panel): сначала бесконтактный firesignal (Gui),
-	--     затем изолированный Touch(TOUCH_ID=9) строго внутрь кнопки (gameProcessedEvent=true -> камера свободна!).
-	--   * Если под кругом пустой 3D-экран или полноэкранная зона: сначала бесконтактный Tool:Activate() и firesignal,
-	--     а при фоллбэке на Touch ставим TB.touchOnWorld=true (короткий импульс <= 0.025s, камера не блокируется!).
+	--   * Если под кругом кнопка/сенсорная панель (btn/panel): ПРИОРИТЕТ №1 — нативный Touch(TOUCH_ID=9) строго внутрь кнопки!
+	--     Он создаёт настоящий C++ InputObject (работают Bloxstrike, Strike Force, ContextActionGui, InputBegan, MouseButton1Down,
+	--     Activated, TouchTap, UIS.TouchStarted) и выставляет gameProcessedEvent=true -> камера 100% свободна!
+	--     Если VIM недоступен -> fallback на firesignal (Gui с InputObject-прокси) -> Tool (если подключён).
+	--   * Если под кругом пустой 3D-экран или полноэкранная зона: сначала бесконтактный Tool (только если tool.Activated подключён)
+	--     и firesignal, а при фоллбэке на Touch ставим TB.touchOnWorld=true (короткий импульс <= 0.025s, камера не блокируется!).
 	-- НА ПК (мышь): firesignal -> Mouse (с SendMouseMoveEvent) -> Touch -> Tool.
 	local foundObj, hx, hy, surfKind = TB.findButtonAt(cx, cy)
 	local tx, ty = hx or cx, hy or cy
@@ -4577,14 +4749,14 @@ function TB.sendSignal(down, cx, cy)
 	if UIS.TouchEnabled then
 		local onUiSurface = (foundObj ~= nil) and (surfKind == "btn" or surfKind == "panel")
 		if onUiSurface then
-			if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
 			if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
+			if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
 			if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-			if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
+			if TB.sendTool(true, true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 		else
 			-- Пустой 3D-экран или полноэкранная зона: сначала 100% бесконтактные каналы (не трогают камеру!)
-			if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
-			if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+			if TB.sendTool(true, true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
+			if foundObj and TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
 			TB.touchOnWorld = true
 			if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
 			TB.touchOnWorld = false
@@ -4594,7 +4766,7 @@ function TB.sendSignal(down, cx, cy)
 		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
 		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
 		if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
+		if TB.sendTool(true, true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 	end
 	TB.activeChannel, TB.lastMode = nil, "visual"
 	return false
@@ -4844,6 +5016,7 @@ function TB.autoSnap()
 	local okI, inset = pcall(function() return game:GetService("GuiService"):GetGuiInset() end)
 	local ix = (okI and typeof(inset) == "Vector2") and inset.X or 0
 	local iy = (okI and typeof(inset) == "Vector2") and inset.Y or 0
+	local dx, dy = TB.getInsetDelta(ix, iy)
 	local function isOwnSg(sg)
 		if not sg then return false end
 		local ownIrter = IRTERCore and (sg == IRTERCore.topGui or sg == IRTERCore.inGameGui or sg == IRTERCore.tbTopGui or sg == IRTERCore.tbInGameGui)
@@ -4851,7 +5024,7 @@ function TB.autoSnap()
 	end
 	local bestObj, bestScore, bestCx, bestCy, bestSize = nil, 0, nil, nil, nil
 	for _, obj in ipairs(pg:GetDescendants()) do
-		if obj:IsA("GuiObject") and (obj:IsA("GuiButton") or obj.Active == true) and TB.isGuiVisible(obj) then
+		if obj:IsA("GuiObject") and TB.isGuiVisible(obj) and (obj:IsA("GuiButton") or obj.Active == true or TB._isFireLike(obj)) then
 			local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
 			if sg and not isOwnSg(sg) then
 				local sz = obj.AbsoluteSize
@@ -4861,18 +5034,24 @@ function TB.autoSnap()
 					local okT, txt = pcall(function() return obj.Text end)
 					if okT and type(txt) == "string" and txt ~= "" then hay ..= " " .. string.lower(txt) end
 					if obj.Parent then hay ..= " " .. string.lower(tostring(obj.Parent.Name or "")) end
+					local excluded = false
+					for _, ex in ipairs(TB.SNAP_EXCLUDE) do
+						if string.find(hay, ex, 1, true) then excluded = true break end
+					end
 					local score = 0
-					for _, kw in ipairs(TB.SNAP_WORDS) do
-						if string.find(hay, kw, 1, true) then
-							score += 10
-							if string.lower(tostring(obj.Name or "")) == kw then score += 6 end
+					if not excluded then
+						for _, kw in ipairs(TB.SNAP_WORDS) do
+							if string.find(hay, kw, 1, true) then
+								score += 10
+								if string.lower(tostring(obj.Name or "")) == kw then score += 6 end
+							end
 						end
 					end
 					if score > 0 then
-						if obj:IsA("GuiButton") then score += 4 end
-						if sz.X >= 32 and sz.X <= 180 and sz.Y >= 32 and sz.Y <= 180 then score += 3 end
-						local cx = pos.X + sz.X * 0.5 + (sg.IgnoreGuiInset and 0 or ix)
-						local cy = pos.Y + sz.Y * 0.5 + (sg.IgnoreGuiInset and 0 or iy)
+						if obj:IsA("GuiButton") then score += 6 end
+						if sz.X >= 32 and sz.X <= 180 and sz.Y >= 32 and sz.Y <= 180 then score += 4 end
+						local cx = pos.X + sz.X * 0.5 + (sg.IgnoreGuiInset and 0 or dx)
+						local cy = pos.Y + sz.Y * 0.5 + (sg.IgnoreGuiInset and 0 or dy)
 						if cx >= vp.X * 0.45 then score += 2 end
 						if score > bestScore then
 							bestScore, bestObj = score, obj
@@ -5411,8 +5590,8 @@ function TB.stop()
 	TB.release()
 	TB.moving = false
 	TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked = nil, nil, nil, false
-	TB.heldBtn, TB.heldGuiMode, TB.activeChannel, TB.mouseSub, TB.hybridSub = nil, nil, nil, nil, nil
-	TB.touchOnWorld = false
+	TB.heldBtn, TB.heldGuiMode, TB.heldInput, TB.activeChannel, TB.mouseSub, TB.hybridSub = nil, nil, nil, nil, nil, nil
+	TB.touchOnWorld, TB.touchDownPos = false, nil
 	TB.burstLeft, TB.burstNextAt, TB.cooldownUntil, TB.flashUntil, TB.pausedReason, TB.holdDown = 0, 0, 0, 0, nil, false
 	table.clear(TB.shotTimes)
 	if IRTERCore and IRTERCore.UnbindTrigger then
