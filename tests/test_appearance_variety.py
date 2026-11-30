@@ -66,9 +66,12 @@ class SettingsApplyToExistingElements(unittest.TestCase):
             self.assertIn(reg, TEXT, reg)
 
     def test_registries_are_weak_tables(self):
-        """Слабые ключи: после «Выгрузить» записи исчезают сами, обход не падает."""
+        """Реестры UI хранятся постоянно (чтобы Luau GC не терял живые инстансы при Appearance)
+        и полностью очищаются при «Выгрузить» через GLB.clearUiRegistries()."""
         for name in ("cards", "lists", "grids", "labels", "side"):
-            self.assertIn('GLB.%s = setmetatable({}, {__mode = "k"})' % name, TEXT, name)
+            self.assertIn(f"GLB.{name} = {{}}", TEXT, name)
+            self.assertIn(f"table.clear(GLB.{name})", TEXT, name)
+        self.assertIn("if GLB.clearUiRegistries then GLB.clearUiRegistries() end", TEXT)
 
     def test_sliders_that_change_sizes_trigger_live_repaint(self):
         self.assertIn("local LIVE_SLIDERS = {LabelScale = true, RowDensity = true, SideBright = true}", TEXT)

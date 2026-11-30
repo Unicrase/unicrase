@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.48: DEEP MODERNIZATION (STABILITY + PERFORMANCE + SILKY UI ANIMATIONS) — комплексная модернизация всего скрипта: (1) Стабильность и исправление багов: устранён конфликт двойного UIScale в GLB.TWEEN.pulse (переиспользует PulseScale/существующий UIScale с учётом UICFG.UIScale/KbScale), все 11 UI-реестров (GLB.corners/accents/floatScales/cards/lists/grids/labels/side/strokes/fields/glass/grids) переведены из weak-таблиц в постоянные с полной очисткой GLB.clearUiRegistries() в stop() (Luau GC больше не ломает Appearance на длинных сессиях), исправлен баг AimMode=Auto на телефонах/планшетах (точка прицела не уезжает в угол последнего тапа), усилена защита findCrosshair() (исключены IRTERCore/KB), добавлена очистка Completed/пустых карт в tween(), закрытие справки по тапу на затемнение; (2) Производительность: TTL-кэш в RIG (skeletonPairs 1.0s без GetDescendants каждый кадр и без строковых аллокаций + head/body/root кэш 0.4s), ленивый TB.updateStatus (0 лишних GetGuiObjectsAtPosition/Raycast при закрытом меню), устранение лишнего JSONEncode в UIS.InputEnded во время игры, защита от двойного рендера IRTERCore в одном кадре, setp на HP-бар ESP; (3) Анимации и UX: плавный въезд/выход MainWindow с вертикальным смещением и упругим масштабом, горизонтальный слайд списка/карточки Players, плавная анимация строк и тапа в Keybinds, упругий iOS-сегмент Modes, тактильный пульс toggleCard/QuickAim, явное сохранение и toast-уведомления.
 -- v4.7.47: MENU ROUNDED CORNERS RESTORED & UPGRADED — возвращено и усилено выразительное скругление углов на всех элементах меню и кнопок: (1) GLB.corners переведён из weak-таблицы в постоянный реестр с очисткой при выгрузке (Luau GC больше не выбрасывает UICorner из реестра — ползунок Corner Radius в Appearance теперь надёжно обновляет все кнопки, карточки и окна на лету); (2) усилены базовые радиусы скругления без необходимости сбрасывать сейв: окно меню и экран ключа (16 px, ClipsDescendants = true), карточки настроек/ползунков/переключателей (Skin.Radius = 13 px), кнопки действий и вкладки папок (11 px), логотип/кнопка открытия меню (12 px, cap 22), бейджи шапки ESP/AIM/TB (10 px без тесного cap), кнопки шапки Min/Max/Close и поля ввода (10 px), пилюли cycleCard (10 px), плашки значений slider (8 px), диалоги (15 px), уведомления Toast (12 px), Keybinds (14/10/8 px) и панель круга Triggerbot TB.bar (14 px) переведены на живой rr().
 -- v4.7.46: MOBILE CAMERA-SAFE TRIGGERBOT FIX — устранён баг на телефонах (Android/iOS), из-за которого при срабатывании Triggerbot зависал/дёргался экран и нельзя было вращать камеру пальцем: (1) возвращён изолированный виртуальный слот TB.TOUCH_ID = 9 (вместо 1, который совпадал с реальным пальцем поворота камеры!); (2) на сенсорных устройствах (UIS.TouchEnabled) полностью отключены SendMouseMoveEvent / SendMouseButtonEvent в Auto и Hybrid (они переключали движок в режим мыши и ломали свайп камеры); (3) на пустом 3D-экране / полноэкранной зоне на телефоне приоритет №1 — бесконтактный Tool:Activate() и firesignal, а при фоллбэке на Touch используется ультра-короткий безопасный импульс (TB.touchOnWorld, <= 0.025s), чтобы Roblox CameraModule не захватывал виртуальное касание как палец камеры; (4) на UI-кнопках и сенсорных панелях приоритет №1 — бесконтактный firesignal, затем изолированный Touch(id=9) строго внутрь кнопки (gameProcessedEvent = true -> камера 100% свободна).
 -- v4.7.45: UNIVERSAL TRIGGERBOT SURFACES + ALL-MODEL RIG ENGINE (AIM & ESP/WH) — (1) Круг Triggerbot на всех типах поверхностей (IgnoreGuiInset/TB.toRawPoint, 13-точечный поиск PlayerGui+CoreGui, 3-уровневый приоритет btn/panel/zone, Hybrid, диагностика 3D/SurfaceGui/UI, 12-шаговый Raycast); (2) Универсальный движок моделей RIG для Aim Assist, Triggerbot, Hitbox и ESP/WH (R6/R15/Rthro/Skinned/AnimationController/вложенные FPS-риги/боты и турели с Health/папки сущностей/17 тегов/кастомные модели игроков).
@@ -117,7 +118,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.47" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.48" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -1310,13 +1311,23 @@ local function tween(o, i, g)
 	if not map then map = {} activeTweens[o] = map end
 	for k in g do map[k] = t end
 	pcall(function()
-		t.Completed:Connect(function()
+		local function cleanup()
 			local m = activeTweens[o]
 			if not m then return end
 			for k in g do
 				if m[k] == t then m[k] = nil end
 			end
-		end)
+			if next(m) == nil then activeTweens[o] = nil end
+		end
+		if type(t.Completed.Once) == "function" then
+			t.Completed:Once(cleanup)
+		else
+			local c
+			c = t.Completed:Connect(function()
+				if c then pcall(c.Disconnect, c); c = nil end
+				cleanup()
+			end)
+		end
 	end)
 	pcall(t.Play, t)
 	return t
@@ -1344,23 +1355,54 @@ GLB.TWEEN = {
 	stopAll = function()
 		for o in activeTweens do cancelTweenProps(o, nil) end
 	end,
-	-- Мягкий упругий поп через UIScale (для пилюль, бейджей, кнопок и модалок)
-	pulse = function(o, fromScale, info)
+	-- Мягкий упругий поп через ЕДИНЫЙ UIScale (переиспользует PulseScale / существующий UIScale,
+	-- никогда не создаёт второй UIScale и уважает базовый масштаб UICFG.UIScale / KB.scale).
+	pulse = function(o, fromScale, info, targetScale)
 		if not o or not o.Parent then return end
-		local sc = o:FindFirstChild("_AnimScale")
+		local sc = o:FindFirstChild("PulseScale") or o:FindFirstChild("_AnimScale") or o:FindFirstChildOfClass("UIScale")
+		local base = targetScale
+		if base == nil then
+			if sc and GLB.floatScales and GLB.floatScales[sc] then
+				base = UICFG.UIScale or 1
+			elseif GLB.KB and sc and sc == GLB.KB.scale then
+				base = (UICFG.UIScale or 1) * math.clamp(tonumber(UICFG.KbScale) or 1, 0.65, 1.6)
+			else
+				base = 1
+			end
+		end
 		if not CFG.Anim then
-			if sc then sc.Scale = 1 end
+			if sc then
+				cancelTweenProps(sc, {Scale = true})
+				sc.Scale = base
+			end
 			return
 		end
 		if not sc then
 			sc = Instance.new("UIScale")
-			sc.Name = "_AnimScale"
-			sc.Scale = 1
+			sc.Name = "PulseScale"
+			sc.Scale = base
 			sc.Parent = o
 		end
 		cancelTweenProps(sc, {Scale = true})
-		sc.Scale = fromScale or 0.92
-		tween(sc, info or GLB.TWEEN.pop, {Scale = 1})
+		GLB.pulsing[o] = true
+		sc.Scale = base * (fromScale or 0.92)
+		local tw = tween(sc, info or GLB.TWEEN.pop, {Scale = base})
+		if tw then
+			pcall(function()
+				local function done() GLB.pulsing[o] = nil end
+				if type(tw.Completed.Once) == "function" then
+					tw.Completed:Once(done)
+				else
+					local c
+					c = tw.Completed:Connect(function()
+						if c then pcall(c.Disconnect, c); c = nil end
+						done()
+					end)
+				end
+			end)
+		else
+			GLB.pulsing[o] = nil
+		end
 	end,
 }
 GLB.pulsing = setmetatable({}, {__mode = "k"})
@@ -1370,8 +1412,9 @@ end
 function GLB.isPulsing(b)
 	return b ~= nil and GLB.pulsing[b] == true
 end
--- карточки / поля / кнопки меню регистрируются, чтобы фон-картинка просвечивала сквозь них (Appearance > Card Transparency)
-local glass, glassNow = setmetatable({}, {__mode = "k"}), 0
+-- карточки / поля / кнопки меню регистрируются в постоянных таблицах (без __mode="k", чтобы Luau GC
+-- не удалял живые UI-элементы при длительной сессии; полная очистка выполняется в GLB.clearUiRegistries()).
+local glass, glassNow = {}, 0
 function new(class, props, parent)
 	-- Необязательная палитра p: p = {colors = true} превращает поля с ключами поверхностей
 	-- (C = "Card", C = "Input", TextColor3 = "W") в текущие цвета темы. Это тот же токен-подход,
@@ -1426,7 +1469,7 @@ local function applyRadius()
 		end
 	end
 end
-GLB.accents = setmetatable({}, {__mode = "k"})
+GLB.accents = {}
 local function accent(inst, prop, token)
 	token = token or "Acc"
 	GLB.accents[inst] = GLB.accents[inst] or {}
@@ -1434,15 +1477,16 @@ local function accent(inst, prop, token)
 	inst[prop] = C[token]
 	return inst
 end
-GLB.floatScales = setmetatable({}, {__mode = "k"})
--- Разнообразие вида (4.7.27). Реестры «слабые»: когда элемент удалён, запись исчезает
--- сама, поэтому перекраска после «Выгрузить» не падает на мёртвых ссылках.
-GLB.cards = setmetatable({}, {__mode = "k"}) -- карточка настроек -> высота строки
-GLB.lists = setmetatable({}, {__mode = "k"}) -- UIListLayout страницы -> плотность списка
-GLB.grids = setmetatable({}, {__mode = "k"}) -- UIGridLayout плиток -> высота ячейки
-GLB.labels = setmetatable({}, {__mode = "k"}) -- подпись -> базовая высота текста
-GLB.side = setmetatable({}, {__mode = "k"}) -- поверхность боковой панели -> признак
+GLB.floatScales = {}
+-- Постоянные реестры UI (без __mode="k", чтобы Luau GC не удалял живые элементы):
+-- мёртвые ссылки чистятся при обновлении вида и полностью в GLB.clearUiRegistries() при stop().
+GLB.cards = {} -- карточка настроек -> высота строки
+GLB.lists = {} -- UIListLayout страницы -> плотность списка
+GLB.grids = {} -- UIGridLayout плиток -> высота ячейки
+GLB.labels = {} -- подпись -> базовая высота текста
+GLB.side = {} -- поверхность боковой панели -> признак
 GLB.hud = nil -- строка диагностики: создаётся в модуле наводки, живёт в таблице, не на объекте
+GLB.menuOpen = false
 -- Высота строки и зазор из «Row density»: 1 — как раньше, 3 — просторно.
 local function rowH() return math.floor(Skin.Row + (UICFG.RowDensity - 1) * 14 + 0.5) end
 local function rowGap() return math.floor(4 + (UICFG.RowDensity - 1) * 9 + 0.5) end
@@ -1509,7 +1553,7 @@ local function btnStrokeT(t) return math.clamp((t or OUT.Idle) * ((UICFG.BtnStro
 GLB.strokeW, GLB.strokeT = btnStrokeW, btnStrokeT
 -- Реестр обводок: ключ — UIStroke, значение — исходная прозрачность (Hover/Active/Soft).
 -- Нужен, чтобы ползунки толщины и прозрачности контуров красили уже созданные элементы.
-GLB.strokes = setmetatable({}, {__mode = "k"})
+GLB.strokes = {}
 function outline(o, t)
 	local base = t or OUT.Idle
 	local st = stroke(o, PURE, btnStrokeT(base), btnStrokeW())
@@ -1598,7 +1642,7 @@ local function button(parent, text, props, opt)
 	return b
 end
 
-GLB.fields = setmetatable({}, {__mode = "k"})
+GLB.fields = {}
 function Skin.field(box)
 	rr(box, 10)
 	local edge = outline(box)
@@ -2430,7 +2474,7 @@ end
 -- Highlight вдали почти не виден: тело занимает единицы пикселей, заливка и обводка
 -- сливаются с фоном. Маркер — рамка в экранных координатах вокруг силуэта размером не
 -- меньше MARK_MIN px, поэтому цель видна на любой дистанции; ближе MarkerFrom не рисуется.
-local MARK_MIN, MARK_PAD = 3, 5
+TC.MARK_MIN, TC.MARK_PAD = 3, 5
 local function markPaint(o, a, b, dist, color)
 	if not (CFG.Marker and dist and dist >= CFG.MarkerFrom) then
 		if o.mk then o.mk.Visible = false end
@@ -2446,7 +2490,7 @@ local function markPaint(o, a, b, dist, color)
 	local h = math.abs(b.Y - a.Y)
 	local w = math.max(math.abs(b.X - a.X), h * 0.55)
 	m.Position = O((a.X + b.X) / 2, (a.Y + b.Y) / 2)
-	m.Size = O(math.max(w + MARK_PAD * 2, MARK_MIN), math.max(h + MARK_PAD * 2, MARK_MIN))
+	m.Size = O(math.max(w + TC.MARK_PAD * 2, TC.MARK_MIN), math.max(h + TC.MARK_PAD * 2, TC.MARK_MIN))
 	m.Visible = true
 	local st = m:FindFirstChildOfClass("UIStroke")
 	if st then st.Color = color end
@@ -2546,14 +2590,14 @@ function TC.draw(o, char, vis, cam)
 	end
 end
 
-local function alphaFor(plr, key, base, minOn)
+function GLB.alphaFor(plr, key, base, minOn)
 	local s = psOf(plr)
 	local v = s and s[key]
 	if v == "Off" then return 0 end
 	if v == "On" then return math.max(base, minOn) end
 	return base
 end
-local function cleanPs(id)
+function GLB.cleanPs(id)
 	local e = pset[id]
 	if not e then return end
 	if e.cols and not next(e.cols) then e.cols = nil end
@@ -2561,7 +2605,7 @@ local function cleanPs(id)
 end
 
 -- ===== Логика подсветки =====
-local function matchNpc(name)
+function GLB.matchNpc(name)
 	local l = name:lower()
 	for _, w in NpcWords do
 		if l:find(w, 1, true) then return true end
@@ -2623,7 +2667,7 @@ local RIG = {
 }
 GLB.RIG = RIG
 
-local function rigFirstIn(container, names)
+function RIG._firstIn(container, names)
 	if not container then return nil end
 	for _, n in ipairs(names) do
 		local p = container:FindFirstChild(n)
@@ -2657,53 +2701,88 @@ function RIG.part(m, name)
     return p and p:IsA("BasePart") and p or nil
 end
 
+RIG._partCache = setmetatable({}, {__mode = "k"})
+RIG._skelCache = setmetatable({}, {__mode = "k"})
+
+function RIG._cacheEntry(m, now)
+    local c = RIG._partCache[m]
+    if not c or (now - c.t) > 0.4 then
+        c = {t = now}
+        RIG._partCache[m] = c
+    end
+    return c
+end
+
 function RIG.head(m)
     if not m or not m:IsA("Model") then return nil end
-    local p = rigFirstIn(m, RIG.HEAD_NAMES)
-    if p then return p end
-    for _, subName in ipairs(RIG.SUB_CONTAINERS) do
-        local sub = m:FindFirstChild(subName)
-        if sub then
-            p = rigFirstIn(sub, RIG.HEAD_NAMES)
-            if p then return p end
+    local now = os.clock()
+    local c = RIG._cacheEntry(m, now)
+    if c.hSet then
+        if c.h == nil or c.h.Parent ~= nil then return c.h end
+    end
+    local p = RIG._firstIn(m, RIG.HEAD_NAMES)
+    if not p then
+        for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+            local sub = m:FindFirstChild(subName)
+            if sub then
+                p = RIG._firstIn(sub, RIG.HEAD_NAMES)
+                if p then break end
+            end
         end
     end
-    for _, n in ipairs(RIG.HEAD_NAMES) do
-        p = m:FindFirstChild(n, true)
-        if p and p:IsA("BasePart") and not p:FindFirstAncestorOfClass("Accessory") then return p end
+    if not p then
+        for _, n in ipairs(RIG.HEAD_NAMES) do
+            local q = m:FindFirstChild(n, true)
+            if q and q:IsA("BasePart") and not q:FindFirstAncestorOfClass("Accessory") then p = q break end
+        end
     end
-    return nil
+    c.h, c.hSet = p, true
+    return p
 end
 
 function RIG.body(m)
     if not m or not m:IsA("Model") then return nil end
-    local p = rigFirstIn(m, RIG.BODY_NAMES)
-    if p then return p end
-    for _, subName in ipairs(RIG.SUB_CONTAINERS) do
-        local sub = m:FindFirstChild(subName)
-        if sub then
-            p = rigFirstIn(sub, RIG.BODY_NAMES)
-            if p then return p end
+    local now = os.clock()
+    local c = RIG._cacheEntry(m, now)
+    if c.bSet then
+        if c.b == nil or c.b.Parent ~= nil then return c.b end
+    end
+    local p = RIG._firstIn(m, RIG.BODY_NAMES)
+    if not p then
+        for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+            local sub = m:FindFirstChild(subName)
+            if sub then
+                p = RIG._firstIn(sub, RIG.BODY_NAMES)
+                if p then break end
+            end
         end
     end
-    return nil
+    c.b, c.bSet = p, true
+    return p
 end
 
 function RIG.root(m)
     if not m or not m:IsA("Model") then return nil end
-    local p = rigFirstIn(m, RIG.ROOT_NAMES)
-    if p then return p end
-    if m.PrimaryPart and m.PrimaryPart:IsA("BasePart") then return m.PrimaryPart end
-    for _, subName in ipairs(RIG.SUB_CONTAINERS) do
-        local sub = m:FindFirstChild(subName)
-        if sub then
-            p = rigFirstIn(sub, RIG.ROOT_NAMES)
-            if p then return p end
+    local now = os.clock()
+    local c = RIG._cacheEntry(m, now)
+    if c.rSet then
+        if c.r == nil or c.r.Parent ~= nil then return c.r end
+    end
+    local p = RIG._firstIn(m, RIG.ROOT_NAMES)
+    if not p and m.PrimaryPart and m.PrimaryPart:IsA("BasePart") then p = m.PrimaryPart end
+    if not p then
+        for _, subName in ipairs(RIG.SUB_CONTAINERS) do
+            local sub = m:FindFirstChild(subName)
+            if sub then
+                p = RIG._firstIn(sub, RIG.ROOT_NAMES)
+                if p then break end
+            end
         end
     end
-    p = RIG.head(m)
-    if p then return p end
-    return m:FindFirstChildWhichIsA("BasePart", true)
+    if not p then p = RIG.head(m) end
+    if not p then p = m:FindFirstChildWhichIsA("BasePart", true) end
+    c.r, c.rSet = p, true
+    return p
 end
 
 function RIG.health(m)
@@ -2832,8 +2911,8 @@ function RIG.characterLike(m)
     if not CFG.ModelNames:match("^%s*$") and RIG.matches(m) then return RIG.root(m) ~= nil end
     if RIG.isMapLike(m) then return false end
     -- Базовый риг: прямые части Head + Body/Root (работает всегда)
-    local head = rigFirstIn(m, RIG.HEAD_NAMES)
-    local body = rigFirstIn(m, RIG.BODY_NAMES) or rigFirstIn(m, RIG.ROOT_NAMES)
+    local head = RIG._firstIn(m, RIG.HEAD_NAMES)
+    local body = RIG._firstIn(m, RIG.BODY_NAMES) or RIG._firstIn(m, RIG.ROOT_NAMES)
     if head and body then return true end
     if CFG.AllModels == false then return false end
     -- Ограничение размера: огромные модели (>250 студов) — декорации/карта, не NPC
@@ -2846,8 +2925,8 @@ function RIG.characterLike(m)
         local sub = m:FindFirstChild(subName)
         if sub then
             if sub:FindFirstChildOfClass("Humanoid") then return true end
-            local sh = rigFirstIn(sub, RIG.HEAD_NAMES) or head
-            local sb = rigFirstIn(sub, RIG.BODY_NAMES) or rigFirstIn(sub, RIG.ROOT_NAMES) or body
+            local sh = RIG._firstIn(sub, RIG.HEAD_NAMES) or head
+            local sb = RIG._firstIn(sub, RIG.BODY_NAMES) or RIG._firstIn(sub, RIG.ROOT_NAMES) or body
             if sh and sb then return true end
         end
     end
@@ -2910,16 +2989,26 @@ function RIG.fromPart(inst)
 end
 
 function RIG.skeletonPairs(m)
+    if not m then return {} end
+    local now = os.clock()
+    local cached = RIG._skelCache[m]
+    if cached and (now - cached.t) < 1.0 then
+        local first = cached.out[1]
+        if not first or (first[1].Parent ~= nil and first[2].Parent ~= nil) then
+            return cached.out
+        end
+    end
     local out = {}
-    if not m then return out end
     local seen = {}
     for _, d in m:GetDescendants() do
         if d:IsA("Motor6D") and d.Part0 and d.Part1 and d.Part0 ~= d.Part1 then
-            if d.Part0.Name ~= "HumanoidRootPart" and d.Part1.Name ~= "HumanoidRootPart" then
-                local k = tostring(d.Part0) .. ">" .. tostring(d.Part1)
-                if not seen[k] then
-                    seen[k] = true
-                    table.insert(out, {d.Part0, d.Part1})
+            local p0, p1 = d.Part0, d.Part1
+            if p0.Name ~= "HumanoidRootPart" and p1.Name ~= "HumanoidRootPart" then
+                local row = seen[p0]
+                if not row then row = {} seen[p0] = row end
+                if not row[p1] then
+                    row[p1] = true
+                    table.insert(out, {p0, p1})
                     if #out >= 14 then break end
                 end
             end
@@ -2929,6 +3018,7 @@ function RIG.skeletonPairs(m)
         local h, b = RIG.head(m), RIG.body(m) or RIG.root(m)
         if h and b and h ~= b then table.insert(out, {h, b}) end
     end
+    RIG._skelCache[m] = {t = now, out = out}
     return out
 end
 
@@ -2955,7 +3045,7 @@ local function allowed(plr, char)
 	end
 	if CFG.Mode == "Players" then return false end
 	if CFG.NpcFilter ~= "Off" and #NpcWords > 0 and char then
-		local m = matchNpc(char.Name)
+		local m = GLB.matchNpc(char.Name)
 		if (CFG.NpcFilter == "Only" and not m) or (CFG.NpcFilter == "Hide" and m) then return false end
 	end
 	return true
@@ -2975,8 +3065,8 @@ local function hlSet(char, o, on)
 				Name = "TH", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
 				FillColor = o.fill or Color3.fromHSV(0, 0.75, 0.92),
 				OutlineColor = o.line or Color3.fromHSV(0, 0, 1),
-				FillTransparency = 1 - alphaFor(o.plr, "Fill", CFG.Fill, 0.45),
-				OutlineTransparency = 1 - alphaFor(o.plr, "Outline", CFG.Outline, 0.8),
+				FillTransparency = 1 - GLB.alphaFor(o.plr, "Fill", CFG.Fill, 0.45),
+				OutlineTransparency = 1 - GLB.alphaFor(o.plr, "Outline", CFG.Outline, 0.8),
 			}, char)
 		end
 	elseif o.h then
@@ -2990,8 +3080,8 @@ local function paintHL(o)
 	if not (h and h.Parent) then return end
 	h.FillColor = o.fill or Color3.fromHSV(0, 0.75, 0.92)
 	h.OutlineColor = o.line or Color3.fromHSV(0, 0, 1)
-	h.FillTransparency = 1 - alphaFor(o.plr, "Fill", CFG.Fill, 0.45)
-	h.OutlineTransparency = 1 - alphaFor(o.plr, "Outline", CFG.Outline, 0.8)
+	h.FillTransparency = 1 - GLB.alphaFor(o.plr, "Fill", CFG.Fill, 0.45)
+	h.OutlineTransparency = 1 - GLB.alphaFor(o.plr, "Outline", CFG.Outline, 0.8)
 end
 
 local function paintEntryColor(o)
@@ -3027,7 +3117,7 @@ local function refreshHL()
 end
 
 local NONE = Enum.HumanoidDisplayDistanceType.None
-local function restoreNative(o)
+function GLB.restoreNative(o)
 	if not o.hidNative then return end
 	o.hidNative = false
 	local hum = o.hum
@@ -3041,7 +3131,7 @@ local function unhl(char, fade)
 	local o = esp[char]
 	if not o then return end
 	esp[char] = nil
-	restoreNative(o)
+	GLB.restoreNative(o)
 	if o.nb then o.nb:Destroy() end
 	if o.hb then o.hb:Destroy() end
 	if o.tr then o.tr:Destroy() end
@@ -3256,7 +3346,8 @@ local function scanModels()
     end)
 end
 
-local lastRank, lastLbl, lastWork = 0, 0, 0
+local lastWork = 0
+GLB._lastRank, GLB._lastLbl = 0, 0
 local function setp(o, k, v) if o[k] ~= v then o[k] = v end end
 local function frame()
 	local now = os.clock()
@@ -3271,11 +3362,11 @@ local function frame()
 	local cam = Workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position
 	local rb = CFG.Rainbow and Color3.fromHSV(now * 0.25 % 1, math.max(col.Fill.s, 0.6), math.max(col.Fill.v, 0.8))
-	local doRank = now - lastRank > 0.25
-	local doLbl = now - lastLbl > 0.1
+	local doRank = now - GLB._lastRank > 0.25
+	local doLbl = now - GLB._lastLbl > 0.1
 	local list = doRank and {} or nil
-	if doRank then lastRank = now end
-	if doLbl then lastLbl = now end
+	if doRank then GLB._lastRank = now end
+	if doLbl then GLB._lastLbl = now end
 	local hideNative = CFG.On and CFG.Names and CFG.HideNative
 	local pc, nc = 0, 0
 	local staleChars
@@ -3283,84 +3374,84 @@ local function frame()
 		if not char.Parent or not char:IsDescendantOf(Workspace) then
 			staleChars = staleChars or {}
 			table.insert(staleChars, char)
-			continue
-		end
-		if not (o.root and o.root.Parent) then o.root = RIG.root(char) end
-		if o.hum and not o.hum.Parent then o.hum = char:FindFirstChildOfClass("Humanoid") end
-		if o.plr then pc += 1 else nc += 1 end
-		local dist = (camPos and o.root) and (o.root.Position - camPos).Magnitude or 0
-		o.dist = dist
-		local far = CFG.MaxDist < DIST_MAX and dist > CFG.MaxDist
-		if list and not far then table.insert(list, o) end
-		local limited = CFG.Limit and (o.rank or 0) > CFG.LimitN
-		local vis = not far and not limited and (not CFG.HideDead or RIG.alive(char))
-		-- Highlight создаём только для видимых целей: у Roblox лимит 31 экземпляр,
-		-- и выключенный тоже занимает слот (иначе подсветка пропадает у части целей)
-		local want = (pv(o.plr, "Hl", CFG.Hl) and vis) and true or false
-		hlSet(char, o, want)
-		local hum = o.hum
-		local hpNow, hpMax = RIG.health(char)
-		local hasHp = hpNow ~= nil
-		local f = hasHp and math.clamp(hpNow / math.max(hpMax or 100, 1), 0, 1) or 1
-		local marked = o.plr and marks[o.plr.UserId] == "Mark"
-		local isFr = o.plr and CFG.FriendMode == "Color" and friendCache[o.plr.UserId]
-		local ps = psOf(o.plr)
-		local custom = ps and ps.cols and ps.cols.Fill
-		if want and not marked and not custom and not isFr then
-			local fc = o.fill
-			if CFG.HPColor and hasHp then fc = Color3.fromHSV(f * 0.33, 0.85, 0.95) end
-			if rb then fc = rb end
-			-- здоровье и радуга меняются каждый кадр: перекрашиваем, только если цвет реально другой
-			if o.h and fc and o.h.FillColor ~= fc then o.h.FillColor = fc end
-		end
-		if CFG.Tracers or CFG.Skeleton or CFG.Marker or o.tr or o.sk or o.mk then
-			local okT, eT = pcall(TC.draw, o, char, vis, cam)
-			if not okT and not TC.warned then TC.warned = true warn("[Enkaisy] team colors draw error: " .. tostring(eT)) end
-		end
-		if hum then
-			-- прячем родные ники игры, пока включены наши Names
-			if hideNative then
-				if not o.hidNative then
-					o.origDDT = hum.DisplayDistanceType
-					o.hidNative = true
-				end
-				if hum.DisplayDistanceType ~= NONE then hum.DisplayDistanceType = NONE end
-			elseif o.hidNative then
-				restoreNative(o)
+		else
+			if not (o.root and o.root.Parent) then o.root = RIG.root(char) end
+			if o.hum and not o.hum.Parent then o.hum = char:FindFirstChildOfClass("Humanoid") end
+			if o.plr then pc += 1 else nc += 1 end
+			local dist = (camPos and o.root) and (o.root.Position - camPos).Magnitude or 0
+			o.dist = dist
+			local far = CFG.MaxDist < DIST_MAX and dist > CFG.MaxDist
+			if list and not far then table.insert(list, o) end
+			local limited = CFG.Limit and (o.rank or 0) > CFG.LimitN
+			local vis = not far and not limited and (not CFG.HideDead or RIG.alive(char))
+			-- Highlight создаём только для видимых целей: у Roblox лимит 31 экземпляр,
+			-- и выключенный тоже занимает слот (иначе подсветка пропадает у части целей)
+			local want = (pv(o.plr, "Hl", CFG.Hl) and vis) and true or false
+			hlSet(char, o, want)
+			local hum = o.hum
+			local hpNow, hpMax = RIG.health(char)
+			local hasHp = hpNow ~= nil
+			local f = hasHp and math.clamp(hpNow / math.max(hpMax or 100, 1), 0, 1) or 1
+			local marked = o.plr and marks[o.plr.UserId] == "Mark"
+			local isFr = o.plr and CFG.FriendMode == "Color" and friendCache[o.plr.UserId]
+			local ps = psOf(o.plr)
+			local custom = ps and ps.cols and ps.cols.Fill
+			if want and not marked and not custom and not isFr then
+				local fc = o.fill
+				if CFG.HPColor and hasHp then fc = Color3.fromHSV(f * 0.33, 0.85, 0.95) end
+				if rb then fc = rb end
+				-- здоровье и радуга меняются каждый кадр: перекрашиваем, только если цвет реально другой
+				if o.h and fc and o.h.FillColor ~= fc then o.h.FillColor = fc end
 			end
-		end
-		if o.nl then
-			local showN, showD = pv(o.plr, "Name", CFG.Names), pv(o.plr, "Dist", CFG.Dist)
-			local showName = (showN or showD) and vis
-			setp(o.nb, "Enabled", showName)
-			if showName and doLbl then
-				local txt = ""
-				if showN then
-					local n = o.plr and (CFG.Disp and o.plr.DisplayName or o.plr.Name) or char.Name
-					txt = n:sub(1, CFG.NameLen)
-				end
-				if showD then
-					txt = txt .. (txt ~= "" and " " or "") .. "[" .. math.floor(dist + 0.5) .. "m]"
-				end
-				-- размер надписи зависит от расстояния: ближе — крупнее
-				local k = CFG.DistScale and math.clamp(1.15 - dist / 300, 0.5, 1.15) or 1
-				local sz = math.floor(CFG.NameSize * k + 0.5)
-				setp(o.nl, "Text", txt)
-				setp(o.nl, "TextSize", sz)
-				setp(o.nl, "TextColor3", pcol(o.plr, "Name") or TC.get(o.plr, "Name") or hsv(col.Name))
-				setp(o.nb, "Size", O(200, sz + 10))
+			if CFG.Tracers or CFG.Skeleton or CFG.Marker or o.tr or o.sk or o.mk then
+				local okT, eT = pcall(TC.draw, o, char, vis, cam)
+				if not okT and not TC.warned then TC.warned = true warn("[Enkaisy] team colors draw error: " .. tostring(eT)) end
 			end
-			local hpOn = pv(o.plr, "HP", CFG.HP)
-			local showHB = hasHp and (hpOn or CFG.Pct) and vis
-			setp(o.hb, "Enabled", showHB)
-			if showHB and doLbl then
-				local c = Color3.fromHSV(f * 0.33, 0.85, 0.95)
-				setp(o.bg, "Visible", hpOn and not CFG.Pct)
-				setp(o.pct, "Visible", CFG.Pct)
-				o.bar.Size = S(1, f)
-				setp(o.bar, "BackgroundColor3", c)
-				setp(o.pct, "Text", math.floor(f * 100 + 0.5) .. "%")
-				setp(o.pct, "TextColor3", c)
+			if hum then
+				-- прячем родные ники игры, пока включены наши Names
+				if hideNative then
+					if not o.hidNative then
+						o.origDDT = hum.DisplayDistanceType
+						o.hidNative = true
+					end
+					if hum.DisplayDistanceType ~= NONE then hum.DisplayDistanceType = NONE end
+				elseif o.hidNative then
+					GLB.restoreNative(o)
+				end
+			end
+			if o.nl then
+				local showN, showD = pv(o.plr, "Name", CFG.Names), pv(o.plr, "Dist", CFG.Dist)
+				local showName = (showN or showD) and vis
+				setp(o.nb, "Enabled", showName)
+				if showName and doLbl then
+					local txt = ""
+					if showN then
+						local n = o.plr and (CFG.Disp and o.plr.DisplayName or o.plr.Name) or char.Name
+						txt = n:sub(1, CFG.NameLen)
+					end
+					if showD then
+						txt = txt .. (txt ~= "" and " " or "") .. "[" .. math.floor(dist + 0.5) .. "m]"
+					end
+					-- размер надписи зависит от расстояния: ближе — крупнее
+					local k = CFG.DistScale and math.clamp(1.15 - dist / 300, 0.5, 1.15) or 1
+					local sz = math.floor(CFG.NameSize * k + 0.5)
+					setp(o.nl, "Text", txt)
+					setp(o.nl, "TextSize", sz)
+					setp(o.nl, "TextColor3", pcol(o.plr, "Name") or TC.get(o.plr, "Name") or hsv(col.Name))
+					setp(o.nb, "Size", O(200, sz + 10))
+				end
+				local hpOn = pv(o.plr, "HP", CFG.HP)
+				local showHB = hasHp and (hpOn or CFG.Pct) and vis
+				setp(o.hb, "Enabled", showHB)
+				if showHB and doLbl then
+					local c = Color3.fromHSV(f * 0.33, 0.85, 0.95)
+					setp(o.bg, "Visible", hpOn and not CFG.Pct)
+					setp(o.pct, "Visible", CFG.Pct)
+					setp(o.bar, "Size", S(1, f))
+					setp(o.bar, "BackgroundColor3", c)
+					setp(o.pct, "Text", math.floor(f * 100 + 0.5) .. "%")
+					setp(o.pct, "TextColor3", c)
+				end
 			end
 		end
 	end
@@ -3416,7 +3507,9 @@ on(UIS.InputEnded, function(i)
 	local snap = {}
 	for fn in dragEnds do table.insert(snap, fn) end
 	for _, fn in ipairs(snap) do pcall(fn, i) end
-	if GLB.saveSoon then GLB.saveSoon() end
+		if #snap > 0 or (GLB.menuOpen and press(i)) then
+			if GLB.saveSoon then GLB.saveSoon() end
+		end
 end)
 local function drag(f, cb, onStart, onEnd)
 	local act
@@ -3498,7 +3591,21 @@ end
 
 -- Карточки в одну колонку на телефоне и в две в широком окне.
 -- applyGridCols перестраивает все сетки сразу.
-local gridCols, grids = 1, setmetatable({}, {__mode = "k"})
+local gridCols, grids = 1, {}
+function GLB.clearUiRegistries()
+	table.clear(glass)
+	table.clear(grids)
+	table.clear(GLB.corners)
+	table.clear(GLB.accents)
+	table.clear(GLB.floatScales)
+	table.clear(GLB.cards)
+	table.clear(GLB.lists)
+	table.clear(GLB.grids)
+	table.clear(GLB.labels)
+	table.clear(GLB.side)
+	table.clear(GLB.strokes)
+	table.clear(GLB.fields)
+end
 local function applyGridCols(n)
 	if n == gridCols then return end
 	gridCols = n
@@ -3774,7 +3881,12 @@ local function toggleCard(parent, text, order, getv, setv, desc)
 		put(strip, {BackgroundTransparency = v and 0.12 or 1, Size = v and O(2, 22) or O(2, 6)}, anim)
 	end
 	paint(false)
-	on(b.Activated, function() setv(not getv()); paint(true) end)
+	on(b.Activated, function()
+		setv(not getv())
+		paint(true)
+		GLB.TWEEN.pulse(sw, 0.88, GLB.TWEEN.pop)
+		saveSoon()
+	end)
 	return b, paint
 end
 
@@ -3813,7 +3925,7 @@ local function cycleCard(parent, text, order, getv, nextv, isOn)
 	end
 	paint(false)
 	fitLabel()
-	on(b.Activated, function() nextv(); paint(true) end)
+	on(b.Activated, function() nextv(); paint(true); saveSoon() end)
 	return b, paint
 end
 
@@ -3981,6 +4093,7 @@ end
 
 -- ===== v4.7.31-36 Triggerbot (круг выстрела на экране — максимальная стабильность) =====
 -- Вынесен в таблицу TB, чтобы не тратить локальные переменные внутри buildAim (там лимит 200).
+local IRTERCore
 TB = {
 	moving = false, pressing = false, seenAt = nil, lostAt = nil,
 	pressedAt = 0, releasedAt = 0, lastHitAt = 0, lastStatusT = 0, lastSurfT = 0,
@@ -4058,14 +4171,14 @@ function TB.getPadCenter()
 	return math.floor(vp.X * AIMCFG.TbPadX + 0.5), math.floor(vp.Y * AIMCFG.TbPadY + 0.5)
 end
 
-local function tbHasConn(sig)
+function TB._hasConn(sig)
 	if type(getconnections) ~= "function" or not sig then return nil end
 	local okC, list = pcall(getconnections, sig)
 	if okC and type(list) == "table" then return #list > 0 end
 	return nil
 end
 
-local function tbMakeInput(stateEnum, cx, cy)
+function TB._makeInput(stateEnum, cx, cy)
 	return {
 		UserInputType = UIS.TouchEnabled and Enum.UserInputType.Touch or Enum.UserInputType.MouseButton1,
 		UserInputState = stateEnum,
@@ -4125,7 +4238,7 @@ function TB.findButtonAt(cx, cy)
 	end
 	local function hasInputListener(obj)
 		local okS, sig = pcall(function() return obj.InputBegan end)
-		return okS and tbHasConn(sig) == true
+		return okS and TB._hasConn(sig) == true
 	end
 	-- 13 точек по всей площади круга: центр, внутренний крест, диагонали и внешний край
 	local pts = {
@@ -4206,11 +4319,11 @@ function TB.sendGui(down, cx, cy, forAuto)
 		local isBtn = btn:IsA("GuiButton")
 		local hasGC = type(getconnections) == "function"
 		if hasGC then
-			local m1Down = isBtn and (tbHasConn(btn.MouseButton1Down) == true) or false
+			local m1Down = isBtn and (TB._hasConn(btn.MouseButton1Down) == true) or false
 			local inpBegan = false
 			do
 				local okS, sig = pcall(function() return btn.InputBegan end)
-				if okS and tbHasConn(sig) == true then inpBegan = true end
+				if okS and TB._hasConn(sig) == true then inpBegan = true end
 			end
 			-- Если кнопка слушает только Click/Activated или глобальный Touch — возвращаем false,
 			-- чтобы Auto передал нативное касание/клик через VirtualInputManager (он срабатывает на всех поверхностях).
@@ -4226,7 +4339,7 @@ function TB.sendGui(down, cx, cy, forAuto)
 			if inpBegan then
 				local okS, sig = pcall(function() return btn.InputBegan end)
 				if okS and sig then
-					local ok = pcall(fs, sig, tbMakeInput(Enum.UserInputState.Begin, fx, fy))
+					local ok = pcall(fs, sig, TB._makeInput(Enum.UserInputState.Begin, fx, fy))
 					if ok then fired, mode.inp = true, true end
 				end
 			end
@@ -4253,7 +4366,7 @@ function TB.sendGui(down, cx, cy, forAuto)
 				if okS and sig then
 					TB.heldBtn = btn
 					TB.heldGuiMode = {m1 = false, inp = true}
-					local ok = pcall(fs, sig, tbMakeInput(Enum.UserInputState.Begin, fx, fy))
+					local ok = pcall(fs, sig, TB._makeInput(Enum.UserInputState.Begin, fx, fy))
 					if not ok then TB.heldBtn, TB.heldGuiMode = nil, nil end
 					return ok
 				end
@@ -4274,7 +4387,7 @@ function TB.sendGui(down, cx, cy, forAuto)
 			if mode.inp then
 				local okS, sig = pcall(function() return btn.InputEnded end)
 				if okS and sig then
-					local ok = pcall(fs, sig, tbMakeInput(Enum.UserInputState.End, fx, fy))
+					local ok = pcall(fs, sig, TB._makeInput(Enum.UserInputState.End, fx, fy))
 					if ok then okAny = true end
 				end
 			end
@@ -4286,7 +4399,7 @@ function TB.sendGui(down, cx, cy, forAuto)
 		else
 			local okS, sig = pcall(function() return btn.InputEnded end)
 			if okS and sig then
-				local ok = pcall(fs, sig, tbMakeInput(Enum.UserInputState.End, fx, fy))
+				local ok = pcall(fs, sig, TB._makeInput(Enum.UserInputState.End, fx, fy))
 				return ok
 			end
 			return false
@@ -4533,6 +4646,7 @@ end
 function TB.updateStatus(force)
 	local lbl = TB.statusLbl
 	if not (lbl and lbl.Parent) then return end
+	if not force and not GLB.menuOpen and not TB.moving then return end
 	local now = os.clock()
 	if not force and (now - (TB.lastStatusT or 0)) < 0.25 then return end
 	TB.lastStatusT = now
@@ -4706,9 +4820,9 @@ function TB.inspectSurface(cx, cy)
 	local prefix = (sg and sg.Name ~= "" and (sg.Name .. ".") or "") .. (btn.Name or btn.ClassName)
 	if #prefix > 24 then prefix = prefix:sub(1, 22) .. ".." end
 	local tags = {}
-	if btn:IsA("GuiButton") and tbHasConn(btn.MouseButton1Down) == true then table.insert(tags, "M1") end
+	if btn:IsA("GuiButton") and TB._hasConn(btn.MouseButton1Down) == true then table.insert(tags, "M1") end
 	local okS, sig = pcall(function() return btn.InputBegan end)
-	if okS and tbHasConn(sig) == true then table.insert(tags, "Inp") end
+	if okS and TB._hasConn(sig) == true then table.insert(tags, "Inp") end
 	local kindTag = surfKind == "zone" and "Zone" or surfKind == "panel" and "Pad" or "Btn"
 	local tagStr = #tags > 0 and table.concat(tags, "+") or ("VIM/" .. kindTag)
 	return prefix .. " [" .. tagStr .. "]"
@@ -5536,6 +5650,7 @@ function KB.bindTap(btn, connList, fn)
 		local now = os.clock()
 		if now - lastFire < 0.12 then return end
 		lastFire = now
+		GLB.TWEEN.pulse(btn, 0.94, GLB.TWEEN.pop)
 		fn()
 	end
 	table.insert(connList, btn.InputBegan:Connect(function(i)
@@ -5644,7 +5759,7 @@ function KB.refresh()
 	setp(box, "BackgroundColor3", C.Win)
 	if KB.boxStroke then setp(KB.boxStroke, "Color", KB.resizing and C.Acc or C.Line) end
 	local kbScale = math.clamp(tonumber(UICFG.KbScale) or 1, 0.65, 1.6)
-	if KB.scale then setp(KB.scale, "Scale", (UICFG.UIScale or 1) * kbScale) end
+	if KB.scale and not GLB.isPulsing(box) then setp(KB.scale, "Scale", (UICFG.UIScale or 1) * kbScale) end
 	local collapsed = UICFG.KbCollapsed == true
 	local w = math.clamp(math.floor((tonumber(UICFG.KbW) or 176) + 0.5), 130, 340)
 	local nRows = math.max(1, KB.rowCount or 1)
@@ -5696,23 +5811,27 @@ function KB.refresh()
 		if r and r.btn and r.btn.Parent then
 			if KB.editing then
 				local added = KB.has(item.id)
-				setp(r.btn, "BackgroundColor3", added and C.Sel or C.Card)
-				setp(r.dot, "BackgroundColor3", added and C.Acc or C.Mut)
-				setp(r.lbl, "TextColor3", added and C.W or C.Mut)
+				local animRow = r._prevEdit ~= nil and r._prevEdit ~= added
+				r._prevEdit, r._prevOn = added, nil
+				put(r.btn, {BackgroundColor3 = added and C.Sel or C.Card}, animRow)
+				put(r.dot, {BackgroundColor3 = added and C.Acc or C.Mut}, animRow)
+				put(r.lbl, {TextColor3 = added and C.W or C.Mut}, animRow)
 				setp(r.state, "Text", added and "✓ Убрать" or "+ Добавить")
-				setp(r.state, "TextColor3", added and C.On or C.Mut)
-				if r.stroke then setp(r.stroke, "Color", added and C.Acc or C.Line) end
+				put(r.state, {TextColor3 = added and C.On or C.Mut}, animRow)
+				if r.stroke then put(r.stroke, {Color = added and C.Acc or C.Line}, animRow) end
 			else
 				local onNow = item.get() == true
+				local animRow = r._prevOn ~= nil and r._prevOn ~= onNow
+				r._prevOn, r._prevEdit = onNow, nil
 				local kname = KB.getKey(item.id)
 				local stateTxt = item.badge and item.badge() or (onNow and "ON" or "OFF")
 				local badge = (kname ~= "" and ("[" .. kname .. "] ") or "") .. stateTxt
-				setp(r.btn, "BackgroundColor3", onNow and C.Sel or C.Card)
-				setp(r.dot, "BackgroundColor3", onNow and C.On or C.Mut)
-				setp(r.lbl, "TextColor3", onNow and C.W or C.Mut)
+				put(r.btn, {BackgroundColor3 = onNow and C.Sel or C.Card}, animRow)
+				put(r.dot, {BackgroundColor3 = onNow and C.On or C.Mut}, animRow)
+				put(r.lbl, {TextColor3 = onNow and C.W or C.Mut}, animRow)
 				setp(r.state, "Text", badge)
-				setp(r.state, "TextColor3", onNow and C.On or C.Mut)
-				if r.stroke then setp(r.stroke, "Color", onNow and C.On or C.Line) end
+				put(r.state, {TextColor3 = onNow and C.On or C.Mut}, animRow)
+				if r.stroke then put(r.stroke, {Color = onNow and C.On or C.Line}, animRow) end
 			end
 		end
 	end
@@ -5993,7 +6112,7 @@ IRTERCore = {
 }
 _G.IRTERCore = IRTERCore
 
-local IRTER_ALIASES = {
+IRTERCore._aliases = {
 	topoverlay = "TopOverlay", top_overlay = "TopOverlay", top = "TopOverlay", overlay = "TopOverlay", ["1"] = "TopOverlay",
 	ingameui = "InGameUI", in_game_ui = "InGameUI", ingame = "InGameUI", ui = "InGameUI", ["2"] = "InGameUI",
 	inworld3d = "InWorld3D", in_world_3d = "InWorld3D", inworld = "InWorld3D", world = "InWorld3D", ["3d"] = "InWorld3D", ["3"] = "InWorld3D",
@@ -6006,7 +6125,7 @@ function IRTERCore:NormalizeMode(mode)
 	if type(mode) ~= "string" then return nil end
 	if table.find(self.MODES, mode) then return mode end
 	local key = mode:lower():gsub("[%s%-]+", "")
-	return IRTER_ALIASES[key]
+	return self._aliases[key]
 end
 
 function IRTERCore:GetMode()
@@ -6206,10 +6325,15 @@ function IRTERCore:UpdateState(visible, center, radius, vp, color)
 	if radius then st.radius = radius end
 	if vp then st.vp = vp end
 	if color then st.color = color end
+	self._dirty = true
 end
 
 function IRTERCore:Render(_dt)
 	if not self.inited then return end
+	local now = os.clock()
+	if not self._dirty and (now - (self._lastRenderT or 0)) < 0.003 then return end
+	self._lastRenderT = now
+	self._dirty = false
 	local st = self.state
 	local A = AIMCFG
 	local col = st.color or hsv(A.FovCol)
@@ -6592,10 +6716,15 @@ function IRTERCore:UpdateTriggerState(visible, x, y, size, color, fillAlpha, thi
 	if thick ~= nil then st.thick = thick end
 	if tag ~= nil then st.tag = tag end
 	if moving ~= nil then st.moving = moving and true or false end
+	self._tbDirty = true
 end
 
 function IRTERCore:RenderTrigger(_dt)
 	if not self.tbBound then return end
+	local now = os.clock()
+	if not self._tbDirty and (now - (self._lastTbRenderT or 0)) < 0.003 then return end
+	self._lastTbRenderT = now
+	self._tbDirty = false
 	local st = self.tbState
 	local A = AIMCFG
 	local col = st.color or Color3.fromRGB(255, 195, 65)
@@ -7431,6 +7560,7 @@ local function buildAim(page, api)
 		local o = A.Enabled
 		quick.Visible = A.ShowButton and not editing
 		qPaint(o, anim)
+		if anim and quick.Visible then GLB.TWEEN.pulse(quick, 0.93, GLB.TWEEN.pop) end
 	end
 	table.insert(refreshers, paintQuick)
 	paintQuick(false)
@@ -8016,9 +8146,16 @@ local function buildAim(page, api)
 		end
 		if t - xhT < 1 then return nil end
 		xhT, xhObj = t, nil
-		for _, o in LP.PlayerGui:GetDescendants() do
+		local pg = LP:FindFirstChildOfClass("PlayerGui")
+		if not pg then return nil end
+		for _, o in pg:GetDescendants() do
 			if o:IsA("GuiObject") and o.AbsoluteSize.X > 0 and o.AbsoluteSize.X < 150
 				and not o:IsDescendantOf(og) and not o:IsDescendantOf(gui) and not o:IsDescendantOf(probeGui)
+				and not (KB and KB.gui and o:IsDescendantOf(KB.gui))
+				and not (IRTERCore and ((IRTERCore.topGui and o:IsDescendantOf(IRTERCore.topGui))
+					or (IRTERCore.inGameGui and o:IsDescendantOf(IRTERCore.inGameGui))
+					or (IRTERCore.tbTopGui and o:IsDescendantOf(IRTERCore.tbTopGui))
+					or (IRTERCore.tbInGameGui and o:IsDescendantOf(IRTERCore.tbInGameGui))))
 				and chainVisible(o) then
 				local n = o.Name:lower()
 				if n:find("crosshair") or n:find("reticle") or CS:HasTag(o, "Crosshair") then
@@ -8054,9 +8191,9 @@ local function buildAim(page, api)
 			p = lastTouchN and V2(v.X * lastTouchN.X, v.Y * lastTouchN.Y) or center
 		elseif mode == "Crosshair" then
 			p = crosshairPoint() or center
-		else -- Auto: свободная мышь = курсор; тач, Shift Lock, первое лицо = центр экрана
+		else -- Auto: свободная мышь на ПК = курсор; телефон (TouchEnabled), Shift Lock, первое лицо = центр экрана
 			p = center
-			if UIS.MouseEnabled and UIS.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+			if not UIS.TouchEnabled and UIS.MouseEnabled and UIS.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
 				local m = UIS:GetMouseLocation()
 				if m.X >= 0 and m.Y >= 0 and m.X <= v.X and m.Y <= v.Y then p = m end
 			end
@@ -9253,9 +9390,9 @@ end
 -- ===== Загрузка фона-картинки (общая для окна меню и окна ключа) =====
 -- ID / rbxassetid:// / ссылка roblox.com работают везде. Прямая ссылка (png/jpg) скачивается через request/HttpGet,
 -- сохраняется writefile и показывается через getcustomasset — это есть только в окружениях, где эти функции доступны.
-local CP = game:GetService("ContentProvider")
-local function trimS(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
-local function bgHttp(url)
+GLB.CP = game:GetService("ContentProvider")
+function GLB.trimS(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+function GLB.bgHttp(url)
 	local req = (type(request) == "function" and request) or (type(http_request) == "function" and http_request)
 		or (type(syn) == "table" and type(syn.request) == "function" and syn.request) or nil
 	if req then
@@ -9271,7 +9408,7 @@ local function bgHttp(url)
 	if ok and type(body) == "string" and #body > 0 then return body end
 	return nil, "нет http-функций"
 end
-local function bgFetch(src)
+function GLB.bgFetch(src)
 	local id = src:match("^rbxassetid://(%d+)$") or src:match("^(%d+)$")
 	if id then return "rbxassetid://" .. id end
 	if src:match("^rbxasset://") or src:match("^rbxthumb://") or src:match("^rbxassetid://") then return src end
@@ -9293,7 +9430,7 @@ local function bgFetch(src)
 			if okA and type(a) == "string" and a ~= "" then return a end
 		end
 	end
-	local body, err = bgHttp(src)
+	local body, err = GLB.bgHttp(src)
 	if not body then return nil, "Не удалось скачать: " .. tostring(err) end
 	if #body > 12 * 1024 * 1024 then return nil, "Файл больше 12 МБ" end
 	local ext = body:sub(1, 8) == "\137PNG\r\n\26\n" and "png" or body:sub(1, 3) == "\255\216\255" and "jpg" or nil
@@ -9371,6 +9508,9 @@ function helpUI.mount(panel, unload)
 	end
 	on(close.Activated, function() hide(false) end)
 	on(cancel.Activated, function() hide(false) end)
+	on(shade.InputBegan, function(i)
+		if shade.Visible and not actions.Visible and press(i) then hide(false) end
+	end)
 	on(confirm.Activated, function() if shade.Visible and actions.Visible and not danger.Visible then complete() end end)
 	on(danger.Activated, function() if shade.Visible and actions.Visible and danger.Visible then complete() end end)
 	-- ask = false: обычная справка без кнопок; danger = true: красная кнопка для необратимых действий
@@ -10316,28 +10456,39 @@ local function startMain()
 	local isOpen = false
 	local function setOpen(s)
 		isOpen = s
+		GLB.menuOpen = s and true or false
 		chrome.openGen = (chrome.openGen or 0) + 1
 		local myGen = chrome.openGen
 		if not s then saveNow() end -- сворачивание окна = сохранить сразу, не дожидаясь кадра ESP
 		local k = fit()
-		if s then applySize(false) end
+		if s then
+			applySize(false)
+			pcall(TB.updateStatus, true)
+		end
 		if aim then aim.preview(s and curTab == "FOV") end
 		if s then
 			openBtn.Visible, panel.Visible = false, true
 			if CFG.Anim then
-				scale.Scale, panel.GroupTransparency = k * 0.92, 1
+				local targetPos = panel.Position
+				scale.Scale, panel.GroupTransparency = k * 0.90, 1
+				panel.Position = U(targetPos.X.Scale, targetPos.X.Offset, targetPos.Y.Scale, targetPos.Y.Offset + 14)
 				tween(scale, GLB.TWEEN.spring, {Scale = k})
-				tween(panel, GLB.TWEEN.smooth, {GroupTransparency = UICFG.MenuAlpha})
+				tween(panel, GLB.TWEEN.smooth, {GroupTransparency = UICFG.MenuAlpha, Position = targetPos})
 			else
 				scale.Scale, panel.GroupTransparency = k, UICFG.MenuAlpha
 			end
 		else
 			if CFG.Anim then
-				tween(scale, GLB.TWEEN.exit, {Scale = k * 0.93})
-				tween(panel, GLB.TWEEN.exit, {GroupTransparency = 1})
+				local curPos = panel.Position
+				tween(scale, GLB.TWEEN.exit, {Scale = k * 0.92})
+				tween(panel, GLB.TWEEN.exit, {
+					GroupTransparency = 1,
+					Position = U(curPos.X.Scale, curPos.X.Offset, curPos.Y.Scale, curPos.Y.Offset + 10),
+				})
 				task.delay(0.19, function()
 					if chrome.openGen == myGen and not isOpen and panel.Parent then
 						panel.Visible, openBtn.Visible = false, true
+						panel.Position = curPos
 						GLB.TWEEN.pulse(openBtn, 0.80, GLB.TWEEN.spring)
 					end
 				end)
@@ -10550,7 +10701,7 @@ local function startMain()
 	local function paintSeg(anim)
 		local idx = table.find(MODES, CFG.Mode) or 1
 		local pos = U((idx - 1) / 3, 3, 0, 3)
-		if anim then tween(segInd, fast, {Position = pos}) else segInd.Position = pos end
+		if anim then tween(segInd, GLB.TWEEN.pop, {Position = pos}) else segInd.Position = pos end
 		for i, b in segBtns do
 			if anim then tween(b, fast, {TextColor3 = i == idx and C.W or C.Mut}) else b.TextColor3 = i == idx and C.W or C.Mut end
 		end
@@ -10565,6 +10716,7 @@ local function startMain()
 			CFG.Mode = m
 			paintSeg(true)
 			updAll()
+			saveSoon()
 		end)
 	end
 
@@ -10805,10 +10957,11 @@ local function startMain()
 			local v = e[d[2]]
 			e[d[2]] = v == nil and "On" or v == "On" and "Off" or nil
 			pset[id] = e
-			cleanPs(id)
+			GLB.cleanPs(id)
 			paintDetail()
 			upd(selP.Character, selP)
 			refreshHL()
+			saveSoon()
 		end)
 	end
 	sectionLabel(detail, "ЦВЕТА ИГРОКА", 4)
@@ -10850,9 +11003,10 @@ local function startMain()
 		local id = tostring(selP.UserId)
 		local e = pset[id]
 		if e and e.cols then e.cols[pcur] = nil end
-		cleanPs(id)
+		GLB.cleanPs(id)
 		refreshHL()
 		paintDetail()
+		saveSoon()
 	end)
 	on(resetP.Activated, function()
 		if not selP then return end
@@ -10860,6 +11014,7 @@ local function startMain()
 		upd(selP.Character, selP)
 		refreshHL()
 		paintDetail()
+		saveSoon()
 	end)
 	paintDetail = function()
 		if not selP then return end
@@ -10868,7 +11023,7 @@ local function startMain()
 		for k, lbl in triLbl do
 			local v = e and e[k]
 			lbl.Text = v or "Auto"
-			lbl.TextColor3 = v == "On" and C.W or v == "Off" and C.Off or C.Mut
+			put(lbl, {TextColor3 = v == "On" and C.W or v == "Off" and C.Off or C.Mut}, CFG.Anim)
 		end
 		pickRefresh()
 	end
@@ -10876,12 +11031,24 @@ local function startMain()
 		selP = nil
 		detail.Visible = false
 		listView.Visible = true
+		if CFG.Anim then
+			listView.Position = O(-14, 0)
+			tween(listView, GLB.TWEEN.smooth, {Position = O(0, 0)})
+		else
+			listView.Position = O(0, 0)
+		end
 	end
 	local function openDetail(p)
 		selP, pcur = p, "Fill"
 		listView.Visible = false
 		detail.Visible = true
 		detail.CanvasPosition = V2(0, 0)
+		if CFG.Anim then
+			detail.Position = O(18, 0)
+			tween(detail, GLB.TWEEN.smooth, {Position = O(0, 0)})
+		else
+			detail.Position = O(0, 0)
+		end
 		paintDetail()
 	end
 	on(backBtn.Activated, closeDetail)
@@ -10898,9 +11065,8 @@ local function startMain()
 		tween(r.tag, fast, {TextColor3 = tc})
 		tween(r.btn, fast, {BackgroundColor3 = st == "Mark" and C.Sel
 			or st == "Hide" and Color3.fromRGB(34, 24, 26) or C.Card})
-		r.acc.BackgroundColor3 = tc
-		r.acc.BackgroundTransparency = st and 0 or 1
-		r.ring.Color = (CFG.TeamColors and p.Team and p.Team.TeamColor) and p.Team.TeamColor.Color or RING
+		put(r.acc, {BackgroundColor3 = tc, BackgroundTransparency = st and 0 or 1}, CFG.Anim)
+		put(r.ring, {Color = (CFG.TeamColors and p.Team and p.Team.TeamColor) and p.Team.TeamColor.Color or RING}, CFG.Anim)
 		r.sub.Text = p.Team and p.Team.Name or ("@" .. p.Name)
 	end
 	local function refreshRows() for p in rowsUI do paintRow(p) end end
@@ -10949,6 +11115,8 @@ local function startMain()
 		table.clear(marks)
 		refreshRows()
 		updAll()
+		saveSoon()
+		UIPlus.toast("Player marks cleared", "Все метки игроков сброшены", "info")
 	end)
 	for _, p in Players:GetPlayers() do addRow(p) end
 	on(Players.PlayerAdded, addRow)
@@ -10997,6 +11165,8 @@ local function startMain()
 	on(lowBtn.Activated, function()
 		CFG.Anim, CFG.DistScale, CFG.Limit, CFG.LimitN, CFG.EspHz = false, false, true, 12, 20
 		for _, fn in repaints do fn() end
+		saveSoon()
+		UIPlus.toast("Low-end preset", "Анимации выкл • 12 целей • ESP 20 Hz", "on")
 	end)
 	new("TextLabel", {
 		Size = U(1, 0, 0, 40), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 5,
@@ -11241,7 +11411,7 @@ local function startMain()
 		end
 	end
 	applyBg = function(src, quiet)
-		src = trimS(src)
+		src = GLB.trimS(src)
 		bgToken += 1
 		local my = bgToken
 		if src == "" then
@@ -11256,12 +11426,12 @@ local function startMain()
 		bgApplied, bgLoading = src, true
 		setBgStatus("Загрузка…", nil)
 		task.spawn(function()
-			local asset, err = bgFetch(src)
+			local asset, err = GLB.bgFetch(src)
 			if my ~= bgToken or not alive then return end
 			local prev, loaded = bgAsset, false
 			if asset then
 				bgImg.Image, bgImg.Visible = asset, true
-				pcall(CP.PreloadAsync, CP, {bgImg})
+				pcall(GLB.CP.PreloadAsync, GLB.CP, {bgImg})
 				if my ~= bgToken or not alive then return end
 				loaded = bgImg.IsLoaded
 				if not loaded then err = "Картинка не загрузилась: проверь ID или ссылку" end
@@ -11297,7 +11467,7 @@ local function startMain()
 	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, bgBox)
 	on(bgBox.FocusLost, function()
 		-- вставил ссылку и ушёл с поля — применяется сразу (Enter / Apply не обязательны)
-		if trimS(bgBox.Text) ~= trimS(UICFG.BgImage) then applyBg(bgBox.Text) end
+		if GLB.trimS(bgBox.Text) ~= GLB.trimS(UICFG.BgImage) then applyBg(bgBox.Text) end
 	end)
 	local bgRow = row(pa, 40, 6, nextA())
 	local bgApplyBtn = button(bgRow, "Apply", {Size = U(0.5, -3, 1, 0), LayoutOrder = 1}, {primary = true})
@@ -11806,7 +11976,7 @@ local function keyScreen(done)
 
 	-- фон-картинка из Appearance: та же ссылка / ID, прозрачность картинки, режим и прозрачность карточек
 	do
-		local src = trimS(UICFG.BgImage)
+		local src = GLB.trimS(UICFG.BgImage)
 		if src ~= "" then
 			local FIT = {Crop = Enum.ScaleType.Crop, Fit = Enum.ScaleType.Fit, Stretch = Enum.ScaleType.Stretch}
 			local img = new("ImageLabel", {
@@ -11815,10 +11985,10 @@ local function keyScreen(done)
 			}, card)
 			local glassItems = {form, box}
 			task.spawn(function()
-				local asset = bgFetch(src)
+				local asset = GLB.bgFetch(src)
 				if not asset or closed or not img.Parent then return end
 				img.Image, img.Visible = asset, true
-				pcall(CP.PreloadAsync, CP, {img})
+				pcall(GLB.CP.PreloadAsync, GLB.CP, {img})
 				if closed or not img.Parent then return end
 				if not img.IsLoaded then img.Visible, img.Image = false, "" return end
 				tween(img, slow, {ImageTransparency = UICFG.BgImgAlpha})
@@ -11932,7 +12102,11 @@ stop = function()
 	pcall(function() KB.stop() end)
 	pcall(function() IRTERCore:Stop() end)
 	pcall(UIPlus.stop)
-	table.clear(GLB.corners)
+	GLB.menuOpen = false
+	pcall(GLB.TWEEN.stopAll)
+	if GLB.clearUiRegistries then GLB.clearUiRegistries() end
+	if RIG._partCache then table.clear(RIG._partCache) end
+	if RIG._skelCache then table.clear(RIG._skelCache) end
 	_G.TH_Stop = nil
 	_G.IRTERCore = nil
 	plrHook = nil
