@@ -1,3 +1,4 @@
+import re
 import unittest
 from pathlib import Path
 
@@ -9,7 +10,10 @@ TEXT = MAIN.read_text(encoding="utf-8")
 
 class FovVisibilityAndTriggerSurfacesV4742(unittest.TestCase):
     def test_build_version_and_loadstring_sync(self):
-        self.assertIn('GLB.BUILD = "4.7.42"', TEXT)
+        m = re.search(r'GLB\.BUILD\s*=\s*"(\d+)\.(\d+)\.(\d+)"', TEXT)
+        self.assertIsNotNone(m)
+        ver = tuple(int(x) for x in m.groups())
+        self.assertGreaterEqual(ver, (4, 7, 42))
         self.assertEqual(MAIN.read_bytes(), LOADSTRING.read_bytes())
 
     def test_fov_draw_overlay_updates_irtercore_state(self):
