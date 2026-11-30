@@ -49,8 +49,11 @@ class FireCircleTriggerbot(unittest.TestCase):
         det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
         self.assertNotIn("fovCap", det)
         self.assertNotIn("ctx.SP.circle", det)
-        self.assertIn("AIMCFG.TbOnlyAim and mdl ~= aimMdl", det)
+        self.assertIn("local onlyAim = AIMCFG.Enabled and AIMCFG.TbOnlyAim", det)
+        self.assertIn("onlyAim and mdl ~= aimMdl", det)
         self.assertIn("TB.detectNextAt = tick + 1 / 30", det)
+        step = TEXT.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
+        self.assertNotIn("AIMCFG.Enabled", step, "Triggerbot must not depend on Aim being enabled")
         self.assertIn("TB.detectCached = mdl", det)
 
     def test_ui_cards_exist_and_have_bilingual_help(self):

@@ -1,5 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.52: Triggerbot radius больше не ограничивается FOV, если не включён TbOnlyAim; сканирование целей кэшируется на 30 Гц для снижения лагов.
+-- v4.7.52: Triggerbot работает независимо от Aim; радиус не ограничивается FOV, а aim-only фильтры применяются только при включённом Aim. Сканирование целей ограничено 30 Гц для снижения лагов.
 -- v4.7.51: AIM ANTI-SNAPBACK (CAMERA CONTINUITY) + INSTANT TRIGGERBOT AUTO STOP — исправлены два критических бага: (1) Aim Assist больше НЕ откидывает прицел назад в старую точку после смерти цели или её выхода из FOV в играх с кастомной камерой (Bloxstrike, Strike Force, ACS и др.): добавлен движок непрерывности камеры NX.camPreStep/camPostStep, который автоматически распознаёт перезапись camera.CFrame контроллером игры и плавно сохраняет накопленный безкреновый (yaw/pitch) сдвиг камеры без потери управления пальцем/мышью и без вмешательства в стандартный CameraModule, а также очищает rcsRef при потере цели; (2) Triggerbot (Auto) больше НЕ продолжает стрелять после смерти цели или её выхода из поля зрения: в TB.sendUiCombo и TB.sendGui при отпускании добавлено полное LIFO-завершение всех нажатых подканалов (SendMouseButtonEvent(false) -> SendTouchEvent(2) -> MouseButton1Up / InputEnded + UIS.InputEnded / UIS.TouchEnded для синтетического InputObject, чтобы игры, слушающие отпускание на UserInputService, останавливали огонь мгновенно за 0 мс!), устранён 3-сторонний конфликт одновременного ввода G+T+M (M не дублирует живой G), TB.GRACE_HOLD обнулён и TB.step освобождает огонь немедленно при target == nil во всех режимах + выполняется ПОСЛЕ обновления камеры и pickTarget, а RIG.alive теперь проверяет кастомные атрибуты здоровья/смерти/ragdoll на модели и Player даже при наличии Humanoid.
 -- v4.7.50: REAL MULTI-CHANNEL MOBILE UI PRESS ENGINE (BLOXSTRIKE / STRIKE FORCE / ALL ANDROID & IOS EXECUTORS) — исправлено несрабатывание круга Triggerbot на мобильных кнопках выстрела в Bloxstrike, Strike Force и любых FPS-играх: (1) устранён фундаментальный баг одиночного канала (раньше либо firesignal, либо SendTouchEvent молча возвращал true и блокировал остальные каналы): введён TB.sendUiCombo для UI-кнопок/панелей на телефоне, который без взаимной блокировки объединяет: прямой вызов живых подключений через getconnections (conn:Fire / conn.Function) + firesignal по кнопке и её интерактивному родителю/потомку (MouseButton1Down, InputBegan с полным InputObject-прокси + одноразовые TouchTap/Activated/MouseButton1Click ТОЛЬКО при down, никогда при release), нативный SendTouchEvent(TOUCH_ID=9) строго в точку кнопки И нативный SendMouseButtonEvent(tx, ty, 0, down, game, 0) БЕЗ SendMouseMoveEvent на кнопках без прямого MouseButton1Down (на Android/iOS-экзекьюторах, где SendTouchEvent не прожимает GuiButton/ContextActionGui, именно он пробивает кнопку на уровне движка при gameProcessedEvent=true -> камера свободна!); (2) в TB.findButtonAt добавлен 4-й уровень (любой компактный видимый ImageLabel/Frame HUD-элемент 22..220 px прямо под центром круга — теперь ловятся даже безымянные UIS.TouchStarted-кнопки с Active=false); (3) защита TB.toRawPoint от увода тапа из-за бокового выреза DeviceSafeInsets (если вычисленная точка дальше радиуса круга — жмём ровно в визуальный центр круга); (4) подробная диагностика каналов (ui:G+T+M) в статусе и Test fire signal.
 -- v4.7.49: MOBILE FPS BUTTON TRIGGERBOT FIX (BLOXSTRIKE / STRIKE FORCE / CONTEXTACTIONGUI / CUSTOM HUD) — исправлено несрабатывание круга Triggerbot на мобильных кнопках выстрела в Bloxstrike, Strike Force и аналогичных FPS-шутерах (при 100% сохранении свободной камеры на телефоне): (1) на UI-кнопках/сенсорных панелях на телефоне в Auto приоритет №1 переведён на нативный VirtualInputManager:SendTouchEvent(TOUCH_ID=9) строго внутрь кнопки (реальный C++ InputObject, gameProcessedEvent=true -> камера свободна, срабатывают Bloxstrike, Strike Force, ContextActionGui, InputBegan, MouseButton1Down, Activated, TouchTap, UIS.TouchStarted; раньше firesignal с фейковой таблицей возвращал true впустую и блокировал SendTouchEvent!); (2) в TB.sendTool(down, forAuto) добавлена проверка подключений tool.Activated (пустые Tool-маркеры в Bloxstrike/Strike Force больше не перехватывают выстрел!); (3) добавлена точная калибровка TB.getInsetDelta() через EnkaisyProbe (устранён двойной сдвиг GuiInset на 36–58 px мимо кнопки на Android/iOS с вырезом, плюс сохранение точной точки круга внутри кнопки в TB.toRawPoint); (4) многофакторный скоринг в TB.findButtonAt (компактная кнопка огня всегда побеждает большую зону поворота камеры, поддержка глубоко вложенных GuiButton и кастомных ImageLabel/Frame кнопок огня + геометрический fallback при нестандартных ScreenInsets); (5) полноценный InputObject-прокси в TB._makeInput (KeyCode, Delta, IsA, GetPropertyChangedSignal с сигналом End при отпускании) и усиленный мобильно-безопасный Hybrid; (6) улучшенный Auto-snap Fire btn с фильтром исключений (reload/jump/crouch/scope/ads/knife/grenade).
@@ -5506,6 +5506,9 @@ function TB.detectTarget()
 	end
 	local aimMdl = ctx.getAimTarget and ctx.getAimTarget() or nil
 	local lockedMdl = ctx.getLockedModel and ctx.getLockedModel() or nil
+	-- Aim-specific filters apply only while Aim itself is enabled; Triggerbot remains standalone otherwise.
+	local onlyAim = AIMCFG.Enabled and AIMCFG.TbOnlyAim
+	local onlyLocked = AIMCFG.Enabled and AIMCFG.TbOnlyLocked
 	local function modelAllowed(mdl)
 		if ctx.isAllowedTarget then return ctx.isAllowedTarget(mdl) == true end
 		return ctx.getTargetPart(mdl) ~= nil
@@ -5514,8 +5517,8 @@ function TB.detectTarget()
 	if tick < (TB.detectNextAt or 0) then
 		local cached = TB.detectCached
 		if cached and TB.validModel(cached)
-			and (not AIMCFG.TbOnlyAim or cached == aimMdl)
-			and (not AIMCFG.TbOnlyLocked or cached == lockedMdl)
+			and (not onlyAim or cached == aimMdl)
+			and (not onlyLocked or cached == lockedMdl)
 			and modelAllowed(cached) then
 			return cached
 		end
@@ -5526,8 +5529,8 @@ function TB.detectTarget()
 		TB.detectCached = mdl
 		return mdl
 	end
-	if AIMCFG.TbOnlyAim and aimMdl == nil then return finish(nil) end
-	if AIMCFG.TbOnlyLocked and lockedMdl == nil then return finish(nil) end
+	if onlyAim and aimMdl == nil then return finish(nil) end
+	if onlyLocked and lockedMdl == nil then return finish(nil) end
 
 	local maxDist = (AIMCFG.TbMaxDist and AIMCFG.TbMaxDist > 0) and math.min(AIMCFG.TbMaxDist, AIMCFG.MaxDistance) or AIMCFG.MaxDistance
 	local ray = cam:ViewportPointToRay(ctx.SP.aim.X, ctx.SP.aim.Y)
@@ -5557,8 +5560,8 @@ function TB.detectTarget()
 		local mdl = ctx.humModel(inst)
 		if mdl then
 			local allowedMdl = modelAllowed(mdl)
-			local aimOk = (not AIMCFG.TbOnlyAim) or (mdl == aimMdl)
-			local lockOk = (not AIMCFG.TbOnlyLocked) or (mdl == lockedMdl)
+			local aimOk = (not onlyAim) or (mdl == aimMdl)
+			local lockOk = (not onlyLocked) or (mdl == lockedMdl)
 			if TB.validModel(mdl) and allowedMdl and aimOk and lockOk then
 				if TB.partAllowed(inst) then
 					return finish(mdl)
@@ -5602,8 +5605,8 @@ function TB.detectTarget()
 		local camPos = cam.CFrame.Position
 		ctx.eachTarget(function(mdl)
 			if not TB.validModel(mdl) or not modelAllowed(mdl) then return end
-			if AIMCFG.TbOnlyAim and mdl ~= aimMdl then return end
-			if AIMCFG.TbOnlyLocked and mdl ~= lockedMdl then return end
+			if onlyAim and mdl ~= aimMdl then return end
+			if onlyLocked and mdl ~= lockedMdl then return end
 			local mainPart = ctx.getTargetPart(mdl)
 			if not (mainPart and mainPart:IsDescendantOf(Workspace)) then return end
 			if (mainPart.Position - camPos).Magnitude > maxDist then return end

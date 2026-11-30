@@ -66,7 +66,9 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
         self.assertIn('if targetGone or AIMCFG.TbMode == "Hold" or target == nil then', step)
         det = self.src.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
         self.assertNotIn("fovCap", det, "Trigger radius must remain independent from the visual FOV circle")
-        self.assertIn("AIMCFG.TbOnlyAim and mdl ~= aimMdl", det, "Only Aim must filter to the actual aimed target")
+        self.assertIn("local onlyAim = AIMCFG.Enabled and AIMCFG.TbOnlyAim", det)
+        self.assertIn("local onlyLocked = AIMCFG.Enabled and AIMCFG.TbOnlyLocked", det)
+        self.assertIn("onlyAim and mdl ~= aimMdl", det, "Only Aim must filter to the actual aimed target when Aim is on")
 
 
 if __name__ == "__main__":
