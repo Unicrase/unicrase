@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.42: ИСПРАВЛЕН НЕВИДИМЫЙ КРУГ FOV + УНИВЕРСАЛЬНАЯ РАБОТА КРУГА ТРИГГЕРБОТА НА ВСЕХ ПОВЕРХНОСТЯХ: (1) FOV круг: drawOverlay() теперь синхронизирует видимость, позицию, радиус и экран в IRTERCore:UpdateState(...) и вызывает IRTERCore:Render(dt) без задержки кадра, а при неготовом экране (not updateSpace()) скрывает состояние в IRTERCore — круг FOV снова гарантированно виден во всех 3 режимах (TopOverlay / InGameUI / InWorld3D); (2) Триггербот на всех поверхностях: добавлен точный расчёт центра круга TB.getPadCenter() (по реальному AbsolutePosition/AbsoluteSize), 9-точечный поиск целей под кругом с проверкой с/без GuiInset, поддержкой не только GuiButton, но и активных Frame/ImageLabel сенсорных панелей и отсечением полноэкранных прозрачных перекрытий; TB.sendGui() поддерживает MouseButton1Down/Up и InputBegan/InputEnded без двойного срабатывания и корректно проваливается к VirtualInputManager (Touch/Mouse по найденной точке поверхности) и Tool; TB.detectTarget() расширен до 8 шагов, пропускает полупрозрачные неколлизионные поверхности/аксессуары/трупы и учитывает выключенный WallCheck; в InWorld3D круги FOV и триггера с якорем Character смещаются чуть перед персонажем к камере, чтобы не перекрываться собственным торсом.
 -- v4.7.41: КАЧЕСТВО МЕНЮ И КНОПОК + ПОЛНЫЙ АУДИТ СТАБИЛЬНОСТИ: (1) Кнопки и интерфейс: исправлен критический баг button() с неопределёнными TWEEN/spring/isPulsing (теперь объявлены в GLB.TWEEN / GLB.spring / GLB.isPulsing — пружинный отклик работает без ошибок на каждой кнопке), исправлен баг hoverable (уважает пользовательскую прозрачность контура btnStrokeT), обычные и danger-кнопки получили полноценный hover/press фон и подсветку, primary-кнопки и шапка — мягкий световой градиент и верхнюю акцентную линию, Skin.iconButton (Min/Max/Close) — фоновый ховер (красный для Close) и пружинный отклик, Skin.field — акцентную обводку при фокусе, makeSwitch — тонкий контур дорожки, toggleCard — левый индикатор активности ON, Keybinds — точные бейджи TOP/UI/3D для режимов круга; (2) Стабильность и функциональность: исправлен баг fullReset() (сохраняется маркер AIMCFG.Rpx = true и сбрасываются TB/IRTERCore/KB/UIPlus), TB.findButtonAt() исключает все 4 ScreenGui из IRTERCore, панель настройки круга TB.bar поднимается поверх круга в режиме перетаскивания, TB.testSignal() защищён проверкой alive и показывает канал в UIPlus.toast, добавлены nil-проверки Team.TeamColor.
 -- v4.7.40: IRTERCore ДЛЯ КРУГА ТРИГГЕРБОТА (TopOverlay / InGameUI / InWorld3D): контроллер IRTERCore теперь управляет не только FOV-кругом, но и кругом выстрела триггербота (TB.pad) в одном цикле RunService.RenderStepped без дубликатов и наложений. Добавлены методы IRTERCore:SetTriggerMode(mode), IRTERCore:GetTriggerMode(), IRTERCore:CycleTriggerMode(), IRTERCore:SetTriggerDisplayOrder(order), IRTERCore:SetTriggerWorldAnchor(anchor), IRTERCore:SetTriggerWorldPoint(pos), IRTERCore:SetAllModes(mode), а в Aim → TRIGGERBOT — FIRE CIRCLE вынесены настройки: Trigger display mode (TopOverlay / InGameUI / InWorld3D), Trigger UI order (-100…200), Trigger 3D anchor (Character / Camera / WorldPoint), Trigger 3D dist (st), Trigger 3D scale, кнопка Pin trigger 3D circle и строка статуса слоя; в Keybinds добавлен быстрый переключатель Trigger Mode.
 -- v4.7.39: УЛУЧШЕНИЕ ИНТЕРФЕЙСА (UIPlus): (1) интерактивные бейджи быстрого переключения ESP / AIM / TB прямо в шапке окна (включение в одно касание с зелёным индикатором C.On и подсветкой рамки, без наложения даже при минимальной ширине 440 px); (2) система плавных всплывающих уведомлений UIPlus.toast (показывает смену режима IRTERCore, быстрые переключения из шапки и панели KEYBINDS, не перехватывая клики); (3) кнопка мгновенной очистки «×» внутри строки поиска (удобно на телефоне); (4) боковая панель с акцентной левой полосой активной вкладки и зелёными индикаторами активных разделов (ESP / Aim / FOV / Hitbox); (5) живая статусная точка на свёрнутой кнопке-логотипе, разделитель и сводка активных модулей в шапке страницы; (6) тактильный отклик ползунков (подсвечиваемая пилюля значения + увеличение бегунка при перетаскивании) и тонкие контуры у пилюль cycleCard.
@@ -111,7 +112,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.41" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.42" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -3358,7 +3359,7 @@ end
 TB = {
 	moving = false, pressing = false, seenAt = nil, lostAt = nil,
 	pressedAt = 0, releasedAt = 0, lastHitAt = 0, lastStatusT = 0,
-	pressedPos = nil, heldBtn = nil, activeChannel = nil, mouseSub = nil,
+	pressedPos = nil, heldBtn = nil, heldGuiMode = nil, activeChannel = nil, mouseSub = nil,
 	lastTarget = nil, locked = false, shots = 0, lastMode = "idle", warned = false,
 	vimTried = false, vim = nil, conns = {}, rayParams = nil,
 	GRACE_HOLD = 0.045, GRACE_DELAY = 0.03, TOUCH_ID = 97,
@@ -3389,59 +3390,204 @@ function TB.isGuiVisible(obj)
 	return false
 end
 
+-- Точный экранный центр визуального круга триггербота (учитывает реальный AbsolutePosition/AbsoluteSize)
+function TB.getPadCenter()
+	local pad = TB.pad
+	if pad and pad.Parent and pad.Visible then
+		local sz = pad.AbsoluteSize
+		if sz and sz.X >= 2 and sz.Y >= 2 then
+			local pos = pad.AbsolutePosition
+			if pos then
+				return math.floor(pos.X + sz.X * 0.5 + 0.5), math.floor(pos.Y + sz.Y * 0.5 + 0.5)
+			end
+		end
+	end
+	local ctx = TB.ctx
+	local parentGui = (pad and pad.Parent and pad.Parent:IsA("ScreenGui")) and pad.Parent or nil
+	local vp = (parentGui and parentGui.AbsoluteSize and parentGui.AbsoluteSize.X >= 2 and parentGui.AbsoluteSize)
+		or (ctx and ctx.SP and ctx.SP.vp)
+		or V2(1280, 720)
+	return math.floor(vp.X * AIMCFG.TbPadX + 0.5), math.floor(vp.Y * AIMCFG.TbPadY + 0.5)
+end
+
+local function tbHasConn(sig)
+	if type(getconnections) ~= "function" or not sig then return nil end
+	local okC, list = pcall(getconnections, sig)
+	if okC and type(list) == "table" then return #list > 0 end
+	return nil
+end
+
+local function tbMakeInput(stateEnum, cx, cy)
+	return {
+		UserInputType = UIS.TouchEnabled and Enum.UserInputType.Touch or Enum.UserInputType.MouseButton1,
+		UserInputState = stateEnum,
+		Position = Vector3.new(cx or 0, cy or 0, 0),
+	}
+end
+
 function TB.findButtonAt(cx, cy)
 	local pg = LP:FindFirstChildOfClass("PlayerGui")
 	if not pg then return nil end
 	local okI, inset = pcall(function() return game:GetService("GuiService"):GetGuiInset() end)
 	local ix = (okI and typeof(inset) == "Vector2") and inset.X or 0
 	local iy = (okI and typeof(inset) == "Vector2") and inset.Y or 0
-	local r = math.max(4, math.floor((AIMCFG.TbPadSize or 76) * 0.16 + 0.5))
-	-- Сэмплируем центр и 4 точки внутри круга (полезно для полых кнопок выстрела)
-	local pts = {{0, 0}, {r, 0}, {-r, 0}, {0, r}, {0, -r}}
-	for _, off in ipairs(pts) do
-		local ok, list = pcall(function() return pg:GetGuiObjectsAtPosition(cx + off[1] - ix, cy + off[2] - iy) end)
-		if ok and type(list) == "table" then
-			for _, obj in list do
-				local btn = obj:IsA("GuiButton") and obj or obj:FindFirstAncestorWhichIsA("GuiButton")
-				if btn and TB.isGuiVisible(btn) then
-					local sg = btn:FindFirstAncestorWhichIsA("ScreenGui")
-					local ownIrter = sg and IRTERCore and (sg == IRTERCore.topGui or sg == IRTERCore.inGameGui or sg == IRTERCore.tbTopGui or sg == IRTERCore.tbInGameGui)
-					local own = sg and (sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or (KB and sg == KB.gui) or ownIrter or sg.Name == "EnkaisyProbe")
-					if not own then return btn end
+	local vp = (TB.ctx and TB.ctx.SP and TB.ctx.SP.vp) or V2(1280, 720)
+	local d = math.clamp(tonumber(AIMCFG.TbPadSize) or 76, 24, 220)
+	local r1 = math.max(4, math.floor(d * 0.22 + 0.5))
+	local r2 = math.max(6, math.floor(d * 0.36 + 0.5))
+	local function isOwn(obj)
+		local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
+		if not sg then return false end
+		local ownIrter = IRTERCore and (sg == IRTERCore.topGui or sg == IRTERCore.inGameGui or sg == IRTERCore.tbTopGui or sg == IRTERCore.tbInGameGui)
+		return sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or (KB and sg == KB.gui) or ownIrter or sg.Name == "EnkaisyProbe"
+	end
+	-- 9 точек по всей площади круга: центр, внутренний крест и внешняя диагональ
+	local pts = {
+		{0, 0},
+		{r1, 0}, {-r1, 0}, {0, r1}, {0, -r1},
+		{r2, r2}, {-r2, r2}, {r2, -r2}, {-r2, -r2},
+	}
+	-- Проверяем оба пространства координат: с вычетом GuiInset (стандарт PlayerGui) и без него (IgnoreGuiInset / мобильные оверлеи)
+	local bases = (ix ~= 0 or iy ~= 0) and {{cx - ix, cy - iy}, {cx, cy}} or {{cx, cy}}
+	local fallbackObj, fallbackX, fallbackY = nil, nil, nil
+	for _, base in ipairs(bases) do
+		for _, off in ipairs(pts) do
+			local qx, qy = base[1] + off[1], base[2] + off[2]
+			local ok, list = pcall(function() return pg:GetGuiObjectsAtPosition(qx, qy) end)
+			if ok and type(list) == "table" then
+				for _, obj in list do
+					if obj:IsA("GuiObject") and TB.isGuiVisible(obj) and not isOwn(obj) then
+						local btn = obj:IsA("GuiButton") and obj or obj:FindFirstAncestorWhichIsA("GuiButton")
+						if btn and TB.isGuiVisible(btn) and not isOwn(btn) then
+							local sz = btn.AbsoluteSize
+							local fullScreen = sz and vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
+							if not fullScreen then
+								return btn, cx + off[1], cy + off[2]
+							end
+						elseif not fallbackObj then
+							-- Поддержка сенсорных Frame / ImageLabel / TextLabel панелей (Active или со слушателем InputBegan)
+							local sz = obj.AbsoluteSize
+							local fullScreen = sz and vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
+							if not fullScreen then
+								local hasInp = false
+								local okS, sig = pcall(function() return obj.InputBegan end)
+								if okS and tbHasConn(sig) == true then hasInp = true end
+								if hasInp or obj.Active == true then
+									fallbackObj, fallbackX, fallbackY = obj, cx + off[1], cy + off[2]
+								end
+							end
+						end
+					end
 				end
 			end
 		end
 	end
-	return nil
+	return fallbackObj, fallbackX, fallbackY
 end
 
-function TB.sendGui(down, cx, cy)
+function TB.sendGui(down, cx, cy, forAuto)
 	local fs = type(firesignal) == "function" and firesignal or nil
 	if not fs then return false end
-	local btn = down and TB.findButtonAt(cx, cy) or (TB.heldBtn and TB.heldBtn.Parent and TB.heldBtn or TB.findButtonAt(cx, cy))
+	local btn, hx, hy
+	if down then
+		btn, hx, hy = TB.findButtonAt(cx, cy)
+	else
+		btn = (TB.heldBtn and TB.heldBtn.Parent) and TB.heldBtn or TB.findButtonAt(cx, cy)
+	end
 	if not btn then
-		if not down then TB.heldBtn = nil end
+		if not down then TB.heldBtn, TB.heldGuiMode = nil, nil end
 		return false
 	end
+	local fx, fy = hx or cx, hy or cy
 	if down then
-		-- Если доступен getconnections, убеждаемся, что у кнопки реально есть слушатели MouseButton1Down:
-		-- иначе Auto не «провалится» в пустой сигнал, а перейдёт к Touch / Mouse / Tool.
-		if type(getconnections) == "function" then
-			local okC, list = pcall(getconnections, btn.MouseButton1Down)
-			if okC and type(list) == "table" and #list == 0 then
+		local isBtn = btn:IsA("GuiButton")
+		local hasGC = type(getconnections) == "function"
+		if hasGC then
+			local m1Down = isBtn and (tbHasConn(btn.MouseButton1Down) == true) or false
+			local inpBegan = false
+			do
+				local okS, sig = pcall(function() return btn.InputBegan end)
+				if okS and tbHasConn(sig) == true then inpBegan = true end
+			end
+			-- Если кнопка слушает только Click/Activated или глобальный Touch — возвращаем false,
+			-- чтобы Auto передал нативное касание/клик через VirtualInputManager (он срабатывает на всех поверхностях).
+			if not (m1Down or inpBegan) then
+				return false
+			end
+			local fired = false
+			local mode = {m1 = false, inp = false}
+			if m1Down then
+				local ok = pcall(fs, btn.MouseButton1Down)
+				if ok then fired, mode.m1 = true, true end
+			end
+			if inpBegan then
+				local okS, sig = pcall(function() return btn.InputBegan end)
+				if okS and sig then
+					local ok = pcall(fs, sig, tbMakeInput(Enum.UserInputState.Begin, fx, fy))
+					if ok then fired, mode.inp = true, true end
+				end
+			end
+			if fired then
+				TB.heldBtn = btn
+				TB.heldGuiMode = mode
+				return true
+			end
+			return false
+		else
+			-- Без getconnections в режиме Auto отдаём приоритет VirtualInputManager (он нажимает любые UI/3D поверхности),
+			-- а в ручном режиме Gui (или при отсутствии VIM) пробуем firesignal напрямую.
+			if forAuto and TB.getVim() ~= nil then
+				return false
+			end
+			if isBtn then
+				TB.heldBtn = btn
+				TB.heldGuiMode = {m1 = true, inp = false}
+				local ok = pcall(fs, btn.MouseButton1Down)
+				if not ok then TB.heldBtn, TB.heldGuiMode = nil, nil end
+				return ok
+			else
+				local okS, sig = pcall(function() return btn.InputBegan end)
+				if okS and sig then
+					TB.heldBtn = btn
+					TB.heldGuiMode = {m1 = false, inp = true}
+					local ok = pcall(fs, sig, tbMakeInput(Enum.UserInputState.Begin, fx, fy))
+					if not ok then TB.heldBtn, TB.heldGuiMode = nil, nil end
+					return ok
+				end
 				return false
 			end
 		end
-		TB.heldBtn = btn
-		local ok = pcall(fs, btn.MouseButton1Down)
-		if not ok then TB.heldBtn = nil end
-		return ok
 	else
-		-- При отпускании шлём ТОЛЬКО MouseButton1Up: лишние Click/Activated вызывают
-		-- дополнительный выстрел уже после смерти цели или снова включают автоогонь.
-		TB.heldBtn = nil
-		local ok = pcall(fs, btn.MouseButton1Up)
-		return ok
+		-- При отпускании шлём ТОЛЬКО парный сигнал завершения (MouseButton1Up / InputEnded):
+		-- лишний клик вызывает дополнительный выстрел уже после смерти цели.
+		local mode = TB.heldGuiMode
+		TB.heldBtn, TB.heldGuiMode = nil, nil
+		if mode then
+			local okAny = false
+			if mode.m1 then
+				local ok = pcall(fs, btn.MouseButton1Up)
+				if ok then okAny = true end
+			end
+			if mode.inp then
+				local okS, sig = pcall(function() return btn.InputEnded end)
+				if okS and sig then
+					local ok = pcall(fs, sig, tbMakeInput(Enum.UserInputState.End, fx, fy))
+					if ok then okAny = true end
+				end
+			end
+			return okAny
+		end
+		if btn:IsA("GuiButton") then
+			local ok = pcall(fs, btn.MouseButton1Up)
+			return ok
+		else
+			local okS, sig = pcall(function() return btn.InputEnded end)
+			if okS and sig then
+				local ok = pcall(fs, sig, tbMakeInput(Enum.UserInputState.End, fx, fy))
+				return ok
+			end
+			return false
+		end
 	end
 end
 
@@ -3522,20 +3668,28 @@ function TB.sendSignal(down, cx, cy)
 		if TB.sendMouse(true, cx, cy) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
 		return false
 	elseif m == "Gui" then
-		if TB.sendGui(true, cx, cy) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+		if TB.sendGui(true, cx, cy, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
 		return false
 	elseif m == "Tool" then
 		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 		return false
 	end
-	-- Auto: сначала кнопка под кругом (firesignal), иначе виртуальное касание/клик по координатам круга, иначе Tool
-	if TB.sendGui(true, cx, cy) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+	-- Auto:
+	-- 1) Если под кругом есть интерактивная кнопка/поверхность с подтверждёнными слушателями -> firesignal;
+	-- 2) Иначе нативное нажатие VirtualInputManager (Touch/Mouse — работает на любых UI, CoreGui, TouchGui, SurfaceGui и 3D-поверхностях);
+	-- 3) Фоллбэк: прямой firesignal (без getconnections) и Tool:Activate().
+	if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
+	local _, hx, hy = TB.findButtonAt(cx, cy)
+	local tx, ty = hx or cx, hy or cy
+	if hx and hy then TB.pressedPos = V2(tx, ty) end
 	if UIS.TouchEnabled then
-		if TB.sendTouch(true, cx, cy) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
-		if TB.sendMouse(true, cx, cy) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
+		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
+		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
 	else
-		if TB.sendMouse(true, cx, cy) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
+		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
+		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
 	end
+	if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
 	if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
 	TB.activeChannel, TB.lastMode = nil, "visual"
 	return false
@@ -3560,10 +3714,7 @@ function TB.release(now)
 end
 
 function TB.testSignal()
-	local ctx = TB.ctx
-	local vp = (ctx and ctx.SP and ctx.SP.vp) or V2(1280, 720)
-	local cx = math.floor(vp.X * AIMCFG.TbPadX + 0.5)
-	local cy = math.floor(vp.Y * AIMCFG.TbPadY + 0.5)
+	local cx, cy = TB.getPadCenter()
 	TB.release()
 	TB.press(cx, cy, os.clock())
 	TB.drawPad()
@@ -3680,8 +3831,8 @@ function TB.detectTarget()
 	local origin = ray.Origin
 	local rem = AIMCFG.MaxDistance
 
-	-- Многопроходный Raycast (до 4 шагов): пропускаем невидимые/неколлидирующие части,
-	-- аксессуары без коллизии и мёртвые тела, но НЕ стреляем сквозь твёрдые стены.
+	-- Многопроходный Raycast (до 8 шагов): пропускаем полупрозрачные/неколлизионные поверхности,
+	-- аксессуары, 3D-круги IRTERCore и мёртвые тела; при WallCheck = On не стреляем сквозь твёрдые стены.
 	local rp = TB.rayParams
 	if not rp then
 		rp = RaycastParams.new()
@@ -3690,9 +3841,11 @@ function TB.detectTarget()
 		TB.rayParams = rp
 	end
 	local ignore = LP.Character and {LP.Character} or {}
+	if IRTERCore and IRTERCore.worldPart then table.insert(ignore, IRTERCore.worldPart) end
+	if IRTERCore and IRTERCore.tbWorldPart then table.insert(ignore, IRTERCore.tbWorldPart) end
 	rp.FilterDescendantsInstances = ignore
 
-	for _ = 1, 4 do
+	for _ = 1, 8 do
 		if rem <= 1 then break end
 		local hit = Workspace:Raycast(origin, dir * rem, rp)
 		if not hit or not hit.Instance then break end
@@ -3713,8 +3866,9 @@ function TB.detectTarget()
 				break
 			end
 		else
-			local isGhost = (inst:IsA("BasePart") and not inst.CanCollide and inst.Transparency >= 0.95)
-				or (inst.Parent and inst.Parent:IsA("Accessory") and not inst.CanCollide)
+			local isGhost = (not AIMCFG.WallCheck)
+				or (inst:IsA("BasePart") and not inst.CanCollide and inst.Transparency >= 0.5)
+				or (inst:IsA("BasePart") and not inst.CanCollide and inst:FindFirstAncestorOfClass("Accessory") ~= nil)
 			if isGhost then
 				table.insert(ignore, inst)
 				rp.FilterDescendantsInstances = ignore
@@ -3728,6 +3882,7 @@ function TB.detectTarget()
 
 	-- Допуск вокруг прицела: проверяем и приоритетную часть, и основные части тела (голова + торс)
 	local rad = AIMCFG.TbRadius
+	if not AIMCFG.WallCheck and rad < 14 then rad = 14 end
 	if rad > 0 then
 		local found, bestD = nil, rad
 		local camPos = cam.CFrame.Position
@@ -3742,7 +3897,7 @@ function TB.detectTarget()
 				local sp, vis = cam:WorldToViewportPoint(part.Position)
 				if not vis then return end
 				local sd = (V2(sp.X, sp.Y) - ctx.SP.aim).Magnitude
-				if sd <= bestD and ctx.isVisible(mdl, part) then
+				if sd <= bestD and ((not AIMCFG.WallCheck) or ctx.isVisible(mdl, part)) then
 					bestD, found = sd, mdl
 				end
 			end
@@ -3774,9 +3929,7 @@ function TB.step(now)
 		return
 	end
 	local target = TB.detectTarget()
-	local vp = ctx.SP.vp
-	local cx = math.floor(vp.X * AIMCFG.TbPadX + 0.5)
-	local cy = math.floor(vp.Y * AIMCFG.TbPadY + 0.5)
+	local cx, cy = TB.getPadCenter()
 	if target ~= nil then
 		TB.lastTarget = target
 		TB.lostAt = nil
@@ -3834,7 +3987,7 @@ function TB.init(ctx)
 		Name = "EnkaisyTriggerPad", Size = O(AIMCFG.TbPadSize, AIMCFG.TbPadSize),
 		AnchorPoint = V2(0.5, 0.5), Position = S(AIMCFG.TbPadX, AIMCFG.TbPadY),
 		BackgroundColor3 = Color3.fromRGB(255, 195, 65), BackgroundTransparency = 0.84,
-		Visible = false, Active = false, ZIndex = 4,
+		Visible = false, Active = false, Selectable = false, ZIndex = 4,
 	}, og)
 	new("UICorner", {CornerRadius = UDim.new(1, 0)}, pad)
 	TB.padStroke = stroke(pad, Color3.fromRGB(255, 195, 65), 0.1, 2)
@@ -3924,7 +4077,7 @@ function TB.stop()
 	TB.release()
 	TB.moving = false
 	TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked = nil, nil, nil, false
-	TB.heldBtn, TB.activeChannel, TB.mouseSub = nil, nil, nil
+	TB.heldBtn, TB.heldGuiMode, TB.activeChannel, TB.mouseSub = nil, nil, nil, nil
 	if IRTERCore and IRTERCore.UnbindTrigger then
 		pcall(function() IRTERCore:UnbindTrigger() end)
 	end
@@ -4897,7 +5050,9 @@ function IRTERCore:Render(_dt)
 		local ch = LP.Character
 		local root = ch and (ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChild("Head") or ch.PrimaryPart)
 		if root and root:IsA("BasePart") then
-			pos = root.Position
+			local toCam = cam.CFrame.Position - root.Position
+			local off = toCam.Magnitude > 0.2 and toCam.Unit * 1.6 or Vector3.new(0, 0, 0)
+			pos = root.Position + off
 		else
 			pos = cam.CFrame.Position + cam.CFrame.LookVector * dist
 		end
@@ -5283,7 +5438,10 @@ function IRTERCore:RenderTrigger(_dt)
 		local ch = LP.Character
 		local root = ch and (ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChild("Head") or ch.PrimaryPart)
 		if root and root:IsA("BasePart") then
-			pos = root.Position + Vector3.new(0, 0.4, 0)
+			local basePos = root.Position + Vector3.new(0, 0.4, 0)
+			local toCam = cam.CFrame.Position - basePos
+			local off = toCam.Magnitude > 0.2 and toCam.Unit * 1.4 or Vector3.new(0, 0, 0)
+			pos = basePos + off
 		else
 			pos = cam.CFrame.Position + cam.CFrame.LookVector * dist
 		end
@@ -6635,12 +6793,16 @@ local function buildAim(page, api)
 	local function drawOverlay(now)
 		local v = SP.vp
 		local showCircle = editing or (A.Enabled and A.ShowFOV) or now < testUntil or (previewFov and A.ShowFOV)
-		setp(fov, "Visible", showCircle)
-		if showCircle then
-			-- квадрат в пикселях: ширина всегда равна высоте, при любом разрешении и соотношении сторон
-			local d = math.max(4, 2 * SP.fov)
-			setp(fov, "Size", O(d, d))
-			setp(fov, "Position", S(SP.circle.X / v.X, SP.circle.Y / v.Y))
+		if IRTERCore.inited then
+			IRTERCore:UpdateState(showCircle, SP.circle, SP.fov, v)
+		else
+			setp(fov, "Visible", showCircle)
+			if showCircle then
+				-- квадрат в пикселях: ширина всегда равна высоте, при любом разрешении и соотношении сторон
+				local d = math.max(4, 2 * SP.fov)
+				setp(fov, "Size", O(d, d))
+				setp(fov, "Position", S(SP.circle.X / v.X, SP.circle.Y / v.Y))
+			end
 		end
 		local showMark = editing or (A.Enabled and A.ShowFOV and not A.CircleFollow) or now < testUntil
 		aimMark.Visible = showMark
@@ -7462,6 +7624,7 @@ local function buildAim(page, api)
 		end
 
 		if not updateSpace() then -- экран ещё не готов (0×0 при старте/повороте)
+			if IRTERCore.inited then IRTERCore:UpdateState(false) IRTERCore:Render(0) end
 			fov.Visible, aimMark.Visible, currentTarget = false, false, nil
 			return
 		end
@@ -7537,6 +7700,7 @@ local function buildAim(page, api)
 		end
 		if IRTERCore.inited then
 			IRTERCore:UpdateState(nil, nil, nil, nil, circleCol)
+			IRTERCore:Render(dt)
 		else
 			setp(fovStroke, "Thickness", A.CircleThick)
 			setp(fovStroke, "Transparency", A.FovAlpha)
