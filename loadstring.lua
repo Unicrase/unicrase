@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.54: Исправлены ложные цели на моделях окружения: фильтрация предков Map/Walls/Props/Buildings и более строгая проверка generic-tag моделей перед Aim/ESP.
 -- v4.7.53: В Players добавлены per-player флаги Aim / Triggerbot / WH (Auto/On/Off) и multi-select с массовым применением к выбранным игрокам.
 -- v4.7.52: Triggerbot работает независимо от Aim; радиус не ограничивается FOV, а aim-only фильтры применяются только при включённом Aim. Сканирование целей ограничено 30 Гц для снижения лагов.
 -- v4.7.51: AIM ANTI-SNAPBACK (CAMERA CONTINUITY) + INSTANT TRIGGERBOT AUTO STOP — исправлены два критических бага: (1) Aim Assist больше НЕ откидывает прицел назад в старую точку после смерти цели или её выхода из FOV в играх с кастомной камерой (Bloxstrike, Strike Force, ACS и др.): добавлен движок непрерывности камеры NX.camPreStep/camPostStep, который автоматически распознаёт перезапись camera.CFrame контроллером игры и плавно сохраняет накопленный безкреновый (yaw/pitch) сдвиг камеры без потери управления пальцем/мышью и без вмешательства в стандартный CameraModule, а также очищает rcsRef при потере цели; (2) Triggerbot (Auto) больше НЕ продолжает стрелять после смерти цели или её выхода из поля зрения: в TB.sendUiCombo и TB.sendGui при отпускании добавлено полное LIFO-завершение всех нажатых подканалов (SendMouseButtonEvent(false) -> SendTouchEvent(2) -> MouseButton1Up / InputEnded + UIS.InputEnded / UIS.TouchEnded для синтетического InputObject, чтобы игры, слушающие отпускание на UserInputService, останавливали огонь мгновенно за 0 мс!), устранён 3-сторонний конфликт одновременного ввода G+T+M (M не дублирует живой G), TB.GRACE_HOLD обнулён и TB.step освобождает огонь немедленно при target == nil во всех режимах + выполняется ПОСЛЕ обновления камеры и pickTarget, а RIG.alive теперь проверяет кастомные атрибуты здоровья/смерти/ragdoll на модели и Player даже при наличии Humanoid.
@@ -123,7 +124,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.53" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.54" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -2907,7 +2908,14 @@ function RIG.isMapLike(m)
     if not m or not m:IsA("Model") or m == Workspace then return true end
     if m:IsA("Accessory") or m:IsA("Tool") then return true end
     if m:FindFirstAncestorOfClass("Accessory") or m:FindFirstAncestorOfClass("Tool") then return true end
-    if RIG.MAP_BLACKLIST[string.lower(m.Name)] then return true end
+    -- Проверяем также контейнеры предков: модели декора часто называются Room/Part,
+    -- но лежат внутри Map, Buildings, Walls, Props и других явно статических папок.
+    local ancestor = m
+    while ancestor and ancestor ~= Workspace do
+        if RIG.MAP_BLACKLIST[string.lower(ancestor.Name)] then return true end
+        if ancestor ~= m and RIG.ENTITY_FOLDERS[string.lower(ancestor.Name)] then break end
+        ancestor = ancestor.Parent
+    end
     -- Если внутри модели лежит персонаж игрока — это контейнер/карта, а не персонаж
     for _, pl in Players:GetPlayers() do
         if pl.Character and pl.Character ~= m and pl.Character:IsDescendantOf(m) then
@@ -2919,9 +2927,20 @@ end
 
 function RIG.characterLike(m)
     if not m or not m:IsA("Model") then return false end
-    if m:FindFirstChildOfClass("Humanoid") or RIG.hasTag(m) then return true end
+    -- Реальные персонажи и явно выбранные модели имеют приоритет над именами контейнеров карты.
+    if Players:GetPlayerFromCharacter(m) or RIG.playerOf(m) then return RIG.root(m) ~= nil end
     if not CFG.ModelNames:match("^%s*$") and RIG.matches(m) then return RIG.root(m) ~= nil end
     if RIG.isMapLike(m) then return false end
+    if m:FindFirstChildOfClass("Humanoid") then return true end
+    if RIG.hasTag(m) then
+        -- Общие теги вроде Target/Character допустимы только на модели с формой рига.
+        -- Явные боевые теги оставляют поддержку односоставных NPC/мишеней.
+        local explicit = false
+        for _, tag in ipairs({"AimTarget", "Enemy", "NPC", "Bot", "Zombie", "Boss", "Hostile", "Mob", "Dummy", "Monster", "Creature", "Guard", "Soldier"}) do
+            if game:GetService("CollectionService"):HasTag(m, tag) then explicit = true break end
+        end
+        if explicit or (RIG.head(m) and (RIG.body(m) or RIG.root(m))) then return RIG.root(m) ~= nil end
+    end
     -- Базовый риг: прямые части Head + Body/Root (работает всегда)
     local head = RIG._firstIn(m, RIG.HEAD_NAMES)
     local body = RIG._firstIn(m, RIG.BODY_NAMES) or RIG._firstIn(m, RIG.ROOT_NAMES)
@@ -8827,7 +8846,7 @@ local function buildAim(page, api)
 			end
 		end
 		for m in npcs do
-			if m.Parent and not seen[m] and m ~= LP.Character and RIG.matches(m) then
+			if m.Parent and not seen[m] and m ~= LP.Character and RIG.characterLike(m) and RIG.matches(m) then
 				local cp = RIG.playerOf(m)
 				if cp then
 					if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
@@ -8842,7 +8861,8 @@ local function buildAim(page, api)
 		end
 		if A.TargetNPCs or A.TargetPlayers or GLB.hasPlayerTargetOverride(feature) then
 			for m in tagged do
-				if m:IsA("Model") and m:IsDescendantOf(Workspace) and not seen[m] and m ~= LP.Character and RIG.matches(m) then
+				if m:IsA("Model") and m:IsDescendantOf(Workspace) and not seen[m] and m ~= LP.Character
+					and RIG.characterLike(m) and RIG.matches(m) then
 					local cp = RIG.playerOf(m)
 					if cp then
 						if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
@@ -8896,7 +8916,7 @@ local function buildAim(page, api)
 
 	local function getTargetPart(model)
 		if not model or not model:IsA("Model") or model == LP.Character then return nil end
-		if not RIG.matches(model) or not RIG.alive(model) then return nil end
+		if not RIG.matches(model) or not RIG.characterLike(model) or not RIG.alive(model) then return nil end
         local player = RIG.playerOf(model)
 	if player then
 		if player == LP or isTeammate(player) or GLB.isIgnoredFriend(player) then return nil end
