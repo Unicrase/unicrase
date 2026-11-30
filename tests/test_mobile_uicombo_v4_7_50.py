@@ -17,7 +17,9 @@ class MobileUiComboV4750Test(unittest.TestCase):
         self.src = read_src()
 
     def test_01_build_version_v4750(self):
-        self.assertIn('GLB.BUILD = "4.7.50"', self.src)
+        m = re.search(r'GLB\.BUILD\s*=\s*"4\.7\.(\d+)"', self.src)
+        self.assertIsNotNone(m, "GLB.BUILD must be 4.7.x")
+        self.assertGreaterEqual(int(m.group(1)), 50)
 
     def test_02_fire_sig_supports_getconnections_and_firesignal(self):
         m = re.search(r"function TB\._fireSig\(.*?\nend\n", self.src, re.S)

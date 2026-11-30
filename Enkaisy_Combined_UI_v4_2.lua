@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.51: AIM ANTI-SNAPBACK (CAMERA CONTINUITY) + INSTANT TRIGGERBOT AUTO STOP — исправлены два критических бага: (1) Aim Assist больше НЕ откидывает прицел назад в старую точку после смерти цели или её выхода из FOV в играх с кастомной камерой (Bloxstrike, Strike Force, ACS и др.): добавлен движок непрерывности камеры NX.camPreStep/camPostStep, который автоматически распознаёт перезапись camera.CFrame контроллером игры и плавно сохраняет накопленный безкреновый (yaw/pitch) сдвиг камеры без потери управления пальцем/мышью и без вмешательства в стандартный CameraModule, а также очищает rcsRef при потере цели; (2) Triggerbot (Auto) больше НЕ продолжает стрелять после смерти цели или её выхода из поля зрения: в TB.sendUiCombo и TB.sendGui при отпускании добавлено полное LIFO-завершение всех нажатых подканалов (SendMouseButtonEvent(false) -> SendTouchEvent(2) -> MouseButton1Up / InputEnded + UIS.InputEnded / UIS.TouchEnded для синтетического InputObject, чтобы игры, слушающие отпускание на UserInputService, останавливали огонь мгновенно за 0 мс!), устранён 3-сторонний конфликт одновременного ввода G+T+M (M не дублирует живой G), TB.GRACE_HOLD обнулён и TB.step освобождает огонь немедленно при target == nil во всех режимах + выполняется ПОСЛЕ обновления камеры и pickTarget, а RIG.alive теперь проверяет кастомные атрибуты здоровья/смерти/ragdoll на модели и Player даже при наличии Humanoid.
 -- v4.7.50: REAL MULTI-CHANNEL MOBILE UI PRESS ENGINE (BLOXSTRIKE / STRIKE FORCE / ALL ANDROID & IOS EXECUTORS) — исправлено несрабатывание круга Triggerbot на мобильных кнопках выстрела в Bloxstrike, Strike Force и любых FPS-играх: (1) устранён фундаментальный баг одиночного канала (раньше либо firesignal, либо SendTouchEvent молча возвращал true и блокировал остальные каналы): введён TB.sendUiCombo для UI-кнопок/панелей на телефоне, который без взаимной блокировки объединяет: прямой вызов живых подключений через getconnections (conn:Fire / conn.Function) + firesignal по кнопке и её интерактивному родителю/потомку (MouseButton1Down, InputBegan с полным InputObject-прокси + одноразовые TouchTap/Activated/MouseButton1Click ТОЛЬКО при down, никогда при release), нативный SendTouchEvent(TOUCH_ID=9) строго в точку кнопки И нативный SendMouseButtonEvent(tx, ty, 0, down, game, 0) БЕЗ SendMouseMoveEvent на кнопках без прямого MouseButton1Down (на Android/iOS-экзекьюторах, где SendTouchEvent не прожимает GuiButton/ContextActionGui, именно он пробивает кнопку на уровне движка при gameProcessedEvent=true -> камера свободна!); (2) в TB.findButtonAt добавлен 4-й уровень (любой компактный видимый ImageLabel/Frame HUD-элемент 22..220 px прямо под центром круга — теперь ловятся даже безымянные UIS.TouchStarted-кнопки с Active=false); (3) защита TB.toRawPoint от увода тапа из-за бокового выреза DeviceSafeInsets (если вычисленная точка дальше радиуса круга — жмём ровно в визуальный центр круга); (4) подробная диагностика каналов (ui:G+T+M) в статусе и Test fire signal.
 -- v4.7.49: MOBILE FPS BUTTON TRIGGERBOT FIX (BLOXSTRIKE / STRIKE FORCE / CONTEXTACTIONGUI / CUSTOM HUD) — исправлено несрабатывание круга Triggerbot на мобильных кнопках выстрела в Bloxstrike, Strike Force и аналогичных FPS-шутерах (при 100% сохранении свободной камеры на телефоне): (1) на UI-кнопках/сенсорных панелях на телефоне в Auto приоритет №1 переведён на нативный VirtualInputManager:SendTouchEvent(TOUCH_ID=9) строго внутрь кнопки (реальный C++ InputObject, gameProcessedEvent=true -> камера свободна, срабатывают Bloxstrike, Strike Force, ContextActionGui, InputBegan, MouseButton1Down, Activated, TouchTap, UIS.TouchStarted; раньше firesignal с фейковой таблицей возвращал true впустую и блокировал SendTouchEvent!); (2) в TB.sendTool(down, forAuto) добавлена проверка подключений tool.Activated (пустые Tool-маркеры в Bloxstrike/Strike Force больше не перехватывают выстрел!); (3) добавлена точная калибровка TB.getInsetDelta() через EnkaisyProbe (устранён двойной сдвиг GuiInset на 36–58 px мимо кнопки на Android/iOS с вырезом, плюс сохранение точной точки круга внутри кнопки в TB.toRawPoint); (4) многофакторный скоринг в TB.findButtonAt (компактная кнопка огня всегда побеждает большую зону поворота камеры, поддержка глубоко вложенных GuiButton и кастомных ImageLabel/Frame кнопок огня + геометрический fallback при нестандартных ScreenInsets); (5) полноценный InputObject-прокси в TB._makeInput (KeyCode, Delta, IsA, GetPropertyChangedSignal с сигналом End при отпускании) и усиленный мобильно-безопасный Hybrid; (6) улучшенный Auto-snap Fire btn с фильтром исключений (reload/jump/crouch/scope/ads/knife/grenade).
 -- v4.7.48: DEEP MODERNIZATION (STABILITY + PERFORMANCE + SILKY UI ANIMATIONS) — комплексная модернизация всего скрипта: (1) Стабильность и исправление багов: устранён конфликт двойного UIScale в GLB.TWEEN.pulse (переиспользует PulseScale/существующий UIScale с учётом UICFG.UIScale/KbScale), все 11 UI-реестров (GLB.corners/accents/floatScales/cards/lists/grids/labels/side/strokes/fields/glass/grids) переведены из weak-таблиц в постоянные с полной очисткой GLB.clearUiRegistries() в stop() (Luau GC больше не ломает Appearance на длинных сессиях), исправлен баг AimMode=Auto на телефонах/планшетах (точка прицела не уезжает в угол последнего тапа), усилена защита findCrosshair() (исключены IRTERCore/KB), добавлена очистка Completed/пустых карт в tween(), закрытие справки по тапу на затемнение; (2) Производительность: TTL-кэш в RIG (skeletonPairs 1.0s без GetDescendants каждый кадр и без строковых аллокаций + head/body/root кэш 0.4s), ленивый TB.updateStatus (0 лишних GetGuiObjectsAtPosition/Raycast при закрытом меню), устранение лишнего JSONEncode в UIS.InputEnded во время игры, защита от двойного рендера IRTERCore в одном кадре, setp на HP-бар ESP; (3) Анимации и UX: плавный въезд/выход MainWindow с вертикальным смещением и упругим масштабом, горизонтальный слайд списка/карточки Players, плавная анимация строк и тапа в Keybinds, упругий iOS-сегмент Modes, тактильный пульс toggleCard/QuickAim, явное сохранение и toast-уведомления.
@@ -120,7 +121,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.50" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.51" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -2957,18 +2958,39 @@ function RIG.alive(m)
     if not m or not m.Parent or not m:IsDescendantOf(Workspace) then return false end
     if m:GetAttribute("Dead") == true or m:GetAttribute("IsDead") == true
         or m:GetAttribute("Alive") == false or m:GetAttribute("IsAlive") == false
-        or m:GetAttribute("Knocked") == true or m:GetAttribute("Downed") == true then
+        or m:GetAttribute("Knocked") == true or m:GetAttribute("Downed") == true
+        or m:GetAttribute("Ragdoll") == true or m:GetAttribute("Ragdolled") == true then
         return false
+    end
+    local attrHp = m:GetAttribute("Health")
+    if type(attrHp) ~= "number" then attrHp = m:GetAttribute("HP") end
+    if type(attrHp) == "number" and (attrHp <= 0 or attrHp ~= attrHp) then return false end
+    local plr = Players:GetPlayerFromCharacter(m) or RIG.playerOf(m)
+    if plr then
+        -- Старый труп / клон-ragdoll персонажа (у игрока уже другой Character) -> мёртв
+        if plr.Character ~= nil and plr.Character ~= m then return false end
+        if plr:GetAttribute("Dead") == true or plr:GetAttribute("IsDead") == true
+            or plr:GetAttribute("Alive") == false or plr:GetAttribute("IsAlive") == false then
+            return false
+        end
+        local pHp = plr:GetAttribute("Health")
+        if type(pHp) ~= "number" then pHp = plr:GetAttribute("HP") end
+        if type(pHp) == "number" and (pHp <= 0 or pHp ~= pHp) then return false end
     end
     local hum = m:FindFirstChildOfClass("Humanoid")
     if hum then
         if hum.Health <= 0 or hum.Health ~= hum.Health then return false end
         local okS, st = pcall(function() return hum:GetState() end)
         if okS and st == Enum.HumanoidStateType.Dead then return false end
+        -- Проверяем также кастомные NumberValue/IntValue HP внутри модели (Bloxstrike / Strike Force / ACS)
+        for _, k in ipairs({"Health", "HP", "CurrentHealth"}) do
+            local ch = m:FindFirstChild(k)
+            if ch and (ch:IsA("NumberValue") or ch:IsA("IntValue")) and (ch.Value <= 0 or ch.Value ~= ch.Value) then
+                return false
+            end
+        end
         return true
     end
-    local health = m:GetAttribute("Health")
-    if type(health) == "number" then return health > 0 end
     local hp = RIG.health(m)
     return type(hp) ~= "number" or hp > 0
 end
@@ -4108,7 +4130,7 @@ TB = {
 	curDelay = 0.04, curHold = 0.08, flashUntil = 0, shotTimes = {},
 	baseFov = 70, holdDown = false, pausedReason = nil,
 	holdBtn = nil, holdStroke = nil, holdLbl = nil, holdDragMove = nil, holdDragEnd = nil,
-	GRACE_HOLD = 0.045, GRACE_DELAY = 0.03, TOUCH_ID = 9,
+	GRACE_HOLD = 0, GRACE_DELAY = 0.02, TOUCH_ID = 9,
 	BODY_PARTS = {
 		"Head", "UpperTorso", "LowerTorso", "Torso", "HumanoidRootPart",
 		"Chest", "Body", "Hitbox", "Core", "Root", "RootPart", "Pelvis", "Spine",
@@ -4211,6 +4233,23 @@ function TB._fireSig(sig, ...)
 		if pcall(firesignal, sig, ...) then return true end
 	end
 	return false
+end
+
+-- Уведомляет глобальные UIS.InputEnded / UIS.TouchEnded строго для НАШЕГО синтетического InputObject:
+-- мобильные FPS (Bloxstrike / Strike Force / ACS) часто стартуют огонь по btn.InputBegan, а останавливают по UIS.InputEnded!
+-- Поскольку это наш синтетический объект, реальные физические пальцы игрока/камеры не затрагиваются.
+function TB._notifyGlobalEnd(inp, fireTouch)
+	if not inp then return end
+	local okE, sigE = pcall(function() return UIS.InputEnded end)
+	if okE and sigE then
+		TB._fireSig(sigE, inp, false)
+	end
+	if fireTouch and UIS.TouchEnabled then
+		local okT, sigT = pcall(function() return UIS.TouchEnded end)
+		if okT and sigT then
+			TB._fireSig(sigT, inp, false)
+		end
+	end
 end
 
 -- Одноразовые тап/клик сигналы (вызываются ТОЛЬКО на down, когда у кнопки нет MouseButton1Down и InputBegan;
@@ -4611,21 +4650,23 @@ function TB.sendGui(down, cx, cy, forAuto)
 				if TB._fireSig(btn.MouseButton1Up, fx, fy) then okAny = true end
 			end
 			if mode.inp then
+				local endInp = prevInp or TB._makeInput(Enum.UserInputState.End, fx, fy)
 				local okS, sig = pcall(function() return btn.InputEnded end)
 				if okS and sig then
-					if TB._fireSig(sig, prevInp or TB._makeInput(Enum.UserInputState.End, fx, fy)) then okAny = true end
+					if TB._fireSig(sig, endInp) then okAny = true end
 				end
+				TB._notifyGlobalEnd(endInp, true)
 			end
 			return okAny
 		end
 		if btn:IsA("GuiButton") then
 			return TB._fireSig(btn.MouseButton1Up, fx, fy)
 		else
+			local endInp = prevInp or TB._makeInput(Enum.UserInputState.End, fx, fy)
 			local okS, sig = pcall(function() return btn.InputEnded end)
-			if okS and sig then
-				return TB._fireSig(sig, prevInp or TB._makeInput(Enum.UserInputState.End, fx, fy))
-			end
-			return false
+			local okE = (okS and sig) and TB._fireSig(sig, endInp) or false
+			TB._notifyGlobalEnd(endInp, true)
+			return okE
 		end
 	end
 end
@@ -4773,8 +4814,20 @@ function TB.sendUiCombo(down, cx, cy, foundObj, surfKind)
 		TB.uiComboSub = nil
 		if not sub then return false end
 		local okAny = false
+		-- Отпускаем строго в обратном порядке (LIFO: M -> T -> G + UIS.InputEnded/TouchEnded),
+		-- чтобы последний принятый игрой InputObject освобождался первым и не залипал.
+		if sub.m then
+			local v = TB.getVim()
+			if v and pcall(function() v:SendMouseButtonEvent(sub.tx, sub.ty, 0, false, game, 0) end) then
+				okAny = true
+			end
+		end
+		if sub.t then
+			if TB.sendTouch(false, sub.tx, sub.ty) then okAny = true end
+		end
 		if sub.guiEntries then
-			for _, e in ipairs(sub.guiEntries) do
+			for i = #sub.guiEntries, 1, -1 do
+				local e = sub.guiEntries[i]
 				if e.inp and e.inp._setState then
 					pcall(e.inp._setState, Enum.UserInputState.End)
 				end
@@ -4782,21 +4835,16 @@ function TB.sendUiCombo(down, cx, cy, foundObj, surfKind)
 					if e.kind == "m1" then
 						if TB._fireSig(e.obj.MouseButton1Up, sub.tx, sub.ty) then okAny = true end
 					elseif e.kind == "inp" then
+						local endInp = e.inp or TB._makeInput(Enum.UserInputState.End, sub.tx, sub.ty)
 						local okS, sig = pcall(function() return e.obj.InputEnded end)
-						if okS and sig and TB._fireSig(sig, e.inp or TB._makeInput(Enum.UserInputState.End, sub.tx, sub.ty)) then
+						if okS and sig and TB._fireSig(sig, endInp) then
 							okAny = true
 						end
+						TB._notifyGlobalEnd(endInp, true)
 					end
+				elseif e.kind == "inp" and e.inp then
+					TB._notifyGlobalEnd(e.inp, true)
 				end
-			end
-		end
-		if sub.t then
-			if TB.sendTouch(false, sub.tx, sub.ty) then okAny = true end
-		end
-		if sub.m then
-			local v = TB.getVim()
-			if v and pcall(function() v:SendMouseButtonEvent(sub.tx, sub.ty, 0, false, game, 0) end) then
-				okAny = true
 			end
 		end
 		return okAny
@@ -4807,6 +4855,7 @@ function TB.sendUiCombo(down, cx, cy, foundObj, surfKind)
 	local guiEntries = {}
 	local firedGui = false
 	local firedM1 = false
+	local firedInp = false
 
 	-- 1) Канал G: проверяем сам найденный UI-элемент, его дочернюю кнопку и ближайший компактный родительский контейнер
 	if foundObj and foundObj:IsA("GuiObject") then
@@ -4842,7 +4891,7 @@ function TB.sendUiCombo(down, cx, cy, foundObj, surfKind)
 			if okS and sig and TB._hasConn(sig) == true then
 				local fakeInp = TB._makeInput(Enum.UserInputState.Begin, tx, ty)
 				if TB._fireSig(sig, fakeInp) then
-					firedGui, objFired = true, true
+					firedGui, firedInp, objFired = true, true, true
 					table.insert(guiEntries, {obj = obj, kind = "inp", inp = fakeInp})
 				end
 			end
@@ -4857,12 +4906,10 @@ function TB.sendUiCombo(down, cx, cy, foundObj, surfKind)
 	-- 2) Канал T: нативный SendTouchEvent(TOUCH_ID=9) строго в точку кнопки (UIS.TouchStarted / ContextActionGui)
 	local okT = TB.sendTouch(true, tx, ty)
 
-	-- 3) Канал M: нативный SendMouseButtonEvent БЕЗ SendMouseMoveEvent — строго на UI-кнопке/панели!
-	-- На Android/iOS экзекьюторах, где SendTouchEvent не прожимает GuiButton/ContextActionGui,
-	-- клик прямо в точку кнопки (gameProcessedEvent=true, без Move!) активирует её на уровне C++ движка
-	-- и НЕ трогает вращение камеры!
+	-- 3) Канал M: нативный SendMouseButtonEvent без Move — только когда getconnections не нашёл живых
+	-- MouseButton1Down / InputBegan (иначе двойной C++-инпут перетирает activeInput игры и вызывает залипание огня!).
 	local okM = false
-	if not firedM1 and (surfKind == "btn" or surfKind == "panel") then
+	if not firedM1 and not firedInp and (surfKind == "btn" or surfKind == "panel") then
 		local v = TB.getVim()
 		if v then
 			okM = pcall(function() v:SendMouseButtonEvent(tx, ty, 0, true, game, 0) end)
@@ -5524,7 +5571,7 @@ function TB.detectTarget()
 
 	-- Допуск вокруг прицела: проверяем разрешённые зоны тела (TbHitbox) + кастомные риги + опциональное упреждение (TbLeadCheck)
 	local rad = AIMCFG.TbRadius
-	if not AIMCFG.WallCheck and rad < 14 then rad = 14 end
+	local fovCap = (AIMCFG.Enabled and ctx.SP and ctx.SP.fov and ctx.SP.fov > 0 and ctx.SP.circle) and ctx.SP.fov or nil
 	if rad > 0 then
 		local found, bestD = nil, rad
 		local camPos = cam.CFrame.Position
@@ -5542,7 +5589,9 @@ function TB.detectTarget()
 				local function checkPos(worldPos)
 					local sp, vis = cam:WorldToViewportPoint(worldPos)
 					if not vis then return end
-					local sd = (V2(sp.X, sp.Y) - ctx.SP.aim).Magnitude
+					local p2 = V2(sp.X, sp.Y)
+					if fovCap and (p2 - ctx.SP.circle).Magnitude > fovCap then return end
+					local sd = (p2 - ctx.SP.aim).Magnitude
 					if sd <= bestD and ((not AIMCFG.WallCheck) or ctx.isVisible(mdl, part)) then
 						bestD, found = sd, mdl
 					end
@@ -5667,10 +5716,9 @@ function TB.step(now)
 	else
 		local targetGone = not (TB.lastTarget and TB.lastTarget:IsDescendantOf(Workspace) and RIG.alive(TB.lastTarget))
 		if TB.lostAt == nil then TB.lostAt = now end
-		-- Анти-дребезг: если цель ВСЁ ЕЩЁ ЖИВА и просто мелькнула на 1-2 кадра из-за отдачи/стрейфа,
-		-- не срываем удержание огня и не сбрасываем таймер задержки; но если цель УМЕРЛА или ПРОПАЛА — стоп 0 мс!
+		-- Мгновенная остановка огня при смерти или выходе цели из прицела/поля зрения (TB.GRACE_HOLD = 0).
 		if not targetGone then
-			if TB.pressing and AIMCFG.TbMode == "Hold" and (now - TB.lostAt) < TB.GRACE_HOLD then
+			if TB.pressing and AIMCFG.TbMode == "Hold" and TB.GRACE_HOLD > 0 and (now - TB.lostAt) < TB.GRACE_HOLD then
 				return
 			end
 			if not TB.pressing and TB.seenAt ~= nil and (now - TB.lostAt) < TB.GRACE_DELAY then
@@ -5679,9 +5727,8 @@ function TB.step(now)
 		end
 		TB.seenAt, TB.lostAt, TB.locked, TB.burstLeft = nil, nil, false, 0
 		if TB.pressing then
-			-- Цель убита или пропала из мира -> прекращаем стрельбу МГНОВЕННО, не дожидаясь TbHold.
-			-- В режиме Hold также отпускаем сразу после микро-защиты от дребезга.
-			if targetGone or AIMCFG.TbMode == "Hold" or (now - TB.pressedAt) >= (TB.curHold or AIMCFG.TbHold) then
+			-- Цель убита, пропала или вышла из поля зрения -> прекращаем стрельбу МГНОВЕННО (0 мс) во всех режимах!
+			if targetGone or AIMCFG.TbMode == "Hold" or target == nil then
 				TB.release(now)
 			end
 		end
@@ -7487,8 +7534,69 @@ local function buildAim(page, api)
 		an = {a = 0, s = 1, r = 0, x = 0, y = 0, lx = 0, ly = 0, col = C.On, glide = 0},
 		-- Наводка: сглаживание скорости поворота и сопротивление ручному уводу (Sticker)
 		turn = 0, turnT = 0, userYaw = 0, userPitch = 0, aimPrev = nil,
+		-- Непрерывность камеры (anti-snapback для FPS с кастомным контроллером камеры: Bloxstrike / Strike Force / ACS)
+		camOffYaw = 0, camOffPitch = 0, camOverwrite = false,
+		camRawYaw = nil, camRawPitch = nil, camOutYaw = nil, camOutPitch = nil, camHadTarget = false,
 		demoA = {}, demoB = {},
 	}
+	function NX.dirToYP(v)
+		local u = v.Unit
+		return math.atan2(-u.X, -u.Z), math.asin(math.clamp(u.Y, -1, 1))
+	end
+	function NX.wrapPi(a)
+		return (a + math.pi) % (2 * math.pi) - math.pi
+	end
+	function NX.resetCamCont()
+		NX.camOffYaw, NX.camOffPitch, NX.camOverwrite = 0, 0, false
+		NX.camRawYaw, NX.camRawPitch, NX.camOutYaw, NX.camOutPitch = nil, nil, nil, nil
+	end
+	function NX.camPreStep(cam, allowKeep)
+		if not allowKeep or not cam then
+			NX.resetCamCont()
+			return
+		end
+		local cf = cam.CFrame
+		local rawYaw, rawPitch = NX.dirToYP(cf.LookVector)
+		if NX.camRawYaw ~= nil and NX.camOutYaw ~= nil then
+			local dRaw = math.abs(NX.wrapPi(rawYaw - NX.camRawYaw)) + math.abs(rawPitch - NX.camRawPitch)
+			if dRaw > math.rad(45) then
+				-- Телепорт / респавн / смена камеры наблюдателя — сбрасываем смещение
+				NX.resetCamCont()
+				NX.camRawYaw, NX.camRawPitch = rawYaw, rawPitch
+				return
+			end
+			local dOut = math.abs(NX.wrapPi(rawYaw - NX.camOutYaw)) + math.abs(rawPitch - NX.camOutPitch)
+			local prevOff = math.abs(NX.wrapPi(NX.camOutYaw - NX.camRawYaw)) + math.abs(NX.camOutPitch - NX.camRawPitch)
+			if prevOff >= math.rad(0.25) and dRaw < dOut * 0.65 and dOut >= math.rad(0.20) then
+				-- Контроллер игры перезаписал camera.CFrame обратно к внутреннему углу -> сохраняем накопленный поворот
+				NX.camOverwrite = true
+				NX.camOffYaw = NX.wrapPi(NX.camOutYaw - NX.camRawYaw)
+				NX.camOffPitch = NX.camOutPitch - NX.camRawPitch
+			elseif NX.camOverwrite then
+				if dOut < dRaw * 0.35 and dRaw >= math.rad(1.5) then
+					NX.camOverwrite, NX.camOffYaw, NX.camOffPitch = false, 0, 0
+				end
+			else
+				NX.camOffYaw, NX.camOffPitch = 0, 0
+			end
+		end
+		NX.camRawYaw, NX.camRawPitch = rawYaw, rawPitch
+		if NX.camOverwrite and (math.abs(NX.camOffYaw) > 1e-5 or math.abs(NX.camOffPitch) > 1e-5) then
+			local effYaw = NX.wrapPi(rawYaw + NX.camOffYaw)
+			local effPitch = math.clamp(rawPitch + NX.camOffPitch, math.rad(-85), math.rad(85))
+			NX.camOffPitch = effPitch - rawPitch
+			cam.CFrame = CFrame.new(cf.Position) * CFrame.fromEulerAnglesYXZ(effPitch, effYaw, 0)
+		end
+	end
+	function NX.camPostStep(cam)
+		if not cam then return end
+		local outYaw, outPitch = NX.dirToYP(cam.CFrame.LookVector)
+		NX.camOutYaw, NX.camOutPitch = outYaw, outPitch
+		if NX.camOverwrite and NX.camRawYaw ~= nil then
+			NX.camOffYaw = NX.wrapPi(outYaw - NX.camRawYaw)
+			NX.camOffPitch = outPitch - NX.camRawPitch
+		end
+	end
 	NX.STYLES = {
 		Ring = {corner = 0.5, filled = false, rot = 0, kick = 2.2, scale = 1},
 		Square = {corner = 0.12, filled = false, rot = 45, kick = 1.7, scale = 0.9},
@@ -9444,139 +9552,12 @@ local function buildAim(page, api)
 	connect(LP.ChildAdded, function(child) if child:IsA("Backpack") then watch(child) end end)
 
 	GLB.aimRefresh = function()
-		if not A.Enabled then currentTarget, lockedModel = nil, nil; rcsReset() end
+		if not A.Enabled then currentTarget, lockedModel = nil, nil; rcsReset(); NX.resetCamCont() end
 		if not A.Rcs then rcsReset() end
 		refreshAll(true)
 	end
 
-	-- ===== Основной цикл =====
-	pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
-	RS:BindToRenderStep("EnkaisyAimAssist", Enum.RenderPriority.Camera.Value + 1, function(dt)
-		camera = Workspace.CurrentCamera
-		if not camera then return end
-
-		local now = os.clock()
-		if now - lastPingT > 0.5 then
-			lastPingT = now
-			-- авто-предикт: пинг (туда-обратно) + небольшой запас на интерполяцию чужих персонажей
-			local want = math.clamp(getPing() / 1000 + A.LeadBias * 0.001, 0.02, 0.6)
-			autoLead += (want - autoLead) * 0.5
-		end
-
-		if not updateSpace() then -- экран ещё не готов (0×0 при старте/повороте)
-			if IRTERCore.inited then IRTERCore:UpdateState(false) IRTERCore:Render(0) end
-			if TB.pressing then pcall(TB.release, now) end
-			fov.Visible, aimMark.Visible, currentTarget = false, false, nil
-			return
-		end
-		local okD, eD = pcall(NX.dynStep, now, dt) -- Dynamic FOV: радиус считается до выбора цели и отрисовки круга
-		if not okD and not NX.warnD then NX.warnD = true warn("[Enkaisy] dynamic FOV error: " .. tostring(eD)) end
-		drawOverlay(now)
-		local okTb, eTb = pcall(TB.step, now)
-		if not okTb and not TB.warned then TB.warned = true warn("[Enkaisy] triggerbot error: " .. tostring(eTb)) end
-		if editing then
-			paintEdit()
-			xyLabel.Text = string.format("экран %.0f×%.0f | aim: %.0f, %.0f | круг: %.0f, %.0f (%s)",
-				SP.vp.X, SP.vp.Y, SP.aim.X, SP.aim.Y, SP.circle.X, SP.circle.Y, A.CircleFollow and "связан" or "отвязан")
-			-- панель не уходит за экран
-			local ap, asz, vs, bp = editBar.AbsolutePosition, editBar.AbsoluteSize, og.AbsoluteSize, editBar.Position
-			local ox = ap.X < 0 and -ap.X or (ap.X + asz.X > vs.X and vs.X - ap.X - asz.X or 0)
-			local oy = ap.Y < 0 and -ap.Y or (ap.Y + asz.Y > vs.Y and vs.Y - ap.Y - asz.Y or 0)
-			if ox ~= 0 or oy ~= 0 then
-				editBar.Position = U(bp.X.Scale, bp.X.Offset + ox, bp.Y.Scale, bp.Y.Offset + oy)
-			end
-		end
-
-		local t0 = os.clock()
-		-- прошлая цель остаётся в currentTarget на время pickTarget — иначе Sticker/гистерезис никогда не работает
-		-- (цель обнулялась прямо перед выбором, и прицел дёргался между двумя близкими целями)
-		if not editing and isActive() and (not LP.Character or RIG.alive(LP.Character)) then
-			local okP, pt = pcall(pickTarget)
-			if okP then
-				currentTarget = pt
-			else
-				currentTarget = nil
-				if not pickWarned then pickWarned = true warn("[Enkaisy] pickTarget error: " .. tostring(pt)) end
-			end
-		else
-			currentTarget = nil
-			if LP.Character and not RIG.alive(LP.Character) then lockedModel = nil end
-		end
-		pickMs += ((os.clock() - t0) * 1000 - pickMs) * 0.1
-		local aimPt = currentTarget and getAimPoint(currentTarget) -- упреждённая точка (камера, HUD)
-		-- v4.2: сглаживаем только СМЕЩЕНИЕ (упреждение / multipoint) относительно реальной позиции части тела:
-		-- шум трекера скорости больше не трясёт прицел, а сама позиция цели не запаздывает
-		if aimPt then
-			local f = NX.af
-			if not f then f = {} NX.af = f end
-			local off = aimPt - currentTarget.Position
-			if f.part ~= currentTarget or now - (f.t or 0) > 0.25 then
-				f.part, f.off = currentTarget, off
-			else
-				f.off = f.off:Lerp(off, 1 - math.exp(-math.clamp(dt, 0, 0.1) / 0.04))
-			end
-			f.t = now
-			aimPt = currentTarget.Position + f.off
-		elseif NX.af then
-			NX.af.part = nil
-		end
-		NX.refDist = currentTarget and (currentTarget.Position - camera.CFrame.Position).Magnitude or nil
-		do -- Target Animation: индикатор в точке, куда целится наводка
-			local mdl, sx, sy
-			if currentTarget and aimPt then
-				mdl = humModel(currentTarget)
-				local sp, vis = camera:WorldToViewportPoint(aimPt)
-				if vis then sx, sy = sp.X, sp.Y else mdl = nil end
-			end
-			local okA, eA = pcall(NX.animStep, now, dt, mdl, sx, sy)
-			if not okA and not NX.warnA then NX.warnA = true warn("[Enkaisy] target animation error: " .. tostring(eA)) end
-		end
-		local circleCol = (A.FovTarget and currentTarget) and C.On or hsv(A.FovCol)
-		if A.TargetAnim then -- плавная смена цвета круга
-			local kc = 1 - math.exp(-math.clamp(dt, 0, 0.1) * 10 * math.clamp(A.AnimSpeed, 0.25, 3))
-			NX.cc = (NX.cc or circleCol):Lerp(circleCol, kc)
-			circleCol = NX.cc
-		else
-			NX.cc = circleCol
-		end
-		if IRTERCore.inited then
-			IRTERCore:UpdateState(nil, nil, nil, nil, circleCol)
-			IRTERCore:Render(dt)
-		else
-			setp(fovStroke, "Thickness", A.CircleThick)
-			setp(fovStroke, "Transparency", A.FovAlpha)
-			setp(fovStroke, "Color", circleCol)
-			setp(fov, "BackgroundColor3", circleCol)
-			setp(fov, "BackgroundTransparency", A.FovFill and A.FovFillAlpha or 1)
-		end
-
-		hud.Visible = A.DebugHUD and A.Enabled and not editing
-		if hud.Visible then
-			local name, dist = "none", 0
-			if currentTarget then
-				local model = humModel(currentTarget)
-				name = model and model.Name or currentTarget.Name
-				dist = (currentTarget.Position - camera.CFrame.Position).Magnitude
-			end
-			local off = aimPt and (aimPt - currentTarget.Position).Magnitude or 0
-			hud.Text = string.format("target: %s | %dm | lead %dms%s%s%s | off %.1fst | pick %.2fms | shots %d", name, math.floor(dist + 0.5),
-				math.floor(getLead() * 1000 + 0.5), A.AutoPredict and " auto" or "", A.AdvPredict and " adv" or "",
-				(A.Rcs and (" | RCS " .. math.floor(A.RcsStrength * 100 + 0.5) .. "%" .. (A.RcsSuppress and " no-kick" or "")) or "")
-				.. (lockedModel and " | LOCK" or "")
-				.. (os.clock() - srvT < 4 and (" | srv: " .. srvCode) or ""), off, pickMs, shotsSent)
-			if A.DynFov then hud.Text ..= string.format(" | fov %dpx", math.floor(NX.dynR + 0.5)) end
-			-- сохранение: «saved» значит файл пишется, иначе видно причину
-			if not canFile then
-				hud.Text ..= " | save: нет доступа к файлам"
-			elseif GLB.SaveError then
-				hud.Text ..= " | save: " .. GLB.SaveError
-			else
-				hud.Text ..= " | save: ok"
-			end
-		end
-
-		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
-		if not okH and not NX.warnH then NX.warnH = true warn("[Enkaisy] hitbox visual error: " .. tostring(eH)) end
+	NX.stepAimTurn = function(dt, now, aimPt)
 		-- нет цели: плавно отпускаем накопленную скорость доворота, чтобы на новой цели камера
 		-- не начинала с чужой скорости (иначе первый кадр нового захвата = рывок)
 		if not currentTarget then
@@ -9675,6 +9656,149 @@ local function buildAim(page, api)
 		-- запоминаем, где мы ОСТАВИЛИ камеру: следующий кадр сравнит с этим и увидит только
 		-- движение, сделанное игрой и игроком (наш собственный доворот сюда не попадёт)
 		NX.aimPrev = camera.CFrame.LookVector
+	end
+
+	-- ===== Основной цикл =====
+	pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
+	RS:BindToRenderStep("EnkaisyAimAssist", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		camera = Workspace.CurrentCamera
+		if not camera then return end
+
+		local now = os.clock()
+		if now - lastPingT > 0.5 then
+			lastPingT = now
+			-- авто-предикт: пинг (туда-обратно) + небольшой запас на интерполяцию чужих персонажей
+			local want = math.clamp(getPing() / 1000 + A.LeadBias * 0.001, 0.02, 0.6)
+			autoLead += (want - autoLead) * 0.5
+		end
+
+		if not updateSpace() then -- экран ещё не готов (0×0 при старте/повороте)
+			NX.resetCamCont()
+			if IRTERCore.inited then IRTERCore:UpdateState(false) IRTERCore:Render(0) end
+			if TB.pressing then pcall(TB.release, now) end
+			fov.Visible, aimMark.Visible, currentTarget = false, false, nil
+			return
+		end
+		-- Непрерывность камеры (anti-snapback): восстанавливаем накопленный угол ДО выбора цели и триггербота,
+		-- чтобы после смерти цели или выхода из FOV контроллер камеры игры не откидывал прицел назад!
+		NX.camPreStep(camera, A.Enabled and not editing and (not LP.Character or RIG.alive(LP.Character)))
+		local okD, eD = pcall(NX.dynStep, now, dt) -- Dynamic FOV: радиус считается до выбора цели и отрисовки круга
+		if not okD and not NX.warnD then NX.warnD = true warn("[Enkaisy] dynamic FOV error: " .. tostring(eD)) end
+		drawOverlay(now)
+		if editing then
+			paintEdit()
+			xyLabel.Text = string.format("экран %.0f×%.0f | aim: %.0f, %.0f | круг: %.0f, %.0f (%s)",
+				SP.vp.X, SP.vp.Y, SP.aim.X, SP.aim.Y, SP.circle.X, SP.circle.Y, A.CircleFollow and "связан" or "отвязан")
+			-- панель не уходит за экран
+			local ap, asz, vs, bp = editBar.AbsolutePosition, editBar.AbsoluteSize, og.AbsoluteSize, editBar.Position
+			local ox = ap.X < 0 and -ap.X or (ap.X + asz.X > vs.X and vs.X - ap.X - asz.X or 0)
+			local oy = ap.Y < 0 and -ap.Y or (ap.Y + asz.Y > vs.Y and vs.Y - ap.Y - asz.Y or 0)
+			if ox ~= 0 or oy ~= 0 then
+				editBar.Position = U(bp.X.Scale, bp.X.Offset + ox, bp.Y.Scale, bp.Y.Offset + oy)
+			end
+		end
+
+		local t0 = os.clock()
+		-- прошлая цель остаётся в currentTarget на время pickTarget — иначе Sticker/гистерезис никогда не работает
+		-- (цель обнулялась прямо перед выбором, и прицел дёргался между двумя близкими целями)
+		if not editing and isActive() and (not LP.Character or RIG.alive(LP.Character)) then
+			local okP, pt = pcall(pickTarget)
+			if okP then
+				currentTarget = pt
+			else
+				currentTarget = nil
+				if not pickWarned then pickWarned = true warn("[Enkaisy] pickTarget error: " .. tostring(pt)) end
+			end
+		else
+			currentTarget = nil
+			if LP.Character and not RIG.alive(LP.Character) then lockedModel = nil end
+		end
+		if NX.camHadTarget and not currentTarget then
+			-- Цель только что умерла или вышла из FOV: сбрасываем rcsRef, чтобы RCS не оттягивал прицел назад!
+			rcsRef = nil
+		end
+		NX.camHadTarget = (currentTarget ~= nil)
+		pickMs += ((os.clock() - t0) * 1000 - pickMs) * 0.1
+		local aimPt = currentTarget and getAimPoint(currentTarget) -- упреждённая точка (камера, HUD)
+		-- v4.2: сглаживаем только СМЕЩЕНИЕ (упреждение / multipoint) относительно реальной позиции части тела:
+		-- шум трекера скорости больше не трясёт прицел, а сама позиция цели не запаздывает
+		if aimPt then
+			local f = NX.af
+			if not f then f = {} NX.af = f end
+			local off = aimPt - currentTarget.Position
+			if f.part ~= currentTarget or now - (f.t or 0) > 0.25 then
+				f.part, f.off = currentTarget, off
+			else
+				f.off = f.off:Lerp(off, 1 - math.exp(-math.clamp(dt, 0, 0.1) / 0.04))
+			end
+			f.t = now
+			aimPt = currentTarget.Position + f.off
+		elseif NX.af then
+			NX.af.part = nil
+		end
+		NX.refDist = currentTarget and (currentTarget.Position - camera.CFrame.Position).Magnitude or nil
+		do -- Target Animation: индикатор в точке, куда целится наводка
+			local mdl, sx, sy
+			if currentTarget and aimPt then
+				mdl = humModel(currentTarget)
+				local sp, vis = camera:WorldToViewportPoint(aimPt)
+				if vis then sx, sy = sp.X, sp.Y else mdl = nil end
+			end
+			local okA, eA = pcall(NX.animStep, now, dt, mdl, sx, sy)
+			if not okA and not NX.warnA then NX.warnA = true warn("[Enkaisy] target animation error: " .. tostring(eA)) end
+		end
+		local circleCol = (A.FovTarget and currentTarget) and C.On or hsv(A.FovCol)
+		if A.TargetAnim then -- плавная смена цвета круга
+			local kc = 1 - math.exp(-math.clamp(dt, 0, 0.1) * 10 * math.clamp(A.AnimSpeed, 0.25, 3))
+			NX.cc = (NX.cc or circleCol):Lerp(circleCol, kc)
+			circleCol = NX.cc
+		else
+			NX.cc = circleCol
+		end
+		if IRTERCore.inited then
+			IRTERCore:UpdateState(nil, nil, nil, nil, circleCol)
+			IRTERCore:Render(dt)
+		else
+			setp(fovStroke, "Thickness", A.CircleThick)
+			setp(fovStroke, "Transparency", A.FovAlpha)
+			setp(fovStroke, "Color", circleCol)
+			setp(fov, "BackgroundColor3", circleCol)
+			setp(fov, "BackgroundTransparency", A.FovFill and A.FovFillAlpha or 1)
+		end
+
+		hud.Visible = A.DebugHUD and A.Enabled and not editing
+		if hud.Visible then
+			local name, dist = "none", 0
+			if currentTarget then
+				local model = humModel(currentTarget)
+				name = model and model.Name or currentTarget.Name
+				dist = (currentTarget.Position - camera.CFrame.Position).Magnitude
+			end
+			local off = aimPt and (aimPt - currentTarget.Position).Magnitude or 0
+			hud.Text = string.format("target: %s | %dm | lead %dms%s%s%s | off %.1fst | pick %.2fms | shots %d", name, math.floor(dist + 0.5),
+				math.floor(getLead() * 1000 + 0.5), A.AutoPredict and " auto" or "", A.AdvPredict and " adv" or "",
+				(A.Rcs and (" | RCS " .. math.floor(A.RcsStrength * 100 + 0.5) .. "%" .. (A.RcsSuppress and " no-kick" or "")) or "")
+				.. (lockedModel and " | LOCK" or "")
+				.. (os.clock() - srvT < 4 and (" | srv: " .. srvCode) or ""), off, pickMs, shotsSent)
+			if A.DynFov then hud.Text ..= string.format(" | fov %dpx", math.floor(NX.dynR + 0.5)) end
+			-- сохранение: «saved» значит файл пишется, иначе видно причину
+			if not canFile then
+				hud.Text ..= " | save: нет доступа к файлам"
+			elseif GLB.SaveError then
+				hud.Text ..= " | save: " .. GLB.SaveError
+			else
+				hud.Text ..= " | save: ok"
+			end
+		end
+
+		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
+		if not okH and not NX.warnH then NX.warnH = true warn("[Enkaisy] hitbox visual error: " .. tostring(eH)) end
+		NX.stepAimTurn(dt, now, aimPt)
+		-- Фиксируем итоговый угол камеры (anti-snapback) и сразу запускаем Triggerbot уже по актуальной камере и currentTarget!
+		NX.camPostStep(camera)
+		NX.aimPrev = camera.CFrame.LookVector
+		local okTb, eTb = pcall(TB.step, now)
+		if not okTb and not TB.warned then TB.warned = true warn("[Enkaisy] triggerbot error: " .. tostring(eTb)) end
 	end)
 
 	-- ===== RCS: отдельный шаг после наводки, чтобы Speed/Smoothness и возврат отдачи не спорили =====
@@ -9689,6 +9813,7 @@ local function buildAim(page, api)
 		end
 		-- RCS тоже поворачивает камеру. Запоминаем её состояние ПОСЛЕ него, иначе следующий кадр
 		-- наводки принял бы возврат отдачи за ручной увод и Sticker начал бы с ним бороться.
+		NX.camPostStep(camera)
 		NX.aimPrev = camera.CFrame.LookVector
 	end)
 	-- выгрузка снимает шаг вместе с остальными соединениями модуля
