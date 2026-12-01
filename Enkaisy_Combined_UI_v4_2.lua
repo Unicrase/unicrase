@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.59: SAFE HOT-PATH ALLOCATION REDUCTION — RIG health/player/tag resolution reuses fixed key/container lists instead of allocating temporary tables; repeated GetPlayerFromCharacter calls and CollectionService lookups are eliminated without changing lookup order. Health, model and tag matching plus all render/scan behavior remain intact.
 -- v4.7.58: MOBILE AIM/TRIGGER PERFORMANCE + KEYBINDS SCROLL FIX — throttles expensive Aim target selection to 20 Hz while camera motion remains frame-based; Triggerbot target detection to 15 Hz; enables touch scrolling in the floating Keybinds list and resets its scroll offset after rebuilding rows. Real-device FPS profiling is still required.
 -- v4.7.57: Added searchable TeamService-based exclusions with independent Aim / Triggerbot / WH switches per team; settings are saved and re-applied on team changes.
 -- v4.7.54: Исправлены ложные цели на моделях окружения: фильтрация предков Map/Walls/Props/Buildings и более строгая проверка generic-tag моделей перед Aim/ESP.
@@ -126,7 +127,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.58" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.59" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -2677,6 +2678,7 @@ local RIG = {
 		"AimTarget", "Enemy", "NPC", "Bot", "Zombie", "Boss", "Target", "Hostile",
 		"Mob", "Character", "Player", "Unit", "Dummy", "Monster", "Creature", "Guard", "Soldier",
 	},
+	EXPLICIT_ENTITY_TAGS = {"AimTarget", "Enemy", "NPC", "Bot", "Zombie", "Boss", "Hostile", "Mob", "Dummy", "Monster", "Creature", "Guard", "Soldier"},
 	ENTITY_FOLDERS = {
 		enemies = true, enemy = true, npcs = true, npc = true, bots = true, bot = true,
 		mobs = true, mob = true, zombies = true, zombie = true, targets = true, target = true,
@@ -2700,7 +2702,11 @@ local RIG = {
 	},
 	HEALTH_KEYS = {"Health", "HP", "CurrentHealth", "HitPoints", "Life", "CurrentHP"},
 	MAX_HEALTH_KEYS = {"MaxHealth", "MaxHP", "MaxHitPoints", "MaxLife"},
+	HEALTH_CONTAINERS = {"Stats", "Values", "Config", "Data", "Status", "Humanoid", "Body"},
+	ALIVE_VALUE_KEYS = {"Health", "HP", "CurrentHealth"},
+	PLAYER_REF_KEYS = {"Player", "Owner"},
 }
+RIG.collectionService = game:GetService("CollectionService")
 GLB.RIG = RIG
 
 function RIG._firstIn(container, names)
@@ -2821,6 +2827,27 @@ function RIG.root(m)
     return p
 end
 
+-- No per-call container/key tables: health is queried in render and targeting paths.
+-- Keep lookup order identical to the original implementation.
+function RIG._healthInContainer(container)
+    for _, k in ipairs(RIG.HEALTH_KEYS) do
+        local obj = container:FindFirstChild(k)
+        if obj and (obj:IsA("NumberValue") or obj:IsA("IntValue")) then
+            local value = obj.Value
+            local maxValue = 100
+            for _, maxKey in ipairs(RIG.MAX_HEALTH_KEYS) do
+                local maxObj = container:FindFirstChild(maxKey)
+                if maxObj and (maxObj:IsA("NumberValue") or maxObj:IsA("IntValue")) and maxObj.Value > 0 then
+                    maxValue = maxObj.Value
+                    break
+                end
+            end
+            return value, math.max(maxValue, value, 1)
+        end
+    end
+    return nil, nil
+end
+
 function RIG.health(m)
     if not m then return nil, nil end
     local hum = m:FindFirstChildOfClass("Humanoid")
@@ -2848,31 +2875,21 @@ function RIG.health(m)
             return v, math.max(mx, v, 1)
         end
     end
-    -- NumberValue / IntValue прямо в модели или в Stats / Values / Config / Health
-    local containers = {m}
-    for _, cname in ipairs({"Stats", "Values", "Config", "Data", "Status", "Humanoid", "Body"}) do
-        local c = m:FindFirstChild(cname)
-        if c then table.insert(containers, c) end
-    end
-    for _, c in ipairs(containers) do
-        for _, k in ipairs(RIG.HEALTH_KEYS) do
-            local obj = c:FindFirstChild(k)
-            if obj and (obj:IsA("NumberValue") or obj:IsA("IntValue")) then
-                local v = obj.Value
-                local mx = 100
-                for _, mk in ipairs(RIG.MAX_HEALTH_KEYS) do
-                    local mo = c:FindFirstChild(mk)
-                    if mo and (mo:IsA("NumberValue") or mo:IsA("IntValue")) and mo.Value > 0 then mx = mo.Value break end
-                end
-                return v, math.max(mx, v, 1)
-            end
+    -- NumberValue / IntValue directly in the model, then in the same ordered subcontainers.
+    local value, maximum = RIG._healthInContainer(m)
+    if value ~= nil then return value, maximum end
+    for _, cname in ipairs(RIG.HEALTH_CONTAINERS) do
+        local container = m:FindFirstChild(cname)
+        if container then
+            value, maximum = RIG._healthInContainer(container)
+            if value ~= nil then return value, maximum end
         end
     end
     return nil, nil
 end
 
 function RIG.hasTag(m)
-    local cs = game:GetService("CollectionService")
+    local cs = RIG.collectionService
     for _, tag in ipairs(RIG.ENTITY_TAGS) do
         if cs:HasTag(m, tag) then return true end
     end
@@ -2899,7 +2916,7 @@ function RIG.playerOf(m)
     if p then return p end
     if CFG.CustomPlayers == false then return nil end
     -- Атрибуты / ObjectValue: Player / Owner / UserId
-    for _, k in ipairs({"Player", "Owner"}) do
+    for _, k in ipairs(RIG.PLAYER_REF_KEYS) do
         local ov = m:FindFirstChild(k)
         if ov and ov:IsA("ObjectValue") and ov.Value and ov.Value:IsA("Player") then
             return ov.Value
@@ -2951,7 +2968,7 @@ end
 function RIG.characterLike(m)
     if not m or not m:IsA("Model") then return false end
     -- Реальные персонажи и явно выбранные модели имеют приоритет над именами контейнеров карты.
-    if Players:GetPlayerFromCharacter(m) or RIG.playerOf(m) then return RIG.root(m) ~= nil end
+    if RIG.playerOf(m) then return RIG.root(m) ~= nil end
     if not CFG.ModelNames:match("^%s*$") and RIG.matches(m) then return RIG.root(m) ~= nil end
     if RIG.isMapLike(m) then return false end
     if m:FindFirstChildOfClass("Humanoid") then return true end
@@ -2959,8 +2976,8 @@ function RIG.characterLike(m)
         -- Общие теги вроде Target/Character допустимы только на модели с формой рига.
         -- Явные боевые теги оставляют поддержку односоставных NPC/мишеней.
         local explicit = false
-        for _, tag in ipairs({"AimTarget", "Enemy", "NPC", "Bot", "Zombie", "Boss", "Hostile", "Mob", "Dummy", "Monster", "Creature", "Guard", "Soldier"}) do
-            if game:GetService("CollectionService"):HasTag(m, tag) then explicit = true break end
+        for _, tag in ipairs(RIG.EXPLICIT_ENTITY_TAGS) do
+            if RIG.collectionService:HasTag(m, tag) then explicit = true break end
         end
         if explicit or (RIG.head(m) and (RIG.body(m) or RIG.root(m))) then return RIG.root(m) ~= nil end
     end
@@ -3016,7 +3033,7 @@ function RIG.alive(m)
     local attrHp = m:GetAttribute("Health")
     if type(attrHp) ~= "number" then attrHp = m:GetAttribute("HP") end
     if type(attrHp) == "number" and (attrHp <= 0 or attrHp ~= attrHp) then return false end
-    local plr = Players:GetPlayerFromCharacter(m) or RIG.playerOf(m)
+    local plr = RIG.playerOf(m)
     if plr then
         -- Старый труп / клон-ragdoll персонажа (у игрока уже другой Character) -> мёртв
         if plr.Character ~= nil and plr.Character ~= m then return false end
@@ -3034,7 +3051,7 @@ function RIG.alive(m)
         local okS, st = pcall(function() return hum:GetState() end)
         if okS and st == Enum.HumanoidStateType.Dead then return false end
         -- Проверяем также кастомные NumberValue/IntValue HP внутри модели (Bloxstrike / Strike Force / ACS)
-        for _, k in ipairs({"Health", "HP", "CurrentHealth"}) do
+        for _, k in ipairs(RIG.ALIVE_VALUE_KEYS) do
             local ch = m:FindFirstChild(k)
             if ch and (ch:IsA("NumberValue") or ch:IsA("IntValue")) and (ch.Value <= 0 or ch.Value ~= ch.Value) then
                 return false
@@ -3051,7 +3068,7 @@ function RIG.fromPart(inst)
     local best
     while m and m ~= Workspace do
         if m:IsA("Model") then
-            if npcs[m] or Players:GetPlayerFromCharacter(m) or RIG.playerOf(m) then
+            if npcs[m] or RIG.playerOf(m) then
                 return m
             end
             if not best and RIG.characterLike(m) then

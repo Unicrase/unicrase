@@ -51,7 +51,8 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
         self.assertIn("plr.Character ~= nil and plr.Character ~= m", alive_fn)
         self.assertIn('plr:GetAttribute("Dead")', alive_fn)
         self.assertIn('plr:GetAttribute("Alive")', alive_fn)
-        self.assertIn('"CurrentHealth"', alive_fn)
+        self.assertIn('ALIVE_VALUE_KEYS = {"Health", "HP", "CurrentHealth"}', self.src)
+        self.assertIn("ipairs(RIG.ALIVE_VALUE_KEYS)", alive_fn)
 
     def test_04_uicombo_lifo_release_and_global_uis_end_notification(self):
         self.assertIn("function TB._notifyGlobalEnd(inp, fireTouch)", self.src)

@@ -17,7 +17,8 @@ class RigMapFilter(unittest.TestCase):
 
     def test_generic_tags_need_a_rig_shape_and_target_paths_recheck_candidates(self):
         char_like = TEXT.split("function RIG.characterLike(m)", 1)[1].split("function RIG.alive(m)", 1)[0]
-        self.assertIn('"AimTarget", "Enemy", "NPC", "Bot"', char_like)
+        self.assertIn("ipairs(RIG.EXPLICIT_ENTITY_TAGS)", char_like)
+        self.assertIn('EXPLICIT_ENTITY_TAGS = {"AimTarget", "Enemy", "NPC", "Bot"', TEXT)
         self.assertIn("RIG.head(m) and (RIG.body(m) or RIG.root(m))", char_like)
         self.assertIn("not RIG.characterLike(model)", TEXT)
         self.assertIn("and RIG.characterLike(m) and RIG.matches(m)", TEXT)
