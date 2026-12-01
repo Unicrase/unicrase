@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.61: RENDER-LOOP CPU REDUCTION — reuses the per-frame local-character alive result in Aim/Triggerbot, removes the per-frame focused-textbox closure and cached-target policy/rig rescans; full trigger eligibility remains on the 25 Hz scan and dead/shield checks stay immediate.
 -- v4.7.60: Triggerbot target detection raised to 25 Hz as requested; all existing hitbox, radius, visibility and fire logic is unchanged.
 -- v4.7.59: SAFE HOT-PATH ALLOCATION REDUCTION — RIG health/player/tag resolution reuses fixed key/container lists instead of allocating temporary tables; repeated GetPlayerFromCharacter calls and CollectionService lookups are eliminated without changing lookup order. Health, model and tag matching plus all render/scan behavior remain intact.
 -- v4.7.58: MOBILE AIM/TRIGGER PERFORMANCE + KEYBINDS SCROLL FIX — throttles expensive Aim target selection to 20 Hz while camera motion remains frame-based; Triggerbot target detection to 15 Hz; enables touch scrolling in the floating Keybinds list and resets its scroll offset after rebuilding rows. Real-device FPS profiling is still required.
@@ -128,7 +129,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.60" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.61" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -5573,6 +5574,11 @@ function TB.validModel(mdl)
 	return true
 end
 
+function TB.modelAllowed(ctx, mdl)
+	if ctx.isAllowedTarget then return ctx.isAllowedTarget(mdl) == true end
+	return ctx.getTargetPart(mdl) ~= nil
+end
+
 function TB.detectTarget()
 	local ctx = TB.ctx
 	local cam = Workspace.CurrentCamera
@@ -5585,18 +5591,15 @@ function TB.detectTarget()
 	-- Aim-specific filters apply only while Aim itself is enabled; Triggerbot remains standalone otherwise.
 	local onlyAim = AIMCFG.Enabled and AIMCFG.TbOnlyAim
 	local onlyLocked = AIMCFG.Enabled and AIMCFG.TbOnlyLocked
-	local function modelAllowed(mdl)
-		if ctx.isAllowedTarget then return ctx.isAllowedTarget(mdl) == true end
-		return ctx.getTargetPart(mdl) ~= nil
-	end
 	local tick = os.clock()
 	-- Detection includes multi-pass raycasts and a model/part fallback scan; keep the requested 25 Hz cap.
 	if tick < (TB.detectNextAt or 0) then
 		local cached = TB.detectCached
+		-- Cached hits get only the immediate alive/shield guard here. Full whitelist, rig/part,
+		-- team and visibility checks run on the next scheduled scan, not every render frame.
 		if cached and TB.validModel(cached)
 			and (not onlyAim or cached == aimMdl)
-			and (not onlyLocked or cached == lockedMdl)
-			and modelAllowed(cached) then
+			and (not onlyLocked or cached == lockedMdl) then
 			return cached
 		end
 		return nil
@@ -5636,10 +5639,11 @@ function TB.detectTarget()
 		local inst = hit.Instance
 		local mdl = ctx.humModel(inst)
 		if mdl then
-			local allowedMdl = modelAllowed(mdl)
+			local allowedMdl = TB.modelAllowed(ctx, mdl)
 			local aimOk = (not onlyAim) or (mdl == aimMdl)
 			local lockOk = (not onlyLocked) or (mdl == lockedMdl)
-			if TB.validModel(mdl) and allowedMdl and aimOk and lockOk then
+			local shieldOk = not AIMCFG.TbSkipShield or mdl:FindFirstChildOfClass("ForceField") == nil
+			if allowedMdl and aimOk and lockOk and shieldOk then
 				if TB.partAllowed(inst) then
 					return finish(mdl)
 				else
@@ -5681,7 +5685,8 @@ function TB.detectTarget()
 		local found, bestD = nil, rad
 		local camPos = cam.CFrame.Position
 		ctx.eachTarget(function(mdl)
-			if not TB.validModel(mdl) or not modelAllowed(mdl) then return end
+			if not TB.modelAllowed(ctx, mdl) then return end
+			if AIMCFG.TbSkipShield and mdl:FindFirstChildOfClass("ForceField") ~= nil then return end
 			if onlyAim and mdl ~= aimMdl then return end
 			if onlyLocked and mdl ~= lockedMdl then return end
 			local mainPart = ctx.getTargetPart(mdl)
@@ -5721,7 +5726,7 @@ function TB.detectTarget()
 	return finish(nil)
 end
 
-function TB.step(now)
+function TB.step(now, lpAliveOverride)
 	local cam = Workspace.CurrentCamera
 	if cam then
 		local f = tonumber(cam.FieldOfView) or 70
@@ -5733,11 +5738,13 @@ function TB.step(now)
 	TB.drawPad()
 	TB.updateStatus(false)
 	local ctx = TB.ctx
-	local lpAlive = LP.Character ~= nil and RIG.alive(LP.Character)
-	local hasTool = (not AIMCFG.TbNeedTool) or (LP.Character ~= nil and LP.Character:FindFirstChildOfClass("Tool") ~= nil)
+	local lpAlive = lpAliveOverride
+	if lpAlive == nil then lpAlive = LP.Character ~= nil and RIG.alive(LP.Character) end
+	local character = LP.Character
+	local hasTool = (not AIMCFG.TbNeedTool) or (character ~= nil and character:FindFirstChildOfClass("Tool") ~= nil)
 	local typing = false
 	do
-		local okF, box = pcall(function() return UIS:GetFocusedTextBox() end)
+		local okF, box = pcall(UIS.GetFocusedTextBox, UIS)
 		if okF and box ~= nil then typing = true end
 	end
 	if not (ctx and AIMCFG.TbEnabled and alive and lpAlive and hasTool) or typing or TB.moving or (ctx.isEditing and ctx.isEditing()) then
@@ -9802,9 +9809,11 @@ local function buildAim(page, api)
 			fov.Visible, aimMark.Visible, currentTarget = false, false, nil
 			return
 		end
+		local localChar = LP.Character
+		local localAlive = localChar == nil or RIG.alive(localChar)
 		-- Непрерывность камеры (anti-snapback): восстанавливаем накопленный угол ДО выбора цели и триггербота,
 		-- чтобы после смерти цели или выхода из FOV контроллер камеры игры не откидывал прицел назад!
-		NX.camPreStep(camera, A.Enabled and not editing and (not LP.Character or RIG.alive(LP.Character)))
+		NX.camPreStep(camera, A.Enabled and not editing and localAlive)
 		local okD, eD = pcall(NX.dynStep, now, dt) -- Dynamic FOV: радиус считается до выбора цели и отрисовки круга
 		if not okD and not NX.warnD then NX.warnD = true warn("[Enkaisy] dynamic FOV error: " .. tostring(eD)) end
 		drawOverlay(now)
@@ -9825,7 +9834,7 @@ local function buildAim(page, api)
 		-- pickTarget может обходить все игроков/NPC и выполнять visibility raycasts. Камера всё ещё
 		-- обновляется каждый кадр, но expensive scan ограничен 20 Hz; потерянные/умершие цели
 		-- инвалидируются сразу, чтобы не задерживать отпускание камеры.
-		if not editing and isActive() and (not LP.Character or RIG.alive(LP.Character)) then
+		if not editing and isActive() and localAlive then
 			if currentTarget and (not currentTarget:IsDescendantOf(Workspace)
 				or not RIG.alive(humModel(currentTarget))) then
 				currentTarget = nil
@@ -9844,7 +9853,7 @@ local function buildAim(page, api)
 		else
 			currentTarget = nil
 			NX.pickNextAt = 0
-			if LP.Character and not RIG.alive(LP.Character) then lockedModel = nil end
+			if localChar and not localAlive then lockedModel = nil end
 		end
 		if NX.camHadTarget and not currentTarget then
 			-- Цель умерла/пропала: не удерживаем накопленный camera offset, иначе после потери цели
@@ -9933,7 +9942,7 @@ local function buildAim(page, api)
 		-- Фиксируем итоговый угол камеры (anti-snapback) и сразу запускаем Triggerbot уже по актуальной камере и currentTarget!
 		NX.camPostStep(camera)
 		NX.aimPrev = camera.CFrame.LookVector
-		local okTb, eTb = pcall(TB.step, now)
+		local okTb, eTb = pcall(TB.step, now, localChar ~= nil and localAlive)
 		if not okTb and not TB.warned then TB.warned = true warn("[Enkaisy] triggerbot error: " .. tostring(eTb)) end
 	end)
 

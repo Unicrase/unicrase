@@ -30,13 +30,24 @@ class SafeHotPathOptimization(unittest.TestCase):
         character_like = TEXT.split("function RIG.characterLike(m)", 1)[1].split("function RIG.alive(m)", 1)[0]
         self.assertIn("ipairs(RIG.EXPLICIT_ENTITY_TAGS)", character_like)
 
+    def test_trigger_render_cache_avoids_repeating_full_policy_scan(self):
+        detect = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(", 1)[0]
+        cached_path = detect.split("if tick < (TB.detectNextAt or 0) then", 1)[1].split("TB.detectNextAt = tick + 1 / 25", 1)[0]
+        self.assertIn("TB.validModel(cached)", cached_path)
+        self.assertNotIn("TB.modelAllowed(ctx, cached)", cached_path)
+        self.assertIn("function TB.modelAllowed(ctx, mdl)", TEXT)
+        step = TEXT.split("function TB.step(now, lpAliveOverride)", 1)[1].split("function TB.init(", 1)[0]
+        self.assertIn("pcall(UIS.GetFocusedTextBox, UIS)", step)
+        self.assertNotIn("pcall(function() return UIS:GetFocusedTextBox() end)", step)
+        self.assertIn("lpAliveOverride", step)
+
     def test_performance_changes_keep_full_target_and_render_paths(self):
         self.assertIn("function RIG.health(m)", TEXT)
         self.assertIn("function RIG.alive(m)", TEXT)
         self.assertIn("function RIG.playerOf(m)", TEXT)
         self.assertIn("function RIG.characterLike(m)", TEXT)
         self.assertIn("RS:BindToRenderStep(\"EnkaisyAimAssist\"", TEXT)
-        self.assertIn("pcall(TB.step, now)", TEXT)
+        self.assertIn("pcall(TB.step, now, localChar ~= nil and localAlive)", TEXT)
         self.assertIn("function TC.draw(o, char, vis, cam)", TEXT)
 
 

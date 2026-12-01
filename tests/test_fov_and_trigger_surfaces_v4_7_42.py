@@ -56,7 +56,7 @@ class FovVisibilityAndTriggerSurfacesV4742(unittest.TestCase):
         self.assertIn("TB.sendGui(true, cx, cy, true)", send_sig)
         self.assertIn("TB.findButtonAt(cx, cy)", send_sig)
 
-        step_fn = TEXT.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
+        step_fn = TEXT.split("function TB.step(now, lpAliveOverride)", 1)[1].split("function TB.init(", 1)[0]
         self.assertIn("TB.getPadCenter()", step_fn)
 
         test_sig = TEXT.split("function TB.testSignal()", 1)[1].split("function TB.updateStatus(", 1)[0]

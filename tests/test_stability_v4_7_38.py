@@ -37,7 +37,8 @@ class StabilityOverhaulV4738(unittest.TestCase):
         self.assertIn("return NX.rayVisible(model, part.Position)", TEXT)
         self.assertIn("aimPt.X ~= aimPt.X", TEXT)
         self.assertIn("if angle ~= angle then return end", TEXT)
-        self.assertIn("(not LP.Character or RIG.alive(LP.Character))", TEXT)
+        self.assertIn("localAlive = localChar == nil or RIG.alive(localChar)", TEXT)
+        self.assertIn("NX.camPreStep(camera, A.Enabled and not editing and localAlive)", TEXT)
         # switchTarget ignores focused TextBox
         s_start = TEXT.index("switchTarget = function()")
         s_end = TEXT.index("-- ===== Hitbox", s_start)

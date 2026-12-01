@@ -35,7 +35,7 @@ class FireCircleTriggerbot(unittest.TestCase):
         self.assertIn("function TB.sendSignal(down, cx, cy)", TEXT)
 
     def test_detection_respects_aim_filters_and_releases_on_stop(self):
-        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
+        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now, lpAliveOverride)", 1)[0]
         self.assertIn("ViewportPointToRay", det)
         self.assertIn("ctx.getTargetPart(mdl)", det)
         self.assertIn("ctx.eachTarget", det)
@@ -46,13 +46,13 @@ class FireCircleTriggerbot(unittest.TestCase):
         self.assertIn("TB.bar:Destroy()", stop_fn)
 
     def test_trigger_radius_is_not_accidentally_capped_by_fov_and_scans_are_throttled(self):
-        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
+        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now, lpAliveOverride)", 1)[0]
         self.assertNotIn("fovCap", det)
         self.assertNotIn("ctx.SP.circle", det)
         self.assertIn("local onlyAim = AIMCFG.Enabled and AIMCFG.TbOnlyAim", det)
         self.assertIn("onlyAim and mdl ~= aimMdl", det)
         self.assertIn("TB.detectNextAt = tick + 1 / 25", det)
-        step = TEXT.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
+        step = TEXT.split("function TB.step(now, lpAliveOverride)", 1)[1].split("function TB.init(", 1)[0]
         self.assertNotIn("AIMCFG.Enabled", step, "Triggerbot must not depend on Aim being enabled")
         self.assertIn("TB.detectCached = mdl", det)
 
@@ -70,7 +70,7 @@ class FireCircleTriggerbot(unittest.TestCase):
     def test_wired_into_aim_loop_and_cleanup(self):
         self.assertIn("TB.buildUI(tgt, nextOrder, refreshers)", TEXT)
         self.assertIn("TB.init({", TEXT)
-        self.assertIn("pcall(TB.step, now)", TEXT)
+        self.assertIn("pcall(TB.step, now, localChar ~= nil and localAlive)", TEXT)
         self.assertIn("TB.setMoving(false)", TEXT)
         self.assertIn("TB.stop()", TEXT)
 
@@ -84,7 +84,7 @@ class FireCircleTriggerbot(unittest.TestCase):
         self.assertNotIn("btn.Activated", send_gui, "release must not fire Activated after target dies")
         send_sig = TEXT.split("function TB.sendSignal(", 1)[1].split("function TB.press(", 1)[0]
         self.assertIn("TB.activeChannel", send_sig, "release must match the exact pressed channel")
-        step_fn = TEXT.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
+        step_fn = TEXT.split("function TB.step(now, lpAliveOverride)", 1)[1].split("function TB.init(", 1)[0]
         self.assertIn("lpAlive", step_fn)
         self.assertIn("targetGone", step_fn)
         self.assertIn('targetGone or AIMCFG.TbMode == "Hold"', step_fn)
@@ -102,10 +102,10 @@ class FireCircleTriggerbot(unittest.TestCase):
         send_mouse = TEXT.split("function TB.sendMouse(", 1)[1].split("function TB.sendTool(", 1)[0]
         self.assertIn("mouse1press", send_mouse)
         self.assertIn("mouse1release", send_mouse)
-        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
+        det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now, lpAliveOverride)", 1)[0]
         self.assertIn("TB.BODY_PARTS", det)
         self.assertIn("IgnoreWater = true", det)
-        step_fn = TEXT.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
+        step_fn = TEXT.split("function TB.step(now, lpAliveOverride)", 1)[1].split("function TB.init(", 1)[0]
         self.assertIn("GetFocusedTextBox", step_fn)
         self.assertIn("TB.GRACE_HOLD", step_fn)
         self.assertIn("hasTool", step_fn)

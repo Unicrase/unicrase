@@ -43,7 +43,7 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
         # TB.step must run AFTER pickTarget & NX.stepAimTurn & NX.camPostStep
         self.assertLess(loop.find("NX.camPreStep"), loop.find("pickTarget"))
         self.assertLess(loop.find("NX.stepAimTurn"), loop.find("NX.camPostStep"))
-        self.assertLess(loop.find("NX.camPostStep"), loop.find("pcall(TB.step, now)"))
+        self.assertLess(loop.find("NX.camPostStep"), loop.find("pcall(TB.step, now, localChar ~= nil and localAlive)"))
 
     def test_03_rig_alive_checks_custom_health_and_corpse_even_with_humanoid(self):
         alive_fn = self.src.split("function RIG.alive(m)", 1)[1].split("function RIG.fromPart", 1)[0]
@@ -66,9 +66,9 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
 
     def test_05_triggerbot_zero_hold_grace_and_instant_release_on_target_lost(self):
         self.assertIn("GRACE_HOLD = 0,", self.src)
-        step = self.src.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
+        step = self.src.split("function TB.step(now, lpAliveOverride)", 1)[1].split("function TB.init(", 1)[0]
         self.assertIn('if targetGone or AIMCFG.TbMode == "Hold" or target == nil then', step)
-        det = self.src.split("function TB.detectTarget()", 1)[1].split("function TB.step(now)", 1)[0]
+        det = self.src.split("function TB.detectTarget()", 1)[1].split("function TB.step(now, lpAliveOverride)", 1)[0]
         self.assertNotIn("fovCap", det, "Trigger radius must remain independent from the visual FOV circle")
         self.assertIn("local onlyAim = AIMCFG.Enabled and AIMCFG.TbOnlyAim", det)
         self.assertIn("local onlyLocked = AIMCFG.Enabled and AIMCFG.TbOnlyLocked", det)
