@@ -49,6 +49,14 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn('shown .. " · нет доступа"', TEXT)
         self.assertIn('shown .. " · сейчас "', TEXT, "видно фактическую частоту через fpsGetter")
 
+    def test_floating_fps_launcher_opens_full_performance_page(self):
+        self.assertIn('Name = "FPSBadge"', TEXT)
+        self.assertIn('movable(openBtn, openBtn, function() show("Visual"); setOpen(true) end', TEXT)
+
+    def test_hiding_fps_menu_saves_settings_without_resetting_cap(self):
+        self.assertIn('on(chrome.min.Activated, function() setOpen(false); saveNow() end)', TEXT)
+        self.assertNotIn('setOpen(false); applyFps()', TEXT)
+
     def test_unload_returns_the_60fps_limit(self):
         stop = TEXT[TEXT.index("\nstop = function()"):TEXT.index("_G.TH_Stop = stop")]
         self.assertIn("pcall(fpsSetter, 60)", stop)

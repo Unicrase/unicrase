@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.63: FPS QUICK MENU — плавающая кнопка FPS открывает полную страницу Performance; сворачивание меню сохраняет настройки и не сбрасывает применённый FPS cap.
 -- v4.7.62: TRIGGER RADIUS FALLBACK OPTIMIZATION — reuses the existing eachTarget policy pass and resolved-part routine, reuses one dedupe table per scan, hoists per-part closures, and compares squared screen/world distances; exact radius, part, lead and Wall Check decisions remain unchanged.
 -- v4.7.61: RENDER-LOOP CPU REDUCTION — reuses the per-frame local-character alive result in Aim/Triggerbot, removes the per-frame focused-textbox closure and cached-target policy/rig rescans; full trigger eligibility remains on the 25 Hz scan and dead/shield checks stay immediate.
 -- v4.7.60: Triggerbot target detection raised to 25 Hz as requested; all existing hitbox, radius, visibility and fire logic is unchanged.
@@ -130,7 +131,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.62" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.63" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -11136,6 +11137,12 @@ local function startMain()
 	local _, openStroke = logo(44, openBtn)
 	hoverable(openBtn, openStroke, {base = OUT.Window})
 	UIPlus.enhanceOpenBtn(openBtn)
+	local fpsBadge = new("TextLabel", {
+		Name = "FPSBadge", AnchorPoint = V2(0.5, 1), Position = U(0.5, 0, 1, -1), Size = O(34, 14),
+		BackgroundColor3 = C.Acc, Text = "FPS", TextColor3 = C.AccTx, FontFace = GB, TextSize = 9,
+		ZIndex = 3, Active = false,
+	}, openBtn)
+	rr(fpsBadge, 5)
 
 	-- окно (CanvasGroup: Menu Transparency = GroupTransparency, плавное появление)
 	local panel = new("CanvasGroup", {
@@ -12820,7 +12827,7 @@ local function startMain()
 	paintNav()
 
 	-- ===== События =====
-	movable(openBtn, openBtn, function() setOpen(true) end, function() clampGui(openBtn) end)
+	movable(openBtn, openBtn, function() show("Visual"); setOpen(true) end, function() clampGui(openBtn) end)
 	movable(titleBar, panel, nil, commitPanel, function() return not chrome.maximized end)
 	on(chrome.min.Activated, function() setOpen(false); saveNow() end)
 	on(LP:GetPropertyChangedSignal("Team"), function()

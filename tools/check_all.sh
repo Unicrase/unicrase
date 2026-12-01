@@ -11,9 +11,11 @@ fail=0
 step() { printf '\n\033[1m== %s ==\033[0m\n' "$1"; }
 
 step "1/7 компиляция Luau (настоящий компилятор Roblox)"
-if python3 tools/luau_check.py "$SCRIPT" | grep -q "LUAU COMPILE OK"; then
+compile_output=$(python3 tools/luau_check.py "$SCRIPT" 2>&1)
+if [[ "$compile_output" == *"LUAU COMPILE OK"* ]]; then
 	echo "OK"
 else
+	printf '%s\n' "$compile_output"
 	echo "ПРОВАЛ: скрипт не компилируется — он не запустится в игре"
 	fail=1
 fi
