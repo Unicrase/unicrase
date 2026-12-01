@@ -58,10 +58,17 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn("v2.2.0 Mobile", MODULE)
 
     def test_floating_fps_menu_can_be_hidden_without_stopping_features(self):
-        set_menu = MODULE.split("setMenuOpen = function(open, silent)", 1)[1].split("bind(UI.minBtn.Activated", 1)[0]
-        self.assertIn("UI.mainWin.Visible = open", set_menu)
-        self.assertIn("saveConfig()", set_menu)
+        set_menu = MODULE.split("setMenuOpen = function(open, silent)", 1)[1].split("UI.externalSetMenuOpen", 1)[0]
+        self.assertIn("if UI.mainWin then UI.mainWin.Visible = isOpen end", set_menu)
+        self.assertIn("if not silent then saveConfig() end", set_menu)
         self.assertNotIn("State.alive = false", set_menu)
+        external_control = MODULE.split("UI.externalSetMenuOpen = function(open)", 1)[1].split("UI.externalIsMenuOpen", 1)[0]
+        self.assertIn("UI.gui.Enabled = false", external_control)
+        self.assertIn("UI.gui.Enabled = true", external_control)
+        self.assertIn("setMenuOpen(false, true)", external_control)
+        self.assertIn("setMenuOpen(true, true)", external_control)
+        self.assertIn("return true", external_control)
+        self.assertNotIn("State.alive = false", external_control)
         self.assertIn("while State.alive do", MODULE)
         self.assertIn("elseif setMenuOpen then setMenuOpen(not State.menuOpen)", MODULE)
 
@@ -76,11 +83,11 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn('button(pa, "Скрыть всё меню FPS"', appearance_fps)
         self.assertIn("hideMenu(false)", appearance_fps)
         self.assertNotIn("UnicraseFPS_Stop", appearance_fps)
-        exported_control = MODULE.split("exportedMenuControl = function(open)", 1)[1].split("bind(UI.minBtn.Activated", 1)[0]
+        exported_control = MODULE.split("UI.externalSetMenuOpen = function(open)", 1)[1].split("UI.externalIsMenuOpen", 1)[0]
         self.assertIn("UI.gui.Enabled = false", exported_control)
         self.assertIn("UI.gui.Enabled = true", exported_control)
-        self.assertIn("setMenuOpen(true)", exported_control)
-        self.assertIn("setMenuOpen(false)", exported_control)
+        self.assertIn("setMenuOpen(true, true)", exported_control)
+        self.assertIn("setMenuOpen(false, true)", exported_control)
         self.assertNotIn("State.alive = false", exported_control)
         self.assertIn("while State.alive do", MODULE)
 
@@ -92,10 +99,18 @@ class UnlockerCore(unittest.TestCase):
 
     def test_fps_menu_inherits_main_menu_palette(self):
         self.assertIn("_G.UnicraseFPS_MainTheme = {", TEXT)
-        self.assertIn('themeColor("Bg",', MODULE)
-        self.assertIn('DisplayOrder = mainTheme and 102 or 999', MODULE)
-        self.assertIn("_G.UnicraseFPS_SetMenuOpen = exportedMenuControl", MODULE)
-        self.assertIn("if _G.UnicraseFPS_SetMenuOpen == exportedMenuControl then", MODULE)
+        self.assertIn("Применение переданной палитры основного меню Enkaisy", MODULE)
+        self.assertIn('DisplayOrder = C.HasMainTheme and 102 or 999', MODULE)
+        self.assertIn("registerExports(_G)", MODULE)
+        self.assertIn("registerExports(Env.memRoot)", MODULE)
+
+    def test_upstream_fps_refresh_has_vsync_and_msaa_controls(self):
+        self.assertIn("VsyncHeadroom = true", MODULE)
+        self.assertIn("function Unlocker.scheduledCap()", MODULE)
+        self.assertIn("return target + 15", MODULE)
+        self.assertIn('addBoostToggle("NoMsaa"', MODULE)
+        self.assertIn('FFlagMgr.set("FIntDebugForceMSAASamples", "1", "4")', MODULE)
+        self.assertIn('FFlagMgr.reset("FIntDebugForceMSAASamples")', MODULE)
 
     def test_unload_returns_the_60fps_limit(self):
         stop = TEXT[TEXT.index("\nstop = function()"):TEXT.index("_G.TH_Stop = stop")]

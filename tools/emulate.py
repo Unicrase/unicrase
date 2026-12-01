@@ -446,8 +446,15 @@ local function newInstance(cls)
                 return function(self, cname) for _, c in ipairs(self.children) do if c.ClassName == cname then return c end end end
             elseif k == "FindFirstChildWhichIsA" then
                 return function(self, cname) for _, c in ipairs(self.children) do if c.ClassName == cname then return c end end end
-            elseif k == "FindFirstAncestorOfClass" then
-                return function(self) return nil end
+            elseif k == "FindFirstAncestorOfClass" or k == "FindFirstAncestorWhichIsA" then
+                return function(self, cname)
+                    local parent = self.Parent
+                    while parent do
+                        if parent:IsA(cname) then return parent end
+                        parent = parent.Parent
+                    end
+                    return nil
+                end
             elseif k == "GetChildren" then
                 return function(self) return self.children end
             elseif k == "GetDescendants" then
@@ -481,6 +488,9 @@ local function newInstance(cls)
                 end
             elseif k == "IsDescendantOf" then
                 return function(self) return true end
+            elseif k == "CreateEditableImage" then
+                -- Roblox may deny editable-image creation; nil exercises the script's documented fallback.
+                return function(self) return nil end
             elseif k == "GetPlayers" or k == "GetTeams" then
                 return function(self) return {} end
             elseif k == "GetService" then
@@ -1067,7 +1077,9 @@ def main():
     norm = norm.replace('local ok, e = pcall(startMain)', 'local ok, e = xpcall(startMain, debug.traceback) if not ok then print("STARTMAIN ERROR: " .. tostring(e)) else print("STARTMAIN OK") end')
     norm = norm.replace('local ok, e = pcall(GLB.selfTest)', 'local ok, e = pcall(GLB.selfTest)')
     import pathlib as _pl
-    _pl.Path("/tmp/rbx/norm.lua").write_text(norm, encoding="utf-8")
+    norm_path = _pl.Path("/tmp/rbx/norm.lua")
+    norm_path.parent.mkdir(parents=True, exist_ok=True)
+    norm_path.write_text(norm, encoding="utf-8")
     loader = L.eval("function(code) local f, e = load(code, 'Enkaisy') if f then return f end return nil, e end")
     res = loader(norm)
     if isinstance(res, tuple):
@@ -1166,7 +1178,7 @@ function()
     local out, bad = {}, {}
     local function findTab(name)
         for _, o in ipairs(CREATED) do
-            if o.Text == name and FIRE[o] and FIRE[o].Activated then return o end
+            if o.Name == name and FIRE[o] and FIRE[o].Activated then return o end
         end
     end
     local tab = findTab("Appearance")
@@ -1182,11 +1194,11 @@ function()
         pcall(fireAll, op, "InputEnded", touch)
     end
     for owner, evs in pairs(FIRE) do
-        if evs.Activated and owner.Text == "Appearance" then fireAll(owner, "Activated") end
+        if evs.Activated and owner.Name == "Appearance" then fireAll(owner, "Activated") end
     end
     local function slider(label)
         for _, o in ipairs(CREATED) do
-            if o.Name == "SliderHit" and DRAGCB and DRAGCB[o] then
+            if o.Name == "SliderHit" and FIRE[o] and FIRE[o].InputBegan then
                 local l, p, d = nil, o.Parent, 0
                 while p and d < 3 and not l do
                     for _, c in ipairs(p.children or {}) do
@@ -1201,8 +1213,13 @@ function()
     local function check(label, read)
         local o = slider(label)
         if not o then table.insert(bad, label .. ": ползунок не найден") return end
-        local function set(x) local ok, e = pcall(DRAGCB[o], x, 0.5)
-            if not ok then table.insert(bad, label .. ": " .. tostring(e)) end end
+        local function set(x)
+            local abs, size = o.AbsolutePosition, o.AbsoluteSize
+            local touch = {UserInputType = Enum.UserInputType.Touch,
+                Position = {X = abs.X + size.X * x, Y = abs.Y + size.Y * 0.5}}
+            local ok, e = pcall(fireAll, o, "InputBegan", touch)
+            if not ok then table.insert(bad, label .. ": " .. tostring(e)) end
+        end
         set(0); local lo = read()
         set(1); local hi = read()
         if lo == nil or hi == nil then table.insert(bad, label .. ": значение не читается")
@@ -1213,7 +1230,9 @@ function()
     local panel
     for _, o in ipairs(CREATED) do if o.Name == "MainWindow" then panel = o end end
     local function childOf(name, cls)
-        for _, c in ipairs(panel and panel.children or {}) do if c.Name == name and (not cls or c.ClassName == cls) then return c end end
+        for _, c in ipairs(panel and panel.children or {}) do
+            if (name == nil or c.Name == name) and (not cls or c.ClassName == cls) then return c end
+        end
     end
     local panelScale = childOf("MainScale", "UIScale") or childOf(nil, "UIScale")
     local bgImg = childOf("BgImage", "ImageLabel")

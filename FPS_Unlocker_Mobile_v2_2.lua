@@ -6,8 +6,12 @@ if not game:IsLoaded() then
 	pcall(function() game.Loaded:Wait() end)
 end
 
-if type(_G.UnicraseFPS_Stop) == "function" then
-	pcall(_G.UnicraseFPS_Stop, false)
+do
+	local okG, genv = pcall(function() return type(getgenv) == "function" and getgenv() or nil end)
+	local stopFn = (okG and type(genv) == "table" and type(genv.UnicraseFPS_Stop) == "function" and genv.UnicraseFPS_Stop)
+		or (type(_G.UnicraseFPS_Stop) == "function" and _G.UnicraseFPS_Stop)
+		or nil
+	if stopFn then pcall(stopFn, false) end
 end
 
 local Players = game:GetService("Players")
@@ -152,6 +156,8 @@ local L = {
 		graphTitle = "ГРАФИК FPS (РЕАЛЬНОЕ ВРЕМЯ)",
 		autoReapply = "Авто-удержание лимита",
 		autoReapplyDesc = "Возвращает лимит после сворачивания и сбросов",
+		vsyncHeadroom = "Буфер под VSync 120 Гц (+15 FPS)",
+		vsyncHeadroomDesc = "Задаёт планировщику +15 FPS запаса (120→135), убирая просадки 90–120 из-за VSync",
 		smoothPacing = "Анти-фриз стабилизатор кадров",
 		smoothPacingDesc = "Автоматически держит ровный фреймпейсинг без скачков и фризов",
 		adaptiveBoost = "Адаптивный авто-буст",
@@ -234,6 +240,8 @@ local L = {
 		noDynamicLightsDesc = "Отключает PointLight, SpotLight, SurfaceLight",
 		lowQuality = "Мин. качество рендера",
 		lowQualityDesc = "QualityLevel = 1 (снижает нагрузку на GPU)",
+		noMsaa = "Отключить MSAA (1.5K/2K экраны)",
+		noMsaaDesc = "FIntDebugForceMSAASamples=1 — снижает нагрузку GPU и нагрев",
 		antiFreezeFlags = "Анти-фриз рендера (FFlags)",
 		antiFreezeFlagsDesc = "Убирает микрофризы стриминга, LOD, композитора текстур и FIB3",
 		watchNew = "Авто-оптимизация новых объектов",
@@ -322,6 +330,8 @@ local L = {
 		graphTitle = "LIVE FPS GRAPH",
 		autoReapply = "Auto Re-Apply Cap",
 		autoReapplyDesc = "Re-applies cap after app switch or resets",
+		vsyncHeadroom = "120Hz VSync Headroom (+15 FPS)",
+		vsyncHeadroomDesc = "Adds +15 scheduler margin (120→135) to stop 90–120 VSync wobble",
 		smoothPacing = "Anti-Freeze Frame Pacer",
 		smoothPacingDesc = "Keeps frametimes flat & stutter-free under heavy load",
 		adaptiveBoost = "Adaptive Auto-Boost",
@@ -404,6 +414,8 @@ local L = {
 		noDynamicLightsDesc = "Disables PointLight, SpotLight, SurfaceLight",
 		lowQuality = "Min Render Quality",
 		lowQualityDesc = "QualityLevel = 1 (reduces mobile GPU load)",
+		noMsaa = "Disable MSAA (1.5K/2K Displays)",
+		noMsaaDesc = "FIntDebugForceMSAASamples=1 — cuts GPU load & heat",
 		antiFreezeFlags = "Anti-Freeze Render Flags (FFlags)",
 		antiFreezeFlagsDesc = "Reduces texture compositor, CSG LOD, terrain & FIB3 stalls",
 		watchNew = "Auto-Optimize New Objects",
@@ -568,7 +580,15 @@ local HINTS = {
 		},
 		antiFreezeFlags = {
 			title = "Анти-фриз рендера (FFlags)",
-			body = "Применяет обратимые мобильные FFlags против микрофризов:\n• ограничивает потоки композитора текстур (DFIntTextureCompositorActiveJobs=1), чтобы загрузка скинов не вешала кадры;\n• убирает рывки смены LOD у Union (DFIntCSGLevelOfDetailSwitchingDistance=0);\n• уменьшает размер атласа текстур Terrain (256px) и отключает тяжёлую компиляцию FIB3/Bloom на низком FRM.\n\n100% обратимо при отключении или выгрузке.",
+			body = "Применяет обратимые мобильные FFlags против микрофризов:\n• ограничивает потоки композитора текстур (DFIntTextureCompositorActiveJobs=1), чтобы загрузка скинов не вешала кадры;\n• убирает рывки смены LOD у Union (DFIntCSGLevelOfDetailSwitchingDistance=0);\n• ограничивает скачки пересчёта динамической сетки освещения (FIntRenderLocalLightUpdatesMax=1);\n• уменьшает размер атласа текстур Terrain (256px) и отключает тяжёлую компиляцию FIB3/Bloom на низком FRM.\n\n100% обратимо при отключении или выгрузке.",
+		},
+		vsyncHeadroom = {
+			title = "Буфер под VSync 120 Гц (+15 FPS)",
+			body = "На Android 120 Гц программный лимит setfpscap(120) конфликтует с аппаратным VSync экрана (8.33 мс): малейшее опоздание таймера на 0.2 мс пропускает кадр VSync и даёт скачки 90–120 FPS.\n\nС буфером +15 (120→135, 90→105) кадр успевает завершиться ДО окна VSync, а аппаратный VSync экрана всё равно ровно держит 120 Гц без перегрева.",
+		},
+		noMsaa = {
+			title = "Отключить MSAA (1.5K/2K экраны)",
+			body = "Ставит FIntDebugForceMSAASamples=1 (убирает сглаживание MSAA). На чётких 1.5K/2K экранах (как 2712×1220 на POCO X7 Pro) сглаживание почти незаметно глазу, но сильно нагружает GPU, греет чип и запускает троттлинг.\n\n100% обратимо.",
 		},
 		smoothPacing = {
 			title = "Анти-фриз стабилизатор кадров",
@@ -722,7 +742,15 @@ local HINTS = {
 		},
 		antiFreezeFlags = {
 			title = "Anti-Freeze Render Flags (FFlags)",
-			body = "Applies reversible mobile FFlags that target frame-time spikes:\n• limits texture compositor worker jobs (DFIntTextureCompositorActiveJobs=1) so loading avatars doesn't stall frames;\n• removes Union CSG LOD pop-in stalls;\n• reduces Terrain texture atlas size (256px) and skips heavy FIB3/low-FRM bloom spikes.\n\n100% reversible on disable or unload.",
+			body = "Applies reversible mobile FFlags that target frame-time spikes:\n• limits texture compositor worker jobs (DFIntTextureCompositorActiveJobs=1) so loading avatars doesn't stall frames;\n• removes Union CSG LOD pop-in stalls;\n• caps local light-grid CPU update spikes (FIntRenderLocalLightUpdatesMax=1);\n• reduces Terrain texture atlas size (256px) and skips heavy FIB3/low-FRM bloom spikes.\n\n100% reversible on disable or unload.",
+		},
+		vsyncHeadroom = {
+			title = "120Hz VSync Headroom (+15 FPS)",
+			body = "On 120Hz Android displays, setfpscap(120) fights hardware SurfaceFlinger VSync (8.33ms): even 0.2ms Linux timer slack misses the VSync window and drops a frame, causing 90–120 FPS wobble.\n\nAdding +15 headroom (120→135, 90→105) finishes frames slightly BEFORE the VSync fence while hardware VSync still caps display output smoothly at 120Hz.",
+		},
+		noMsaa = {
+			title = "Disable MSAA (1.5K/2K Displays)",
+			body = "Sets FIntDebugForceMSAASamples=1 to turn off MSAA antialiasing. On crisp high-PPI 1.5K/2K phone screens, MSAA is barely visible yet burns major GPU bandwidth and triggers thermal throttling faster.\n\n100% reversible.",
 		},
 		smoothPacing = {
 			title = "Anti-Freeze Frame Pacer",
@@ -787,12 +815,13 @@ local HINTS = {
 -- Конфигурация и полная память (файл + резервная память сессии + 3 профиля)
 -- ============================================================================
 local CONFIG_FILE = "unicrase_fps_mobile_v21.json"
-local SCRIPT_URL = "https://raw.githubusercontent.com/Unicrase/Unicrasen/08ece0214e9fa396f30ce3ceec9de21caa363cbc/loadstring.lua.txt"
+local SCRIPT_URL = "https://raw.githubusercontent.com/Unicrase/Unicrasen/arena/ab5d9b6a-unicrasen/loadstring.lua.txt"
 
 local DEFAULT_CFG = {
 	Enabled = true,
 	TargetFps = 120,
 	AutoReapply = true,
+	VsyncHeadroom = true,
 	SmoothPacing = false,
 	AdaptiveBoost = false,
 	Preset = "balanced",
@@ -814,6 +843,7 @@ local DEFAULT_CFG = {
 	HideAccessories = false,
 	NoDynamicLights = false,
 	LowRenderQuality = true,
+	NoMsaa = true,
 	AntiFreezeFlags = true,
 	WatchNewObjects = true,
 
@@ -834,11 +864,11 @@ local DEFAULT_CFG = {
 }
 
 local PROFILE_KEYS = {
-	"Enabled", "TargetFps", "AutoReapply", "SmoothPacing", "AdaptiveBoost", "Preset",
+	"Enabled", "TargetFps", "AutoReapply", "VsyncHeadroom", "SmoothPacing", "AdaptiveBoost", "Preset",
 	"NetEnabled", "NetPacketDrain", "NetAntiTelemetry", "NetZeroReplicationLag", "ServerMinPlayers",
 	"FrmLevel", "NoShadows", "NoPostFx", "LowLighting", "NoGrassWater",
 	"NoParticles", "SimpleMaterials", "NoTextures", "HideAccessories",
-	"NoDynamicLights", "LowRenderQuality", "AntiFreezeFlags", "WatchNewObjects",
+	"NoDynamicLights", "LowRenderQuality", "NoMsaa", "AntiFreezeFlags", "WatchNewObjects",
 }
 
 local CFG = {}
@@ -1061,6 +1091,15 @@ function Unlocker.effectiveTarget()
 	return CFG.TargetFps
 end
 
+-- Фактический лимит планировщика: с буфером +15 под Android VSync (120→135) убирает просадки 90–120 из-за рассинхрона таймера
+function Unlocker.scheduledCap()
+	local target = Unlocker.effectiveTarget()
+	if CFG.Enabled and CFG.VsyncHeadroom and target >= 60 and target <= 144 then
+		return target + 15
+	end
+	return target
+end
+
 function Unlocker.resetPacing()
 	State.pacingCap = nil
 	State.pacingBadTime = 0
@@ -1069,7 +1108,7 @@ end
 
 function Unlocker.apply()
 	if not State.alive then return end
-	local target = Unlocker.effectiveTarget()
+	local target = Unlocker.scheduledCap()
 	local usedCap, usedFlag = false, false
 	local appliedNum = target
 
@@ -1641,8 +1680,14 @@ function Boost.applyGlobals()
 	end
 	if CFG.NoGrassWater then
 		if FFlagMgr.set("FFlagGlobalWindRendering", "False", "True") then gCount += 1 end
+		if FFlagMgr.set("FIntFRMMinGrassDistance", "0", "100") then gCount += 1 end
+		if FFlagMgr.set("FIntFRMMaxGrassDistance", "0", "290") then gCount += 1 end
+		if FFlagMgr.set("FIntRenderGrassDetailStrands", "0", "1") then gCount += 1 end
 	else
 		FFlagMgr.reset("FFlagGlobalWindRendering")
+		FFlagMgr.reset("FIntFRMMinGrassDistance")
+		FFlagMgr.reset("FIntFRMMaxGrassDistance")
+		FFlagMgr.reset("FIntRenderGrassDetailStrands")
 	end
 	if CFG.NoTextures then
 		if FFlagMgr.set("DFFlagTextureQualityOverrideEnabled", "True", "False") then gCount += 1 end
@@ -1651,13 +1696,20 @@ function Boost.applyGlobals()
 		FFlagMgr.reset("DFFlagTextureQualityOverrideEnabled")
 		FFlagMgr.reset("DFIntTextureQualityOverride")
 	end
+	if CFG.NoMsaa then
+		if FFlagMgr.set("FIntDebugForceMSAASamples", "1", "4") then gCount += 1 end
+	else
+		FFlagMgr.reset("FIntDebugForceMSAASamples")
+	end
 
-	-- Обратимые мобильные FFlags против микрофризов (композитор текстур, LOD Union, атлас Terrain, FIB3)
+	-- Обратимые мобильные FFlags против микрофризов (композитор текстур, LOD Union, сетка света, атлас Terrain, FIB3)
 	if CFG.AntiFreezeFlags then
 		if FFlagMgr.set("DFIntTextureCompositorActiveJobs", "1", "4") then gCount += 1 end
 		if FFlagMgr.set("FFlagDebugForceFutureIsBrightPhase3", "False", "True") then gCount += 1 end
 		if FFlagMgr.set("DFIntCSGLevelOfDetailSwitchingDistance", "0", "1") then gCount += 1 end
 		if FFlagMgr.set("DFIntCSGLevelOfDetailSwitchingDistanceL12", "0", "2") then gCount += 1 end
+		if FFlagMgr.set("FIntRenderLocalLightUpdatesMax", "1", "8") then gCount += 1 end
+		if FFlagMgr.set("FIntRenderLocalLightUpdatesMin", "1", "1") then gCount += 1 end
 		if FFlagMgr.set("FIntTerrainOTAMaxTextureSize", "256", "1024") then gCount += 1 end
 		if FFlagMgr.set("FFlagRenderNoLowFrmBloom", "True", "False") then gCount += 1 end
 	else
@@ -1665,6 +1717,8 @@ function Boost.applyGlobals()
 		FFlagMgr.reset("FFlagDebugForceFutureIsBrightPhase3")
 		FFlagMgr.reset("DFIntCSGLevelOfDetailSwitchingDistance")
 		FFlagMgr.reset("DFIntCSGLevelOfDetailSwitchingDistanceL12")
+		FFlagMgr.reset("FIntRenderLocalLightUpdatesMax")
+		FFlagMgr.reset("FIntRenderLocalLightUpdatesMin")
 		FFlagMgr.reset("FIntTerrainOTAMaxTextureSize")
 		FFlagMgr.reset("FFlagRenderNoLowFrmBloom")
 	end
@@ -1862,6 +1916,7 @@ function Boost.restoreAll()
 	CFG.HideAccessories = false
 	CFG.NoDynamicLights = false
 	CFG.LowRenderQuality = false
+	CFG.NoMsaa = false
 	CFG.AntiFreezeFlags = false
 
 	Boost.applyGlobals()
@@ -1901,25 +1956,25 @@ local PRESETS = {
 		FrmLevel = 0, NoShadows = false, NoPostFx = false, LowLighting = false,
 		NoGrassWater = false, NoParticles = false, SimpleMaterials = false,
 		NoTextures = false, HideAccessories = false, NoDynamicLights = false,
-		LowRenderQuality = false, AntiFreezeFlags = false,
+		LowRenderQuality = false, NoMsaa = false, AntiFreezeFlags = false,
 	},
 	balanced = {
 		FrmLevel = 0, NoShadows = true, NoPostFx = true, LowLighting = true,
 		NoGrassWater = true, NoParticles = false, SimpleMaterials = false,
 		NoTextures = false, HideAccessories = false, NoDynamicLights = false,
-		LowRenderQuality = true, AntiFreezeFlags = true,
+		LowRenderQuality = true, NoMsaa = true, AntiFreezeFlags = true,
 	},
 	ultra = {
 		FrmLevel = 1, NoShadows = true, NoPostFx = true, LowLighting = true,
 		NoGrassWater = true, NoParticles = true, SimpleMaterials = true,
 		NoTextures = false, HideAccessories = true, NoDynamicLights = false,
-		LowRenderQuality = true, AntiFreezeFlags = true,
+		LowRenderQuality = true, NoMsaa = true, AntiFreezeFlags = true,
 	},
 	potato = {
 		FrmLevel = 1, NoShadows = true, NoPostFx = true, LowLighting = true,
 		NoGrassWater = true, NoParticles = true, SimpleMaterials = true,
 		NoTextures = true, HideAccessories = true, NoDynamicLights = true,
-		LowRenderQuality = true, AntiFreezeFlags = true,
+		LowRenderQuality = true, NoMsaa = true, AntiFreezeFlags = true,
 	},
 }
 
@@ -1974,6 +2029,7 @@ local Metrics = {
 
 	-- Память и Heartbeat (реальные API Stats)
 	ramMb = nil,
+	lastRamAt = 0,
 	hbMs = nil,
 }
 
@@ -2181,8 +2237,12 @@ local function recomputeMetrics()
 	local okT, r, s = pcall(readNetTraffic)
 	if okT then Metrics.recvKbps, Metrics.sendKbps = r, s end
 
-	local okM, mb = pcall(getTotalMemMb)
-	if okM and type(mb) == "number" and mb > 0 then Metrics.ramMb = mb end
+	local nowClock = os.clock()
+	if Metrics.ramMb == nil or (nowClock - Metrics.lastRamAt) >= 2.0 then
+		Metrics.lastRamAt = nowClock
+		local okM, mb = pcall(getTotalMemMb)
+		if okM and type(mb) == "number" and mb > 0 then Metrics.ramMb = mb end
+	end
 
 	if Env.hasHbTime then
 		local okH, hb = pcall(getHbTimeMs)
@@ -2251,56 +2311,173 @@ local function recomputeMetrics()
 end
 
 -- ============================================================================
--- Палитра, предсозданные TweenInfo и хелперы мобильного UI
+-- Палитра Enkaisy (поддержка _G.UnicraseFPS_MainTheme + автономный Dark fallback)
 -- ============================================================================
-local mainTheme = type(_G.UnicraseFPS_MainTheme) == "table" and _G.UnicraseFPS_MainTheme or nil
-local function themeColor(key, fallback)
-	local value = mainTheme and mainTheme[key]
-	return typeof(value) == "Color3" and value or fallback
-end
 local C = {
-	Bg = themeColor("Bg", Color3.fromRGB(11, 14, 20)),
-	Card = themeColor("Card", Color3.fromRGB(18, 23, 34)),
-	CardAlt = themeColor("CardAlt", Color3.fromRGB(24, 31, 46)),
-	Stroke = themeColor("Stroke", Color3.fromRGB(40, 50, 72)),
-	Accent = themeColor("Accent", Color3.fromRGB(34, 211, 238)),
-	AccentDim = themeColor("AccentDim", Color3.fromRGB(20, 95, 112)),
-	Green = themeColor("Green", Color3.fromRGB(52, 211, 153)),
-	Yellow = themeColor("Yellow", Color3.fromRGB(251, 191, 36)),
-	Red = themeColor("Red", Color3.fromRGB(248, 113, 113)),
-	Text = themeColor("Text", Color3.fromRGB(241, 245, 249)),
-	Sub = themeColor("Sub", Color3.fromRGB(148, 163, 184)),
-	Mut = themeColor("Mut", Color3.fromRGB(100, 116, 139)),
-	PillBg = themeColor("PillBg", Color3.fromRGB(12, 16, 24)),
-	Off = themeColor("Off", Color3.fromRGB(46, 56, 76)),
-	DarkText = themeColor("DarkText", Color3.fromRGB(9, 13, 20)),
+	-- Автономный fallback в стиле основного меню Enkaisy (THEMES.Dark)
+	Bg = Color3.fromRGB(14, 14, 16),
+	Side = Color3.fromRGB(12, 12, 14),
+	Card = Color3.fromRGB(25, 25, 28),
+	CardAlt = Color3.fromRGB(30, 30, 34),
+	Sel = Color3.fromRGB(36, 36, 40),
+	Line = Color3.fromRGB(33, 33, 37),
+	Stroke = Color3.fromRGB(38, 38, 44),
+	Outline = Color3.new(1, 1, 1),
+	Accent = Color3.fromHSV(0, 0, 0.94),
+	AccentDim = Color3.fromRGB(48, 48, 54),
+	Green = Color3.fromRGB(120, 225, 155),
+	Yellow = Color3.fromRGB(214, 190, 120),
+	Red = Color3.fromRGB(215, 85, 85),
+	Danger = Color3.fromRGB(226, 159, 159),
+	DangerBg = Color3.fromRGB(70, 43, 46),
+	Text = Color3.fromRGB(240, 240, 243),
+	Sub = Color3.fromRGB(158, 158, 167),
+	Mut = Color3.fromRGB(132, 132, 142),
+	PillBg = Color3.fromRGB(12, 12, 14),
+	Off = Color3.fromRGB(47, 47, 53),
+	DarkText = Color3.new(0, 0, 0),
+	OUT = {Idle = 0.93, Hover = 0.84, Active = 0.74, Soft = 0.95, Window = 0.88},
+	CornerDelta = 0,
+	HasMainTheme = false,
 }
 
-local FONT_BOLD = Enum.Font.GothamBold
-local FONT_MED = Enum.Font.GothamMedium
-local FONT_REG = Enum.Font.Gotham
+-- Применение переданной палитры основного меню Enkaisy (_G.UnicraseFPS_MainTheme)
+do
+	local mt = (type(_G.UnicraseFPS_MainTheme) == "table" and _G.UnicraseFPS_MainTheme)
+		or (type(Env.memRoot) == "table" and type(Env.memRoot.UnicraseFPS_MainTheme) == "table" and Env.memRoot.UnicraseFPS_MainTheme)
+		or nil
+
+	local function toColor(v)
+		if typeof(v) == "Color3" then return v end
+		if type(v) == "table" then
+			if type(v[1]) == "number" and type(v[2]) == "number" and type(v[3]) == "number" then
+				return Color3.fromRGB(v[1], v[2], v[3])
+			end
+			if type(v.h) == "number" and type(v.s) == "number" and type(v.v) == "number" then
+				return Color3.fromHSV(math.clamp(v.h, 0, 1), math.clamp(v.s, 0, 1), math.clamp(v.v, 0, 1))
+			end
+		end
+		return nil
+	end
+
+	local function pickColor(tbl, fallback, ...)
+		if not tbl then return fallback end
+		local keys = {...}
+		for i = 1, #keys do
+			local c = toColor(tbl[keys[i]])
+			if c then return c end
+		end
+		return fallback
+	end
+
+	local function contrastOn(bg)
+		local function lin(x) return x <= 0.04045 and x / 12.92 or ((x + 0.055) / 1.055) ^ 2.4 end
+		local lum = 0.2126 * lin(bg.R) + 0.7152 * lin(bg.G) + 0.0722 * lin(bg.B)
+		return ((lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05)) and Color3.new(0, 0, 0) or Color3.new(1, 1, 1)
+	end
+
+	if mt then
+		C.HasMainTheme = true
+		C.Bg = pickColor(mt, C.Bg, "Win", "Bg", "Window")
+		C.Side = pickColor(mt, C.Side, "Side", "Header", "PillBg")
+		C.PillBg = pickColor(mt, C.Side, "PillBg", "Side", "Win")
+		C.Card = pickColor(mt, C.Card, "Card")
+		C.CardAlt = pickColor(mt, C.CardAlt, "Input", "CardAlt")
+		C.Sel = pickColor(mt, C.Sel, "Sel", "Selected", "Input")
+		C.Line = pickColor(mt, C.Line, "Line", "Divider", "Stroke")
+		C.Off = pickColor(mt, C.Off, "Hi", "Off", "TrackOff")
+		C.Text = pickColor(mt, C.Text, "W", "Text")
+		C.Sub = pickColor(mt, C.Sub, "Mut", "Sub", "Muted")
+		C.Mut = C.Sub:Lerp(C.Card, 0.16)
+		C.Accent = pickColor(mt, C.Accent, "Acc", "Accent")
+		C.DarkText = pickColor(mt, contrastOn(C.Accent), "AccTx", "DarkText", "OnAccent")
+		C.AccentDim = pickColor(mt, C.Card:Lerp(C.Accent, 0.16), "AccDim", "AccentDim")
+		C.Green = pickColor(mt, C.Green, "On", "Green", "Good")
+		C.Yellow = pickColor(mt, C.Yellow, "Mid", "Yellow", "Warn")
+		C.Red = pickColor(mt, C.Red, "Red", "Bad", "Off")
+		C.Danger = pickColor(mt, C.Danger, "Danger", "Red")
+		C.DangerBg = pickColor(mt, C.DangerBg, "DangerBg")
+		C.Outline = pickColor(mt, C.Outline, "Outline", "Border")
+		if type(mt.Corner) == "number" then
+			C.CornerDelta = math.clamp(math.floor(mt.Corner + 0.5) - 8, -8, 8)
+		end
+	else
+		C.DarkText = contrastOn(C.Accent)
+		C.AccentDim = C.Card:Lerp(C.Accent, 0.14)
+	end
+end
+
+local FONT_BOLD = Enum.Font.Roboto
+local FONT_MED = Enum.Font.Roboto
+local FONT_REG = Enum.Font.Roboto
 local FONT_MONO = Enum.Font.RobotoMono
 
-local TI_FAST = TweenInfo.new(0.14, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
-local TI_MED = TweenInfo.new(0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.Out)
+do
+	local okFace, fReg = pcall(function() return Font.fromEnum(Enum.Font.Roboto) end)
+	if okFace and fReg then
+		local okB, fBold = pcall(Font.new, fReg.Family, Enum.FontWeight.Bold)
+		local okM, fMed = pcall(Font.new, fReg.Family, Enum.FontWeight.Medium)
+		C.FaceReg = fReg
+		C.FaceBold = (okB and fBold) or fReg
+		C.FaceMed = (okM and fMed) or fReg
+	end
+	FONT_BOLD = "EnkaisyBold"
+	FONT_MED = "EnkaisyMed"
+	FONT_REG = "EnkaisyReg"
+end
+
+local TI_FAST = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local TI_MED = TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 
 local function mk(className, props, parent)
 	local inst = Instance.new(className)
-	for k, v in pairs(props) do inst[k] = v end
+	if inst:IsA("GuiObject") then inst.BorderSizePixel = 0 end
+	if className == "TextButton" and props.AutoButtonColor == nil then
+		inst.AutoButtonColor = false
+	end
+	for k, v in pairs(props) do
+		if k == "Font" and type(v) == "string" then
+			if C.FaceReg then
+				if v == FONT_BOLD then inst.FontFace = C.FaceBold
+				elseif v == FONT_MED then inst.FontFace = C.FaceMed
+				else inst.FontFace = C.FaceReg end
+			else
+				inst.Font = Enum.Font.Roboto
+			end
+		else
+			inst[k] = v
+		end
+	end
 	if parent then inst.Parent = parent end
 	return inst
 end
 
 local function addCorner(parent, px)
-	return mk("UICorner", {CornerRadius = UDim.new(0, px)}, parent)
+	local r = math.clamp(px + C.CornerDelta, 0, px + 8)
+	return mk("UICorner", {CornerRadius = UDim.new(0, r)}, parent)
 end
 
 local function addStroke(parent, col, thick, trans)
+	local isOutline = (col == nil or col == C.Stroke)
+	local finalCol = isOutline and C.Outline or col
+	local finalTrans = trans
+	if isOutline then
+		if trans == nil or trans <= 0.2 then
+			finalTrans = C.OUT.Window
+		elseif trans <= 0.31 then
+			finalTrans = C.OUT.Idle
+		else
+			finalTrans = C.OUT.Soft
+		end
+	elseif finalTrans == nil then
+		finalTrans = C.OUT.Active
+	end
 	return mk("UIStroke", {
-		Color = col or C.Stroke,
-		Thickness = thick or 1,
-		Transparency = trans or 0,
+		Color = finalCol,
+		Thickness = isOutline and 1 or (thick or 1),
+		Transparency = finalTrans,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		LineJoinMode = Enum.LineJoinMode.Round,
 	}, parent)
 end
 
@@ -2332,19 +2509,34 @@ local function pingColor(ms)
 end
 
 local function mountGui(g)
+	local function clearDupes(parent)
+		if not parent then return end
+		local ok, children = pcall(parent.GetChildren, parent)
+		if not ok or type(children) ~= "table" then return end
+		for i = 1, #children do
+			local ch = children[i]
+			if ch ~= g and ch.Name == g.Name and ch:IsA("ScreenGui") then
+				pcall(ch.Destroy, ch)
+			end
+		end
+	end
 	if Env.gethui then
 		local ok, hui = pcall(Env.gethui)
 		if ok and hui then
+			clearDupes(hui)
 			local okP = pcall(function() g.Parent = hui end)
 			if okP and g.Parent then return end
 		end
 	end
 	if Env.protectGui then pcall(Env.protectGui, g) end
 	if CoreGui then
+		clearDupes(CoreGui)
 		local okCore = pcall(function() g.Parent = CoreGui end)
 		if okCore and g.Parent then return end
 	end
-	g.Parent = LocalPlayer:WaitForChild("PlayerGui")
+	local pg = LocalPlayer:WaitForChild("PlayerGui")
+	clearDupes(pg)
+	g.Parent = pg
 end
 
 local UI = {
@@ -2388,16 +2580,16 @@ local function makeHintBtn(parent, hintKey, sizePx, pos, zIdx)
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = pos,
 		Size = UDim2.new(0, sizePx, 0, sizePx),
-		BackgroundColor3 = C.CardAlt,
+		BackgroundColor3 = C.Sel,
 		Font = FONT_BOLD,
 		TextSize = 11,
-		TextColor3 = C.Accent,
+		TextColor3 = C.Sub,
 		Text = "?",
 		Visible = CFG.ShowHints,
 		ZIndex = zIdx,
 	}, parent)
 	addCorner(b, math.floor(sizePx * 0.5))
-	addStroke(b, C.AccentDim, 1, 0.35)
+	addStroke(b, C.Outline, 1, C.OUT.Soft)
 	UI.hintBtns[#UI.hintBtns + 1] = b
 	bind(b.Activated, function()
 		if showHint then showHint(hintKey) end
@@ -2423,12 +2615,14 @@ local function addSectionHeader(parent, key, order)
 			ZIndex = 22,
 		}, parent)
 		local lbl = mk("TextLabel", {
-			Size = UDim2.new(1, -28, 1, 0),
+			Position = UDim2.new(0, 2, 0, 0),
+			Size = UDim2.new(1, -30, 1, 0),
 			BackgroundTransparency = 1,
 			Font = FONT_BOLD,
-			TextSize = 11,
+			TextSize = 10,
 			TextXAlignment = Enum.TextXAlignment.Left,
-			TextColor3 = C.Mut,
+			TextYAlignment = Enum.TextYAlignment.Bottom,
+			TextColor3 = C.Sub,
 			ZIndex = 22,
 		}, wrap)
 		bindText(lbl, key)
@@ -2439,9 +2633,10 @@ local function addSectionHeader(parent, key, order)
 		Size = UDim2.new(1, 0, 0, 18),
 		BackgroundTransparency = 1,
 		Font = FONT_BOLD,
-		TextSize = 11,
+		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = C.Mut,
+		TextYAlignment = Enum.TextYAlignment.Bottom,
+		TextColor3 = C.Sub,
 		LayoutOrder = order,
 		ZIndex = 22,
 	}, parent)
@@ -2462,23 +2657,24 @@ local function addToggleCard(parent, titleKey, descKey, order, getter, onToggle)
 		ZIndex = 22,
 	}, parent)
 	addCorner(row, 11)
-	local stroke = addStroke(row, C.Stroke, 1, 0.3)
+	local stroke = addStroke(row, C.Outline, 1, C.OUT.Idle)
 
 	local tLbl = mk("TextLabel", {
-		Position = UDim2.new(0, 12, 0, 7),
-		Size = UDim2.new(1, -textPadRight, 0, 19),
+		Position = UDim2.new(0, 14, 0, 7),
+		Size = UDim2.new(1, -textPadRight, 0, 20),
 		BackgroundTransparency = 1,
-		Font = FONT_BOLD,
+		Font = FONT_MED,
 		TextSize = 13,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextColor3 = C.Text,
 		ZIndex = 23,
 	}, row)
 	bindText(tLbl, titleKey)
 
 	local dLbl = mk("TextLabel", {
-		Position = UDim2.new(0, 12, 0, 27),
-		Size = UDim2.new(1, -textPadRight, 0, 24),
+		Position = UDim2.new(0, 14, 0, 28),
+		Size = UDim2.new(1, -textPadRight, 0, 23),
 		BackgroundTransparency = 1,
 		Font = FONT_REG,
 		TextSize = 11,
@@ -2496,28 +2692,31 @@ local function addToggleCard(parent, titleKey, descKey, order, getter, onToggle)
 
 	local track = mk("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
-		Size = UDim2.new(0, 44, 0, 24),
+		Position = UDim2.new(1, -14, 0.5, 0),
+		Size = UDim2.new(0, 40, 0, 22),
 		BackgroundColor3 = C.Off,
 		ZIndex = 23,
 	}, row)
-	addCorner(track, 12)
+	mk("UICorner", {CornerRadius = UDim.new(0, 11)}, track)
 
 	local knob = mk("Frame", {
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = UDim2.new(0, 3, 0.5, 0),
-		Size = UDim2.new(0, 18, 0, 18),
-		BackgroundColor3 = C.Text,
+		Size = UDim2.new(0, 16, 0, 16),
+		BackgroundColor3 = C.Sub,
 		ZIndex = 24,
 	}, track)
-	addCorner(knob, 9)
+	mk("UICorner", {CornerRadius = UDim.new(0, 8)}, knob)
 
 	local function paint(instant)
 		local on = getter()
 		local mode = instant and nil or true
 		tw(track, mode, {BackgroundColor3 = on and C.Accent or C.Off})
-		tw(knob, mode, {Position = on and UDim2.new(1, -21, 0.5, 0) or UDim2.new(0, 3, 0.5, 0)})
-		tw(stroke, mode, {Color = on and C.AccentDim or C.Stroke})
+		tw(knob, mode, {
+			Position = on and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0),
+			BackgroundColor3 = on and C.DarkText or C.Sub,
+		})
+		tw(stroke, mode, {Transparency = on and C.OUT.Active or C.OUT.Idle})
 	end
 	paint(true)
 	UI.refreshFns[#UI.refreshFns + 1] = function() paint(false) end
@@ -2542,7 +2741,7 @@ local function makeStatTile(parent, key, order, widthScale)
 		Position = UDim2.new(0, 2, 0, 6),
 		Size = UDim2.new(1, -4, 0, 21),
 		BackgroundTransparency = 1,
-		Font = FONT_BOLD,
+		Font = FONT_MONO,
 		TextSize = 13,
 		TextColor3 = C.Text,
 		Text = "--",
@@ -2554,7 +2753,7 @@ local function makeStatTile(parent, key, order, widthScale)
 		BackgroundTransparency = 1,
 		Font = FONT_MED,
 		TextSize = 9,
-		TextColor3 = C.Mut,
+		TextColor3 = C.Sub,
 		ZIndex = 23,
 	}, tile)
 	bindText(nameLbl, key)
@@ -2569,7 +2768,7 @@ UI.gui = mk("ScreenGui", {
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	DisplayOrder = mainTheme and 102 or 999,
+	DisplayOrder = C.HasMainTheme and 102 or 999,
 })
 pcall(function() UI.gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
 mountGui(UI.gui)
@@ -2579,8 +2778,8 @@ local function showToast(msg)
 	local seq = UI.toastSeq
 	UI.toastLbl.Text = msg
 	UI.toastFrame.Visible = true
-	tw(UI.toastFrame, false, {BackgroundTransparency = 0.08})
-	tw(UI.toastStroke, false, {Transparency = 0.35})
+	tw(UI.toastFrame, false, {BackgroundTransparency = 0.05})
+	tw(UI.toastStroke, false, {Transparency = C.OUT.Window})
 	tw(UI.toastLbl, false, {TextTransparency = 0})
 	task.delay(2.0, function()
 		if not State.alive or UI.toastSeq ~= seq then return end
@@ -2598,22 +2797,22 @@ do
 		Name = "Toast",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -22),
-		Size = UDim2.new(0, 220, 0, 34),
+		Size = UDim2.new(0, 220, 0, 36),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundColor3 = C.Card,
 		BackgroundTransparency = 1,
 		Visible = false,
 		ZIndex = 60,
 	}, UI.gui)
-	addCorner(UI.toastFrame, 17)
-	UI.toastStroke = addStroke(UI.toastFrame, C.Accent, 1, 1)
-	mk("UIPadding", {PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16)}, UI.toastFrame)
+	addCorner(UI.toastFrame, 9)
+	UI.toastStroke = addStroke(UI.toastFrame, C.Outline, 1, 1)
+	mk("UIPadding", {PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14)}, UI.toastFrame)
 	UI.toastLbl = mk("TextLabel", {
 		Size = UDim2.new(0, 0, 1, 0),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		Font = FONT_MED,
-		TextSize = 13,
+		TextSize = 12,
 		TextColor3 = C.Text,
 		TextTransparency = 1,
 		Text = "",
@@ -2644,8 +2843,8 @@ do
 		ZIndex = 76,
 	}, UI.hintOverlay)
 	mk("UISizeConstraint", {MaxSize = Vector2.new(360, 420)}, hintCard)
-	addCorner(hintCard, 14)
-	addStroke(hintCard, C.Accent, 1.2, 0.25)
+	addCorner(hintCard, 12)
+	addStroke(hintCard, C.Outline, 1, C.OUT.Window)
 	mk("UIPadding", {
 		PaddingTop = UDim.new(0, 14), PaddingBottom = UDim.new(0, 14),
 		PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14),
@@ -2660,7 +2859,7 @@ do
 		TextSize = 14,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = C.Accent,
+		TextColor3 = C.Text,
 		LayoutOrder = 1,
 		ZIndex = 77,
 	}, hintCard)
@@ -2673,7 +2872,7 @@ do
 		TextSize = 12,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextColor3 = C.Text,
+		TextColor3 = C.Sub,
 		LayoutOrder = 2,
 		ZIndex = 77,
 	}, hintCard)
@@ -2687,7 +2886,8 @@ do
 		LayoutOrder = 3,
 		ZIndex = 77,
 	}, hintCard)
-	addCorner(hintCloseBtn, 9)
+	addCorner(hintCloseBtn, 8)
+	addStroke(hintCloseBtn, C.Outline, 1, C.OUT.Active)
 	bindText(hintCloseBtn, "hintClose")
 
 	local function closeHint()
@@ -2708,7 +2908,7 @@ do
 	bind(hintCloseBtn.Activated, closeHint)
 end
 
-local setMenuOpen, exportedMenuControl
+local setMenuOpen
 local function clampHudPosition()
 	local cam = workspace.CurrentCamera
 	local vp = cam and cam.ViewportSize or Vector2.new(800, 400)
@@ -2730,12 +2930,12 @@ do
 		AutomaticSize = Enum.AutomaticSize.X,
 		Position = UDim2.new(CFG.HudPosX, 0, CFG.HudPosY, 0),
 		BackgroundColor3 = C.PillBg,
-		BackgroundTransparency = 0.14,
+		BackgroundTransparency = 0.08,
 		Visible = CFG.ShowHud,
 		ZIndex = 40,
 	}, UI.gui)
-	addCorner(UI.hudPill, 16)
-	UI.hudStroke = addStroke(UI.hudPill, C.Stroke, 1.2, 0.15)
+	addCorner(UI.hudPill, 11)
+	UI.hudStroke = addStroke(UI.hudPill, C.Outline, 1, C.OUT.Window)
 	UI.hudScaleObj = mk("UIScale", {Scale = CFG.HudScale}, UI.hudPill)
 	mk("UIPadding", {
 		PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 12),
@@ -2850,8 +3050,8 @@ do
 		ZIndex = 91,
 	}, UI.afkOverlay)
 	mk("UISizeConstraint", {MaxSize = Vector2.new(380, 220)}, afkBox)
-	addCorner(afkBox, 16)
-	addStroke(afkBox, C.AccentDim, 1.2, 0.2)
+	addCorner(afkBox, 14)
+	addStroke(afkBox, C.Outline, 1, C.OUT.Window)
 	mk("UIPadding", {
 		PaddingTop = UDim.new(0, 20), PaddingBottom = UDim.new(0, 18),
 		PaddingLeft = UDim.new(0, 20), PaddingRight = UDim.new(0, 20),
@@ -2951,17 +3151,18 @@ local function makePage(id)
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 3,
-		ScrollBarImageColor3 = C.AccentDim,
+		ScrollBarImageColor3 = C.Sub,
+		ScrollBarImageTransparency = 0.45,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		Visible = (id == State.activeTab),
 		ZIndex = 21,
 	}, UI.mainWin)
 	mk("UIPadding", {
-		PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
-		PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 14),
+		PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14),
+		PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 14),
 	}, sc)
 	mk("UIListLayout", {
-		Padding = UDim.new(0, 8),
+		Padding = UDim.new(0, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, sc)
 	UI.pages[id] = sc
@@ -2977,7 +3178,7 @@ local function selectTab(id, silent)
 	for tid, btn in pairs(UI.tabBtns) do
 		local active = (tid == id)
 		tw(btn, true, {
-			BackgroundColor3 = active and C.Accent or C.Card,
+			BackgroundColor3 = active and C.Accent or C.Side,
 			BackgroundTransparency = active and 0 or 1,
 			TextColor3 = active and C.DarkText or C.Sub,
 		})
@@ -2995,8 +3196,8 @@ do
 		ClipsDescendants = true,
 		ZIndex = 20,
 	}, UI.gui)
-	addCorner(UI.mainWin, 16)
-	addStroke(UI.mainWin, C.Stroke, 1.2, 0.15)
+	addCorner(UI.mainWin, 14)
+	addStroke(UI.mainWin, C.Outline, 1, C.OUT.Window)
 	updateWindowSize()
 
 	local function hookCam()
@@ -3011,8 +3212,8 @@ do
 
 	local header = mk("Frame", {
 		Name = "Header",
-		Size = UDim2.new(1, 0, 0, 52),
-		BackgroundColor3 = C.Card,
+		Size = UDim2.new(1, 0, 0, 54),
+		BackgroundColor3 = C.Side,
 		BorderSizePixel = 0,
 		ZIndex = 22,
 	}, UI.mainWin)
@@ -3020,39 +3221,45 @@ do
 		AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.new(0, 0, 1, 0),
 		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundColor3 = C.Stroke,
+		BackgroundColor3 = C.Line,
 		BorderSizePixel = 0,
 		ZIndex = 23,
 	}, header)
 
-	local accentBar = mk("Frame", {
-		Position = UDim2.new(0, 14, 0.5, -12),
-		Size = UDim2.new(0, 4, 0, 24),
-		BackgroundColor3 = C.Accent,
-		BorderSizePixel = 0,
+	local brandMark = mk("TextLabel", {
+		Position = UDim2.new(0, 12, 0.5, -15),
+		Size = UDim2.new(0, 30, 0, 30),
+		BackgroundColor3 = C.Card,
+		Font = FONT_BOLD,
+		TextSize = 13,
+		TextColor3 = C.Accent,
+		Text = "U",
 		ZIndex = 23,
 	}, header)
-	addCorner(accentBar, 2)
+	addCorner(brandMark, 8)
+	addStroke(brandMark, C.Outline, 1, C.OUT.Idle)
 
 	local titleLbl = mk("TextLabel", {
-		Position = UDim2.new(0, 25, 0, 8),
-		Size = UDim2.new(1, -165, 0, 19),
+		Position = UDim2.new(0, 50, 0, 9),
+		Size = UDim2.new(1, -182, 0, 19),
 		BackgroundTransparency = 1,
 		Font = FONT_BOLD,
-		TextSize = 15,
+		TextSize = 16,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextColor3 = C.Text,
 		ZIndex = 23,
 	}, header)
 	bindText(titleLbl, "title")
 
 	local subLbl = mk("TextLabel", {
-		Position = UDim2.new(0, 25, 0, 27),
-		Size = UDim2.new(1, -165, 0, 15),
+		Position = UDim2.new(0, 50, 0, 29),
+		Size = UDim2.new(1, -182, 0, 14),
 		BackgroundTransparency = 1,
-		Font = FONT_REG,
-		TextSize = 11,
+		Font = FONT_MED,
+		TextSize = 10,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
 		TextColor3 = C.Sub,
 		ZIndex = 23,
 	}, header)
@@ -3060,8 +3267,8 @@ do
 
 	local headerBtns = mk("Frame", {
 		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, 0),
-		Size = UDim2.new(0, 0, 0, 30),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.new(0, 0, 0, 28),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 1,
 		ZIndex = 23,
@@ -3075,43 +3282,43 @@ do
 	}, headerBtns)
 
 	UI.headerFpsBadge = mk("TextLabel", {
-		Size = UDim2.new(0, 44, 0, 28),
-		BackgroundColor3 = C.CardAlt,
-		Font = FONT_BOLD,
+		Size = UDim2.new(0, 44, 0, 26),
+		BackgroundColor3 = C.Sel,
+		Font = FONT_MONO,
 		TextSize = 12,
 		TextColor3 = C.Sub,
 		Text = "--",
 		LayoutOrder = 1,
 		ZIndex = 24,
 	}, headerBtns)
-	addCorner(UI.headerFpsBadge, 8)
-	addStroke(UI.headerFpsBadge, C.Stroke, 1, 0.3)
+	addCorner(UI.headerFpsBadge, 7)
+	addStroke(UI.headerFpsBadge, C.Outline, 1, C.OUT.Soft)
 
 	UI.langBtn = mk("TextButton", {
-		Size = UDim2.new(0, 34, 0, 28),
+		Size = UDim2.new(0, 34, 0, 26),
 		BackgroundColor3 = C.CardAlt,
-		Font = FONT_BOLD,
+		Font = FONT_MED,
 		TextSize = 11,
 		TextColor3 = C.Text,
 		Text = string.upper(CFG.Lang),
 		LayoutOrder = 2,
 		ZIndex = 24,
 	}, headerBtns)
-	addCorner(UI.langBtn, 8)
-	addStroke(UI.langBtn, C.Stroke, 1, 0.3)
+	addCorner(UI.langBtn, 7)
+	addStroke(UI.langBtn, C.Outline, 1, C.OUT.Idle)
 
 	UI.minBtn = mk("TextButton", {
-		Size = UDim2.new(0, 30, 0, 28),
+		Size = UDim2.new(0, 28, 0, 26),
 		BackgroundColor3 = C.CardAlt,
 		Font = FONT_BOLD,
-		TextSize = 16,
+		TextSize = 15,
 		TextColor3 = C.Text,
 		Text = "−",
 		LayoutOrder = 3,
 		ZIndex = 24,
 	}, headerBtns)
-	addCorner(UI.minBtn, 8)
-	addStroke(UI.minBtn, C.Stroke, 1, 0.3)
+	addCorner(UI.minBtn, 7)
+	addStroke(UI.minBtn, C.Outline, 1, C.OUT.Idle)
 
 	-- Динамический drag шапки (0 нагрузки в обычной игре)
 	bind(header.InputBegan, function(input)
@@ -3134,13 +3341,13 @@ do
 	end)
 
 	local tabBar = mk("Frame", {
-		Position = UDim2.new(0, 12, 0, 60),
-		Size = UDim2.new(1, -24, 0, 36),
-		BackgroundColor3 = C.Card,
+		Position = UDim2.new(0, 14, 0, 62),
+		Size = UDim2.new(1, -28, 0, 34),
+		BackgroundColor3 = C.Side,
 		ZIndex = 22,
 	}, UI.mainWin)
-	addCorner(tabBar, 10)
-	addStroke(tabBar, C.Stroke, 1, 0.25)
+	addCorner(tabBar, 9)
+	addStroke(tabBar, C.Outline, 1, C.OUT.Idle)
 	mk("UIPadding", {
 		PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4),
 		PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4),
@@ -3161,15 +3368,15 @@ do
 		local td = tabDefs[i]
 		local b = mk("TextButton", {
 			Size = UDim2.new(0.25, -3, 1, 0),
-			BackgroundColor3 = (td.id == State.activeTab) and C.Accent or C.Card,
+			BackgroundColor3 = (td.id == State.activeTab) and C.Accent or C.Side,
 			BackgroundTransparency = (td.id == State.activeTab) and 0 or 1,
-			Font = FONT_BOLD,
+			Font = FONT_MED,
 			TextSize = 12,
 			TextColor3 = (td.id == State.activeTab) and C.DarkText or C.Sub,
 			LayoutOrder = td.order,
 			ZIndex = 23,
 		}, tabBar)
-		addCorner(b, 7)
+		addCorner(b, 6)
 		bindText(b, td.key)
 		UI.tabBtns[td.id] = b
 		bind(b.Activated, function() selectTab(td.id) end)
@@ -3229,7 +3436,10 @@ local function buildFpsTab()
 			setTxt(apiLbl, string.format(tr("statusStock"), measured))
 			return
 		end
-		local capTxt = CFG.TargetFps == 0 and tr("maxLabel") or tostring(CFG.TargetFps)
+		local eff = Unlocker.effectiveTarget()
+		local sched = Unlocker.scheduledCap()
+		local capTxt = CFG.TargetFps == 0 and tr("maxLabel")
+			or ((sched > eff) and (tostring(CFG.TargetFps) .. "→" .. tostring(sched)) or tostring(CFG.TargetFps))
 		if CFG.SmoothPacing and State.pacingCap ~= nil and State.pacingCap ~= CFG.TargetFps then
 			apiDot.BackgroundColor3 = C.Accent
 			setTxt(apiLbl, string.format(tr("statusStabilized"), State.pacingCap, capTxt, measured, State.activeMethod))
@@ -3253,21 +3463,23 @@ local function buildFpsTab()
 	-- 1-тап пресет: 120 FPS (без перегрева выше частоты экрана) + анти-фриз + низкая задержка
 	local turboBtn = mk("TextButton", {
 		Size = UDim2.new(1, 0, 0, 38),
-		BackgroundColor3 = C.AccentDim,
+		BackgroundColor3 = C.Accent,
 		Font = FONT_BOLD,
 		TextSize = 12,
-		TextColor3 = C.Text,
+		TextColor3 = C.DarkText,
 		LayoutOrder = 2,
 		ZIndex = 22,
 	}, page)
-	addCorner(turboBtn, 10)
-	addStroke(turboBtn, C.Accent, 1, 0.3)
+	addCorner(turboBtn, 8)
+	addStroke(turboBtn, C.Outline, 1, C.OUT.Active)
 	bindText(turboBtn, "turboBtn")
 
 	bind(turboBtn.Activated, function()
 		CFG.Enabled = true
 		CFG.TargetFps = 120
 		CFG.AutoReapply = true
+		CFG.VsyncHeadroom = true
+		CFG.NoMsaa = true
 		CFG.AntiFreezeFlags = true
 		CFG.NetEnabled = true
 		CFG.NetPacketDrain = true
@@ -3428,7 +3640,7 @@ local function buildFpsTab()
 					TextColor3 = sel and C.DarkText or C.Text,
 				})
 				local st = b:FindFirstChildOfClass("UIStroke")
-				if st then st.Color = sel and C.Accent or C.Stroke end
+				if st then st.Transparency = sel and C.OUT.Active or C.OUT.Idle end
 			end
 		end
 	end
@@ -3507,15 +3719,15 @@ local function buildFpsTab()
 
 	local btnB = mk("TextButton", {
 		Size = UDim2.new(0.5, -3, 1, 0),
-		BackgroundColor3 = C.AccentDim,
+		BackgroundColor3 = C.Accent,
 		Font = FONT_BOLD,
 		TextSize = 11,
-		TextColor3 = C.Text,
+		TextColor3 = C.DarkText,
 		LayoutOrder = 2,
 		ZIndex = 24,
 	}, benchBtns)
 	addCorner(btnB, 8)
-	addStroke(btnB, C.Accent, 1, 0.35)
+	addStroke(btnB, C.Outline, 1, C.OUT.Active)
 	bindText(btnB, "benchBtnB")
 
 	local benchOut = mk("TextLabel", {
@@ -3586,7 +3798,16 @@ local function buildFpsTab()
 		saveConfig()
 	end)
 
-	addToggleCard(page, "smoothPacing", "smoothPacingDesc", 12, function()
+	addToggleCard(page, "vsyncHeadroom", "vsyncHeadroomDesc", 12, function()
+		return CFG.VsyncHeadroom
+	end, function(val)
+		CFG.VsyncHeadroom = val
+		Unlocker.apply()
+		updateApiBanner()
+		saveConfig()
+	end)
+
+	addToggleCard(page, "smoothPacing", "smoothPacingDesc", 13, function()
 		return CFG.SmoothPacing
 	end, function(val)
 		CFG.SmoothPacing = val
@@ -3596,7 +3817,7 @@ local function buildFpsTab()
 		saveConfig()
 	end)
 
-	addToggleCard(page, "adaptiveBoost", "adaptiveBoostDesc", 13, function()
+	addToggleCard(page, "adaptiveBoost", "adaptiveBoostDesc", 14, function()
 		return CFG.AdaptiveBoost
 	end, function(val)
 		CFG.AdaptiveBoost = val
@@ -3604,7 +3825,7 @@ local function buildFpsTab()
 		saveConfig()
 	end)
 
-	addToggleCard(page, "afkMode", "afkModeDesc", 14, function()
+	addToggleCard(page, "afkMode", "afkModeDesc", 15, function()
 		return State.afk3dOff
 	end, function(val)
 		setAfk3d(val)
@@ -3809,7 +4030,7 @@ local function buildNetTab()
 		ZIndex = 25,
 	}, stepBox)
 	addCorner(minValLbl, 7)
-	addStroke(minValLbl, C.AccentDim, 1, 0.35)
+	addStroke(minValLbl, C.Outline, 1, C.OUT.Active)
 
 	local plusBtn = mk("TextButton", {
 		Size = UDim2.new(0, 30, 0, 28),
@@ -3854,7 +4075,7 @@ local function buildNetTab()
 					TextColor3 = sel and C.DarkText or C.Sub,
 				})
 				local st = b:FindFirstChildOfClass("UIStroke")
-				if st then st.Color = sel and C.Accent or C.Stroke end
+				if st then st.Transparency = sel and C.OUT.Active or C.OUT.Idle end
 			end
 		end
 	end
@@ -4009,7 +4230,7 @@ local function buildNetTab()
 				ZIndex = 24,
 			}, serverListBox)
 			addCorner(item, 8)
-			addStroke(item, i == 1 and C.AccentDim or C.Stroke, 1, 0.35)
+			addStroke(item, C.Outline, 1, i == 1 and C.OUT.Active or C.OUT.Soft)
 
 			mk("TextLabel", {
 				Position = UDim2.new(0, 10, 0, 0),
@@ -4160,7 +4381,7 @@ local function buildBoostTab()
 					TextColor3 = act and C.DarkText or C.Text,
 				})
 				local st = b:FindFirstChildOfClass("UIStroke")
-				if st then st.Color = act and C.Accent or C.Stroke end
+				if st then st.Transparency = act and C.OUT.Active or C.OUT.Idle end
 			end
 		end
 	end
@@ -4218,7 +4439,7 @@ local function buildBoostTab()
 					TextColor3 = act and C.DarkText or C.Text,
 				})
 				local st = b:FindFirstChildOfClass("UIStroke")
-				if st then st.Color = act and C.Accent or C.Stroke end
+				if st then st.Transparency = act and C.OUT.Active or C.OUT.Idle end
 			end
 		end
 	end
@@ -4278,7 +4499,7 @@ local function buildBoostTab()
 		ZIndex = 23,
 	}, scanBar)
 	addCorner(rescanBtn, 7)
-	addStroke(rescanBtn, C.AccentDim, 1, 0.3)
+	addStroke(rescanBtn, C.Outline, 1, C.OUT.Idle)
 	bindText(rescanBtn, "rescan")
 
 	onScanStatusChanged = function()
@@ -4319,8 +4540,9 @@ local function buildBoostTab()
 	addBoostToggle("HideAccessories", "hideAccessories", "hideAccessoriesDesc", 14, false)
 	addBoostToggle("NoDynamicLights", "noDynamicLights", "noDynamicLightsDesc", 15, false)
 	addBoostToggle("LowRenderQuality", "lowQuality", "lowQualityDesc", 16, true)
-	addBoostToggle("AntiFreezeFlags", "antiFreezeFlags", "antiFreezeFlagsDesc", 17, true)
-	addToggleCard(page, "watchNew", "watchNewDesc", 18, function()
+	addBoostToggle("NoMsaa", "noMsaa", "noMsaaDesc", 17, true)
+	addBoostToggle("AntiFreezeFlags", "antiFreezeFlags", "antiFreezeFlagsDesc", 18, true)
+	addToggleCard(page, "watchNew", "watchNewDesc", 19, function()
 		return CFG.WatchNewObjects
 	end, function(val)
 		CFG.WatchNewObjects = val
@@ -4591,7 +4813,7 @@ local function buildHudTab()
 			ZIndex = 24,
 		}, row)
 		addCorner(saveB, 6)
-		addStroke(saveB, C.AccentDim, 1, 0.3)
+		addStroke(saveB, C.Outline, 1, C.OUT.Idle)
 		bindText(saveB, "slotSave")
 
 		local loadB = mk("TextButton", {
@@ -4637,15 +4859,15 @@ local function buildHudTab()
 
 	local saveNowBtn = mk("TextButton", {
 		Size = UDim2.new(0.5, -3, 1, 0),
-		BackgroundColor3 = C.AccentDim,
+		BackgroundColor3 = C.Accent,
 		Font = FONT_BOLD,
 		TextSize = 11,
-		TextColor3 = C.Text,
+		TextColor3 = C.DarkText,
 		LayoutOrder = 1,
 		ZIndex = 23,
 	}, memBtnRow)
-	addCorner(saveNowBtn, 9)
-	addStroke(saveNowBtn, C.Accent, 1, 0.35)
+	addCorner(saveNowBtn, 8)
+	addStroke(saveNowBtn, C.Outline, 1, C.OUT.Active)
 	bindText(saveNowBtn, "saveNowBtn")
 	bind(saveNowBtn.Activated, function()
 		saveConfigNow(true)
@@ -4654,33 +4876,33 @@ local function buildHudTab()
 
 	local resetMemBtn = mk("TextButton", {
 		Size = UDim2.new(0.5, -3, 1, 0),
-		BackgroundColor3 = C.Card,
-		Font = FONT_BOLD,
+		BackgroundColor3 = C.CardAlt,
+		Font = FONT_MED,
 		TextSize = 11,
 		TextColor3 = C.Yellow,
 		LayoutOrder = 2,
 		ZIndex = 23,
 	}, memBtnRow)
-	addCorner(resetMemBtn, 9)
+	addCorner(resetMemBtn, 8)
 	addStroke(resetMemBtn, C.Stroke, 1, 0.3)
 	bindText(resetMemBtn, "resetMemBtn")
 	bind(resetMemBtn.Activated, function()
 		if not UI.resetArmed then
 			UI.resetArmed = true
 			resetMemBtn.Text = tr("resetMemConfirm")
-			resetMemBtn.BackgroundColor3 = Color3.fromRGB(68, 52, 20)
+			resetMemBtn.BackgroundColor3 = C.DangerBg
 			task.delay(3.0, function()
 				if State.alive and UI.resetArmed then
 					UI.resetArmed = false
 					resetMemBtn.Text = tr("resetMemBtn")
-					resetMemBtn.BackgroundColor3 = C.Card
+					resetMemBtn.BackgroundColor3 = C.CardAlt
 				end
 			end)
 			return
 		end
 		UI.resetArmed = false
 		resetMemBtn.Text = tr("resetMemBtn")
-		resetMemBtn.BackgroundColor3 = C.Card
+		resetMemBtn.BackgroundColor3 = C.CardAlt
 		resetMemory()
 		Bench.runA, Bench.runB = nil, nil
 		if Bench.onUpdate then Bench.onUpdate() end
@@ -4702,7 +4924,7 @@ local function buildHudTab()
 	addStroke(diagCard, C.Stroke, 1, 0.3)
 	mk("UIPadding", {
 		PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
-		PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
+		PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14),
 	}, diagCard)
 	mk("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, diagCard)
 
@@ -4749,29 +4971,30 @@ local function buildHudTab()
 		}, "\n"))
 	end
 
+	local unloadArmedBg = C.DangerBg:Lerp(C.Red, 0.28)
 	local unloadBtn = mk("TextButton", {
 		Size = UDim2.new(1, 0, 0, 42),
-		BackgroundColor3 = Color3.fromRGB(58, 22, 28),
+		BackgroundColor3 = C.DangerBg,
 		Font = FONT_BOLD,
 		TextSize = 13,
-		TextColor3 = C.Red,
+		TextColor3 = C.Danger,
 		LayoutOrder = 18,
 		ZIndex = 22,
 	}, page)
-	addCorner(unloadBtn, 10)
-	addStroke(unloadBtn, C.Red, 1, 0.55)
+	addCorner(unloadBtn, 8)
+	addStroke(unloadBtn, C.Outline, 1, C.OUT.Idle)
 	bindText(unloadBtn, "unloadBtn")
 
 	bind(unloadBtn.Activated, function()
 		if not UI.unloadArmed then
 			UI.unloadArmed = true
 			unloadBtn.Text = tr("unloadConfirm")
-			unloadBtn.BackgroundColor3 = Color3.fromRGB(110, 26, 36)
+			unloadBtn.BackgroundColor3 = unloadArmedBg
 			task.delay(3.0, function()
 				if State.alive and UI.unloadArmed then
 					UI.unloadArmed = false
 					unloadBtn.Text = tr("unloadBtn")
-					unloadBtn.BackgroundColor3 = Color3.fromRGB(58, 22, 28)
+					unloadBtn.BackgroundColor3 = C.DangerBg
 				end
 			end)
 			return
@@ -4786,14 +5009,18 @@ buildBoostTab()
 buildHudTab()
 
 -- ============================================================================
--- Управление окном, сменой языка и полной очисткой ресурсов
+-- Управление окном, сменой языка, внешний контроллер и полная очистка ресурсов
 -- ============================================================================
 setMenuOpen = function(open, silent)
-	State.menuOpen = open
-	CFG.MenuOpen = open
-	UI.mainWin.Visible = open
-	UI.hudStroke.Color = open and C.Accent or C.Stroke
-	if open then
+	local isOpen = (open == true)
+	State.menuOpen = isOpen
+	CFG.MenuOpen = isOpen
+	if UI.mainWin then UI.mainWin.Visible = isOpen end
+	if UI.hudStroke then
+		UI.hudStroke.Color = C.Outline
+		UI.hudStroke.Transparency = isOpen and C.OUT.Active or C.OUT.Window
+	end
+	if isOpen then
 		updateWindowSize()
 		if updateDiagCard then updateDiagCard() end
 		if updateApiBanner then updateApiBanner() end
@@ -4808,28 +5035,26 @@ setMenuOpen = function(open, silent)
 	if not silent then saveConfig() end
 end
 
--- Управление всем интерфейсом из основного Appearance меню.
--- Enabled=false прячет и окно, и HUD/пилюли, но не останавливает циклы и активные функции.
-exportedMenuControl = function(open)
+-- Контроллер Appearance: скрывает/показывает весь FPS UI, не останавливая модуль и его циклы.
+UI.externalSetMenuOpen = function(open)
 	if not State.alive then return false end
-	if open == true then
+	local nextOpen = (open == nil) and (not State.menuOpen) or (open == true)
+	if nextOpen then
 		UI.gui.Enabled = true
-		if not CFG.ShowHud then
-			CFG.ShowHud = true
-			UI.hudPill.Visible = true
-			refreshAllControls()
-		end
-		setMenuOpen(true)
+		setMenuOpen(true, true)
 	else
-		setMenuOpen(false)
+		setMenuOpen(false, true)
 		UI.gui.Enabled = false
 	end
 	return true
 end
-_G.UnicraseFPS_SetMenuOpen = exportedMenuControl
+
+UI.externalIsMenuOpen = function()
+	return State.alive and State.menuOpen or false
+end
 
 bind(UI.minBtn.Activated, function()
-	if not CFG.ShowHud then
+	if not C.HasMainTheme and not CFG.ShowHud then
 		CFG.ShowHud = true
 		UI.hudPill.Visible = true
 		refreshAllControls()
@@ -4892,12 +5117,25 @@ stopAll = function(restoreVisuals)
 		if lightAddedConn then lightAddedConn:Disconnect(); lightAddedConn = nil end
 	end
 
-	if _G.UnicraseFPS_Stop == stopAll then _G.UnicraseFPS_Stop = nil end
-	if _G.UnicraseFPS_SetMenuOpen == exportedMenuControl then _G.UnicraseFPS_SetMenuOpen = nil end
+	local function clearExports(tbl)
+		if type(tbl) ~= "table" then return end
+		if tbl.UnicraseFPS_Stop == stopAll then tbl.UnicraseFPS_Stop = nil end
+		if tbl.UnicraseFPS_SetMenuOpen == UI.externalSetMenuOpen then tbl.UnicraseFPS_SetMenuOpen = nil end
+		if tbl.UnicraseFPS_IsMenuOpen == UI.externalIsMenuOpen then tbl.UnicraseFPS_IsMenuOpen = nil end
+	end
+	clearExports(_G)
+	if Env.memRoot ~= _G then clearExports(Env.memRoot) end
 	pcall(function() UI.gui:Destroy() end)
 end
 
-_G.UnicraseFPS_Stop = stopAll
+local function registerExports(tbl)
+	if type(tbl) ~= "table" then return end
+	tbl.UnicraseFPS_Stop = stopAll
+	tbl.UnicraseFPS_SetMenuOpen = UI.externalSetMenuOpen
+	tbl.UnicraseFPS_IsMenuOpen = UI.externalIsMenuOpen
+end
+registerExports(_G)
+if Env.memRoot ~= _G then registerExports(Env.memRoot) end
 
 -- ============================================================================
 -- Авто-удержание + Анти-фриз стабилизатор + адаптивный цикл телеметрии
@@ -5056,9 +5294,10 @@ end
 task.spawn(function()
 	local PACING_TIERS = {30, 45, 60, 90, 120, 144, 240}
 	local elapsedWatchdog = 0
+	local elapsedNoRead = 0
 	local elapsedRepl = 0
 	while State.alive do
-		local step = (State.menuOpen or Bench.active) and 0.25 or 0.50
+		local step = (State.menuOpen or Bench.active) and 0.25 or (CFG.ShowHud and 0.50 or 1.0)
 		task.wait(step)
 		if not State.alive then break end
 
@@ -5070,11 +5309,16 @@ task.spawn(function()
 			elapsedWatchdog = 0
 			local cur = Unlocker.readCap()
 			if cur == nil then
-				Unlocker.apply()
+				elapsedNoRead += 3.0
+				if elapsedNoRead >= 15.0 then
+					elapsedNoRead = 0
+					Unlocker.apply()
+				end
 			else
-				local eff = Unlocker.effectiveTarget()
-				local expected = (eff == 0) and (State.workingUncapped or 0) or eff
-				if cur ~= expected then Unlocker.apply() end
+				elapsedNoRead = 0
+				local sched = Unlocker.scheduledCap()
+				local expected = (sched == 0) and (State.workingUncapped or 0) or sched
+				if math.abs(cur - expected) > 1.5 then Unlocker.apply() end
 			end
 		end
 
@@ -5181,7 +5425,7 @@ if updateNetBanner then updateNetBanner() end
 if updateDiagCard then updateDiagCard() end
 if updateMemStatus then updateMemStatus() end
 selectTab(CFG.LastTab or "fps", true)
-if CFG.MenuOpen == false and not CFG.ShowHud then
+if CFG.MenuOpen == false and not CFG.ShowHud and not C.HasMainTheme then
 	CFG.ShowHud = true
 	UI.hudPill.Visible = true
 	refreshAllControls()

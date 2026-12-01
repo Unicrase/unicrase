@@ -1,5 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.66: FPS UTILITY v2.2 — обновлён встроенный мобильный FPS Utility до версии 2.2 с Smooth Pacing/анти-фриз и обновлёнными графическими оптимизациями.
+-- v4.7.67: FPS UTILITY REFRESH — обновлены настройки VSync headroom/MSAA, оформление Enkaisy и экспорт контроллера для полного скрытия UI без остановки функций.
 -- v4.7.65: FULL FPS UTILITY INTEGRATION — добавлен отдельный FPS/Network/Graphics/HUD инструмент из Unicrase FPS с плавающей кнопкой; сворачивание окна оставляет выбранные функции работающими.
 -- v4.7.64: AIM CAMERA RELEASE — камера непрерывности применяется только при живой текущей цели; при потере/смерти цели Aim полностью отпускает камеру, не продолжая уводить её в фоне.
 -- v4.7.63: FPS QUICK MENU — плавающая кнопка FPS открывает полную страницу Performance; сворачивание меню сохраняет настройки и не сбрасывает применённый FPS cap.
@@ -134,7 +134,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.66" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.67" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -11479,9 +11479,12 @@ local function startMain()
 		end
 		local previousFpsTheme = _G.UnicraseFPS_MainTheme
 		_G.UnicraseFPS_MainTheme = {
-			Bg = C.Win, Card = C.Card, CardAlt = C.Sel, Stroke = C.Line,
-			Accent = C.Acc, AccentDim = C.Hi, Green = C.On, Yellow = C.Mid, Red = C.Danger,
-			Text = C.W, Sub = C.Mut, Mut = C.Mut, PillBg = C.Side, Off = C.Hi, DarkText = C.AccTx,
+			Win = C.Win, Side = C.Side, Card = C.Card, Input = C.Input, Line = C.Line, Sel = C.Sel,
+			Hi = C.Hi, Mut = C.Mut, W = C.W, On = C.On, Mid = C.Mid, Acc = C.Acc, AccTx = C.AccTx,
+			Danger = C.Danger, DangerBg = C.DangerBg, Outline = C.Line,
+			Bg = C.Win, CardAlt = C.Sel, Stroke = C.Line, Accent = C.Acc, AccentDim = C.Hi,
+			Green = C.On, Yellow = C.Mid, Red = C.Danger, Text = C.W, Sub = C.Mut,
+			PillBg = C.Side, Off = C.Hi, DarkText = C.AccTx,
 		}
 		local okRun, runErr = pcall(chunk)
 		_G.UnicraseFPS_MainTheme = previousFpsTheme
@@ -11489,6 +11492,8 @@ local function startMain()
 			UIPlus.toast("FPS Utility", "Ошибка запуска FPS Utility: " .. tostring(runErr):sub(1, 90), "info")
 			return false
 		end
+		local startedMenuController = _G.UnicraseFPS_SetMenuOpen
+		if type(startedMenuController) == "function" then pcall(startedMenuController, true) end
 		setOpen(false)
 		return true
 	end
