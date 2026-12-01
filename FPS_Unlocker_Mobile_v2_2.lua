@@ -2253,22 +2253,27 @@ end
 -- ============================================================================
 -- Палитра, предсозданные TweenInfo и хелперы мобильного UI
 -- ============================================================================
+local mainTheme = type(_G.UnicraseFPS_MainTheme) == "table" and _G.UnicraseFPS_MainTheme or nil
+local function themeColor(key, fallback)
+	local value = mainTheme and mainTheme[key]
+	return typeof(value) == "Color3" and value or fallback
+end
 local C = {
-	Bg = Color3.fromRGB(11, 14, 20),
-	Card = Color3.fromRGB(18, 23, 34),
-	CardAlt = Color3.fromRGB(24, 31, 46),
-	Stroke = Color3.fromRGB(40, 50, 72),
-	Accent = Color3.fromRGB(34, 211, 238),
-	AccentDim = Color3.fromRGB(20, 95, 112),
-	Green = Color3.fromRGB(52, 211, 153),
-	Yellow = Color3.fromRGB(251, 191, 36),
-	Red = Color3.fromRGB(248, 113, 113),
-	Text = Color3.fromRGB(241, 245, 249),
-	Sub = Color3.fromRGB(148, 163, 184),
-	Mut = Color3.fromRGB(100, 116, 139),
-	PillBg = Color3.fromRGB(12, 16, 24),
-	Off = Color3.fromRGB(46, 56, 76),
-	DarkText = Color3.fromRGB(9, 13, 20),
+	Bg = themeColor("Bg", Color3.fromRGB(11, 14, 20)),
+	Card = themeColor("Card", Color3.fromRGB(18, 23, 34)),
+	CardAlt = themeColor("CardAlt", Color3.fromRGB(24, 31, 46)),
+	Stroke = themeColor("Stroke", Color3.fromRGB(40, 50, 72)),
+	Accent = themeColor("Accent", Color3.fromRGB(34, 211, 238)),
+	AccentDim = themeColor("AccentDim", Color3.fromRGB(20, 95, 112)),
+	Green = themeColor("Green", Color3.fromRGB(52, 211, 153)),
+	Yellow = themeColor("Yellow", Color3.fromRGB(251, 191, 36)),
+	Red = themeColor("Red", Color3.fromRGB(248, 113, 113)),
+	Text = themeColor("Text", Color3.fromRGB(241, 245, 249)),
+	Sub = themeColor("Sub", Color3.fromRGB(148, 163, 184)),
+	Mut = themeColor("Mut", Color3.fromRGB(100, 116, 139)),
+	PillBg = themeColor("PillBg", Color3.fromRGB(12, 16, 24)),
+	Off = themeColor("Off", Color3.fromRGB(46, 56, 76)),
+	DarkText = themeColor("DarkText", Color3.fromRGB(9, 13, 20)),
 }
 
 local FONT_BOLD = Enum.Font.GothamBold
@@ -2564,7 +2569,7 @@ UI.gui = mk("ScreenGui", {
 	ResetOnSpawn = false,
 	IgnoreGuiInset = false,
 	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	DisplayOrder = 999,
+	DisplayOrder = mainTheme and 102 or 999,
 })
 pcall(function() UI.gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
 mountGui(UI.gui)
@@ -2703,7 +2708,7 @@ do
 	bind(hintCloseBtn.Activated, closeHint)
 end
 
-local setMenuOpen
+local setMenuOpen, exportedMenuControl
 local function clampHudPosition()
 	local cam = workspace.CurrentCamera
 	local vp = cam and cam.ViewportSize or Vector2.new(800, 400)
@@ -4803,6 +4808,19 @@ setMenuOpen = function(open, silent)
 	if not silent then saveConfig() end
 end
 
+-- Позволяет основному Appearance меню скрыть только окно FPS Utility; циклы/лимиты продолжают работать.
+exportedMenuControl = function(open)
+	if not State.alive then return false end
+	if open == true and not CFG.ShowHud then
+		CFG.ShowHud = true
+		UI.hudPill.Visible = true
+		refreshAllControls()
+	end
+	setMenuOpen(open == true)
+	return true
+end
+_G.UnicraseFPS_SetMenuOpen = exportedMenuControl
+
 bind(UI.minBtn.Activated, function()
 	if not CFG.ShowHud then
 		CFG.ShowHud = true
@@ -4868,6 +4886,7 @@ stopAll = function(restoreVisuals)
 	end
 
 	if _G.UnicraseFPS_Stop == stopAll then _G.UnicraseFPS_Stop = nil end
+	if _G.UnicraseFPS_SetMenuOpen == exportedMenuControl then _G.UnicraseFPS_SetMenuOpen = nil end
 	pcall(function() UI.gui:Destroy() end)
 end
 

@@ -70,6 +70,24 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn("movable(openBtn, openBtn, function() show(\"Visual\"); setOpen(true) end", TEXT)
         self.assertIn("movable(GLB.FPSLaunchBtn, GLB.FPSLaunchBtn, function() GLB.openFPSUtility() end", TEXT)
 
+    def test_appearance_can_hide_only_the_fps_window(self):
+        appearance_fps = TEXT.split('sectionLabel(pa, "FPS UNLOCKER MENU"', 1)[1].split('sectionLabel(pa, "WINDOW"', 1)[0]
+        self.assertIn('button(pa, "Открыть меню FPS Unlocker"', appearance_fps)
+        self.assertIn('button(pa, "Скрыть окно FPS (функции активны)"', appearance_fps)
+        self.assertIn("hideMenu(false)", appearance_fps)
+        self.assertNotIn("UnicraseFPS_Stop", appearance_fps)
+        exported_control = MODULE.split("exportedMenuControl = function(open)", 1)[1].split("bind(UI.minBtn.Activated", 1)[0]
+        self.assertIn("setMenuOpen(open == true)", exported_control)
+        self.assertNotIn("State.alive = false", exported_control)
+        self.assertIn("while State.alive do", MODULE)
+
+    def test_fps_menu_inherits_main_menu_palette(self):
+        self.assertIn("_G.UnicraseFPS_MainTheme = {", TEXT)
+        self.assertIn('themeColor("Bg",', MODULE)
+        self.assertIn('DisplayOrder = mainTheme and 102 or 999', MODULE)
+        self.assertIn("_G.UnicraseFPS_SetMenuOpen = exportedMenuControl", MODULE)
+        self.assertIn("if _G.UnicraseFPS_SetMenuOpen == exportedMenuControl then", MODULE)
+
     def test_unload_returns_the_60fps_limit(self):
         stop = TEXT[TEXT.index("\nstop = function()"):TEXT.index("_G.TH_Stop = stop")]
         self.assertIn("pcall(fpsSetter, 60)", stop)

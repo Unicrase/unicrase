@@ -11469,7 +11469,14 @@ local function startMain()
 			UIPlus.toast("FPS Utility", "Не удалось скомпилировать FPS Utility", "info")
 			return false
 		end
+		local previousFpsTheme = _G.UnicraseFPS_MainTheme
+		_G.UnicraseFPS_MainTheme = {
+			Bg = C.Win, Card = C.Card, CardAlt = C.Sel, Stroke = C.Line,
+			Accent = C.Acc, AccentDim = C.Hi, Green = C.On, Yellow = C.Mid, Red = C.Danger,
+			Text = C.W, Sub = C.Mut, Mut = C.Mut, PillBg = C.Side, Off = C.Hi, DarkText = C.AccTx,
+		}
 		local okRun, runErr = pcall(chunk)
+		_G.UnicraseFPS_MainTheme = previousFpsTheme
 		if not okRun then
 			UIPlus.toast("FPS Utility", "Ошибка запуска FPS Utility: " .. tostring(runErr):sub(1, 90), "info")
 			return false
@@ -12369,6 +12376,22 @@ local function startMain()
 			fmt, step)
 		table.insert(repaints, paint)
 	end
+	sectionLabel(pa, "FPS UNLOCKER MENU", nextA())
+	on(button(pa, "Открыть меню FPS Unlocker", {
+		Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
+	}, {primary = true}).Activated, function()
+		GLB.openFPSUtility()
+	end)
+	on(button(pa, "Скрыть окно FPS (функции активны)", {
+		Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
+	}).Activated, function()
+		local hideMenu = _G.UnicraseFPS_SetMenuOpen
+		if type(hideMenu) == "function" and hideMenu(false) then
+			UIPlus.toast("FPS Unlocker", "Окно скрыто; включённые функции продолжают работать", "on")
+		else
+			UIPlus.toast("FPS Unlocker", "FPS Utility ещё не запущен", "info")
+		end
+	end)
 	sectionLabel(pa, "WINDOW", nextA())
 	aSlider("Menu Scale (zoom)", "MenuScale", 0.7, 1.2, 0.05, function(v) return string.format("%.2fx", v) end)
 	aSlider("Menu Transparency", "MenuAlpha", 0, 0.6, 0.05, pct)
