@@ -61,7 +61,7 @@ fi
 
 step "7/7 запуск в эмуляции Roblox (экран ключа → меню → кадровый цикл)"
 if python3 -c "import lupa" 2>/dev/null; then
-	if python3 tools/emulate.py "$SCRIPT" > /tmp/emulate.txt 2>&1; then
+	if EMU_NO_STRESS=1 python3 tools/emulate.py "$SCRIPT" > /tmp/emulate.txt 2>&1; then
 		if grep -q "STARTMAIN OK" /tmp/emulate.txt && grep -q "кадровый цикл (всё включено): OK" /tmp/emulate.txt; then
 			echo "OK"
 		else

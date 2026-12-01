@@ -404,7 +404,7 @@ end
 EMU_METHOD = {}
 for _, k in ipairs({"WaitForChild", "FindFirstChild", "FindFirstChildOfClass", "GetChildren", "GetDescendants",
         "GetAttribute", "SetAttribute", "GetPropertyChangedSignal", "IsA", "IsDescendantOf", "Clone", "Destroy",
-        "FindFirstAncestorOfClass", "GetPlayers", "GetService", "Connect", "Once", "Wait", "GetMouseLocation",
+        "FindFirstAncestorOfClass", "GetPlayers", "GetTeams", "GetService", "Connect", "Once", "Wait", "GetMouseLocation",
         "GetFocusedTextBox", "GetGuiObjectsAtPosition"}) do
     EMU_METHOD[k] = true
 end
@@ -472,7 +472,7 @@ local function newInstance(cls)
                 end
             elseif k == "IsDescendantOf" then
                 return function(self) return true end
-            elseif k == "GetPlayers" then
+            elseif k == "GetPlayers" or k == "GetTeams" then
                 return function(self) return {} end
             elseif k == "GetService" then
                 return function(self, name) return service(name) end
@@ -729,6 +729,12 @@ __plrgui.Name = "PlayerGui"
 __plrgui.Parent = __lp
 __lp.WaitForChild = function(self, name) if name == "PlayerGui" then return __plrgui end return newInstance(name) end
 __lp.FindFirstChild = function(self, name) if name == "PlayerGui" then return __plrgui end return nil end
+local __teamService = svc("Teams")
+local __redTeam = newInstance("Team")
+__redTeam.Name = "Red"
+__redTeam.TeamColor = {Color = color(1, 0.2, 0.2)}
+__redTeam.Parent = __teamService
+__teamService.GetTeams = function(self) return {__redTeam} end
 svc("Players").LocalPlayer = __lp
 svc("Players").GetPlayers = function(self) return {} end
 local __rs = svc("RunService")

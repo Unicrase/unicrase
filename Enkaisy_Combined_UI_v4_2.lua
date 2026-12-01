@@ -1,5 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.56: Full mobile/Luau audit: fixed invalid KeyCode enum (None), hardened Roblox emulator frame testing, and retained player-first WH ranking / Aim camera reset on target loss.
+-- v4.7.57: Added searchable TeamService-based exclusions with independent Aim / Triggerbot / WH switches per team; settings are saved and re-applied on team changes.
 -- v4.7.54: Исправлены ложные цели на моделях окружения: фильтрация предков Map/Walls/Props/Buildings и более строгая проверка generic-tag моделей перед Aim/ESP.
 -- v4.7.53: В Players добавлены per-player флаги Aim / Triggerbot / WH (Auto/On/Off) и multi-select с массовым применением к выбранным игрокам.
 -- v4.7.52: Triggerbot работает независимо от Aim; радиус не ограничивается FOV, а aim-only фильтры применяются только при включённом Aim. Сканирование целей ограничено 30 Гц для снижения лагов.
@@ -125,7 +125,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.56" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.57" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -483,6 +483,7 @@ local CFG = {
 	-- Маркер — рамка вокруг силуэта в экранных координатах: видна на любой дистанции.
 	Marker = true, MarkerFrom = 120,
 	FriendMode = "Off", NpcFilter = "Off", NpcText = "", ModelNames = "", HideNative = true,
+	TeamExclusions = {}, -- [Team.Name] = {Aim=true, Trigger=true, WH=true}
 	AllModels = true, CustomPlayers = true,
 	TeamColors = true, DistScale = true, Anim = true, ShowStats = true,
 	FpsUnlock = false, FpsCap = 0, EspHz = 60,
@@ -1037,6 +1038,20 @@ if canFile then
 			if UICFG[k] ~= nil and type(UICFG[k]) == type(v) then UICFG[k] = v end
 		end
 	end)
+end
+-- Нормализуем список исключений команд из сейва: принимаем только известные feature flags.
+do
+	local clean = {}
+	for teamName, flags in CFG.TeamExclusions do
+		if type(teamName) == "string" and teamName ~= "" and type(flags) == "table" then
+			local entry = {}
+			for _, feature in {"Aim", "Trigger", "WH"} do
+				if flags[feature] == true then entry[feature] = true end
+			end
+			if next(entry) then clean[teamName] = entry end
+		end
+	end
+	CFG.TeamExclusions = clean
 end
 -- Раньше здесь жёстко включался ESP и выключался Aim при КАЖДОМ запуске: включённые настройки
 -- после перезахода возвращались в OFF, и это выглядело как «настройки не сохраняются».
@@ -2428,6 +2443,12 @@ local function pv(plr, key, g)
 	if v == "On" then return true elseif v == "Off" then return false end
 	return g
 end
+function GLB.teamExcluded(plr, feature)
+	local team = plr and plr.Team
+	local name = team and team.Name
+	local flags = name and CFG.TeamExclusions and CFG.TeamExclusions[name]
+	return type(flags) == "table" and flags[feature] == true
+end
 function GLB.hasPlayerTargetOverride(key)
 	for _, plr in Players:GetPlayers() do
 		local s = psOf(plr)
@@ -3090,7 +3111,7 @@ local function allowed(plr, char)
 	if not CFG.On then return false end
     if char and not RIG.matches(char) then return false end
 	if plr then
-		if plr == LP or not pv(plr, "TargetWH", CFG.Mode ~= "NPC") then return false end
+		if plr == LP or GLB.teamExcluded(plr, "WH") or not pv(plr, "TargetWH", CFG.Mode ~= "NPC") then return false end
 		if marks[plr.UserId] == "Hide" then return false end
 		if CFG.TeamCheck and LP.Team and plr.Team == LP.Team then return false end
 		if CFG.FriendMode == "Hide" and friendCache[plr.UserId] then return false end
@@ -3712,6 +3733,9 @@ helpUI.info = {
  ["HP bar"] = {"Показывает полосу здоровья.", "Shows the health bar."},
  ["HP %"] = {"Показывает здоровье в процентах.", "Shows health as a percentage."},
  ["Team check"] = {"Исключает игроков своей команды.", "Excludes players on your team."},
+ ["AIM"] = {"Если выключить для команды, Aim не выбирает игроков этой команды.", "When off for a team, Aim will not target that team's players."},
+ ["TRIG"] = {"Если выключить для команды, Triggerbot не реагирует на игроков этой команды.", "When off for a team, Triggerbot ignores that team's players."},
+ ["WH"] = {"Если выключить для команды, WH/ESP скрывает игроков этой команды.", "When off for a team, WH/ESP hides that team's players."},
  ["Hide dead"] = {"Скрывает погибшие цели.", "Hides dead targets."},
  ["Rainbow"] = {"Меняет цвет подсветки по радуге.", "Cycles highlight colors through the rainbow."},
  ["Display name"] = {"Показывает отображаемое имя игрока.", "Shows the player's display name."},
@@ -8337,6 +8361,13 @@ local function buildAim(page, api)
 			currentTarget, lockedModel = nil, nil
 		end, "Не наводиться на друзей из Roblox"},
 	})
+	section("TEAM EXCLUSIONS")
+	note("Команды сканируются автоматически. Нажми Aim / Trigger / WH, чтобы запретить эту функцию для всей команды.", 34)
+	GLB.buildTeamExclusionUI(tgt, nextOrder, function()
+		currentTarget, lockedModel = nil, nil
+		updAll()
+		refreshAll(true)
+	end)
 	cycle("Target priority", "Priority", {"Crosshair", "Distance", "Lowest HP"})
 	chips({{"Visibility from head", "VisFromHead"}})
 
@@ -8835,7 +8866,8 @@ local function buildAim(page, api)
 		return true
 	end
 
-	local function isTeammate(plr)
+	local function isTeammate(plr, feature)
+		if GLB.teamExcluded(plr, feature or "Aim") then return true end
 		if not A.TeamCheck then return false end
 		return plr.Team ~= nil and LP.Team ~= nil and plr.Team == LP.Team
 	end
@@ -8844,8 +8876,9 @@ local function buildAim(page, api)
 	local function eachTarget(fn, feature)
 		local seen = {}
 		feature = feature or "TargetAim"
+		local teamFeature = feature == "TargetTrigger" and "Trigger" or feature == "TargetWH" and "WH" or "Aim"
 		for _, plr in Players:GetPlayers() do
-			if plr ~= LP and pv(plr, feature, A.TargetPlayers) and not isTeammate(plr)
+			if plr ~= LP and pv(plr, feature, A.TargetPlayers) and not isTeammate(plr, teamFeature)
 				and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then
 				seen[plr.Character] = true
 				fn(plr.Character)
@@ -8855,7 +8888,7 @@ local function buildAim(page, api)
 			if m.Parent and not seen[m] and m ~= LP.Character and RIG.characterLike(m) and RIG.matches(m) then
 				local cp = RIG.playerOf(m)
 				if cp then
-					if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
+					if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp, teamFeature) and not GLB.isIgnoredFriend(cp) then
 						seen[m] = true
 						fn(m)
 					end
@@ -8871,7 +8904,7 @@ local function buildAim(page, api)
 					and RIG.characterLike(m) and RIG.matches(m) then
 					local cp = RIG.playerOf(m)
 					if cp then
-						if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp) and not GLB.isIgnoredFriend(cp) then
+						if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp, teamFeature) and not GLB.isIgnoredFriend(cp) then
 							seen[m] = true
 							fn(m)
 						end
@@ -8920,12 +8953,12 @@ local function buildAim(page, api)
 		return inst and RIG.fromPart(inst)
 	end
 
-	local function getTargetPart(model)
+	local function getTargetPart(model, feature)
 		if not model or not model:IsA("Model") or model == LP.Character then return nil end
 		if not RIG.matches(model) or not RIG.characterLike(model) or not RIG.alive(model) then return nil end
         local player = RIG.playerOf(model)
 	if player then
-		if player == LP or isTeammate(player) or GLB.isIgnoredFriend(player) then return nil end
+		if player == LP or isTeammate(player, feature or "Aim") or GLB.isIgnoredFriend(player) then return nil end
 	elseif not A.TargetNPCs then
             return nil
         end
@@ -9904,7 +9937,8 @@ local function buildAim(page, api)
 	do
 		local ok, err = pcall(function()
 			TB.init({
-				og = og, SP = SP, getTargetPart = getTargetPart, eachTarget = function(fn) eachTarget(fn, "TargetTrigger") end,
+				og = og, SP = SP, getTargetPart = function(model) return getTargetPart(model, "Trigger") end,
+				eachTarget = function(fn) eachTarget(fn, "TargetTrigger") end,
 				isVisible = isVisible, humModel = humModel, rayParams = rayParams,
 				playerGui = LP:WaitForChild("PlayerGui"),
 				menu = api and api.menu, isEditing = function() return editing end,
@@ -9916,7 +9950,7 @@ local function buildAim(page, api)
 					if not (RIG.matches(model) and RIG.alive(model)) then return false end
 					local plr = RIG.playerOf(model)
 					if plr then
-						return plr ~= LP and pv(plr, "TargetTrigger", A.TargetPlayers) and not isTeammate(plr) and not GLB.isIgnoredFriend(plr)
+						return plr ~= LP and pv(plr, "TargetTrigger", A.TargetPlayers) and not isTeammate(plr, "Trigger") and not GLB.isIgnoredFriend(plr)
 					end
 					return A.TargetNPCs == true
 				end,
@@ -10904,6 +10938,113 @@ function GLB.buildPlayerBulkToolbar(parent, rowsUI, repaintRows, refreshWorld)
 	paint()
 end
 
+function GLB.buildTeamExclusionUI(parent, nextOrder, onChanged)
+	local teamService = game:GetService("Teams")
+	local specs = {{"Aim", "AIM"}, {"Trigger", "TRIG"}, {"WH", "WH"}}
+	local search = new("TextBox", {
+		Size = U(1, 0, 0, 36), BackgroundColor3 = C.Input, LayoutOrder = nextOrder(),
+		Text = "", PlaceholderText = "Search teams…", TextColor3 = C.W,
+		PlaceholderColor3 = C.Mut, FontFace = GM, TextSize = 12, ClearTextOnFocus = false,
+	}, parent)
+	Skin.field(search)
+	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, search)
+	local list = new("Frame", {
+		Size = U(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+	}, parent)
+	new("UIListLayout", {Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder}, list)
+	local empty = new("TextLabel", {
+		Size = U(1, 0, 0, 32), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
+		Text = "No teams found", TextColor3 = C.Mut, FontFace = GM, TextSize = 11,
+		TextXAlignment = XL, TextWrapped = true,
+	}, parent)
+	local cards = {}
+	local function paintRecord(record)
+		local flags = CFG.TeamExclusions[record.name]
+		for _, spec in ipairs(specs) do
+			local excluded = flags and flags[spec[1]] == true
+			local b = record.buttons[spec[1]]
+			b.Text = spec[2] .. (excluded and " OFF" or " ON")
+			b.TextColor3 = excluded and C.Off or C.On
+			b.BackgroundColor3 = excluded and C.DangerBg or C.Input
+		end
+	end
+	local function filterRows()
+		local query = string.lower(search.Text or ""):match("^%s*(.-)%s*$")
+		local shown = 0
+		for _, record in ipairs(cards) do
+			local visible = query == "" or string.find(string.lower(record.name), query, 1, true) ~= nil
+			record.card.Visible = visible
+			if visible then
+				shown += 1
+				record.card.LayoutOrder = shown
+			end
+		end
+		empty.Visible = shown == 0
+		empty.Text = #cards == 0 and "No teams found in this game" or "No teams match this search"
+	end
+	local function rebuild()
+		for _, record in ipairs(cards) do if record.card.Parent then record.card:Destroy() end end
+		table.clear(cards)
+		local ok, teams = pcall(function() return teamService:GetTeams() end)
+		if not ok or type(teams) ~= "table" then teams = {} end
+		table.sort(teams, function(a, b) return string.lower(a.Name) < string.lower(b.Name) end)
+		for _, team in ipairs(teams) do
+			local teamName = team.Name
+			local card = new("Frame", {
+				Size = U(1, 0, 0, 74), BackgroundColor3 = C.Card, LayoutOrder = #cards + 1,
+			}, list)
+			rr(card, 10)
+			outline(card)
+			local record = {card = card, name = teamName, buttons = {}}
+			table.insert(cards, record)
+			local dotColor = C.Mut
+			pcall(function() dotColor = team.TeamColor.Color end)
+			local dot = new("Frame", {
+				Size = O(10, 10), Position = U(0, 8, 0, 10), BackgroundColor3 = dotColor, BorderSizePixel = 0,
+			}, card)
+			rr(dot, 5)
+			new("TextLabel", {
+				Size = U(1, -34, 0, 24), Position = O(26, 3), BackgroundTransparency = 1,
+				Text = teamName, TextColor3 = C.W, FontFace = GB, TextSize = 12,
+				TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd,
+			}, card)
+			local controls = new("Frame", {
+				Size = U(1, -12, 0, 36), Position = O(6, 34), BackgroundTransparency = 1,
+			}, card)
+			new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}, controls)
+			for i, spec in ipairs(specs) do
+				local feature, short = spec[1], spec[2]
+				local b = new("TextButton", {
+					Size = U(1 / 3, -4, 1, 0), LayoutOrder = i,
+					TextColor3 = C.On, FontFace = GB, TextSize = 11, AutoButtonColor = false,
+				}, controls)
+				rr(b, 8)
+				outline(b)
+				record.buttons[feature] = b
+				on(b.Activated, function()
+					local entry = CFG.TeamExclusions[teamName] or {}
+					if entry[feature] == true then entry[feature] = nil else entry[feature] = true end
+					if next(entry) then CFG.TeamExclusions[teamName] = entry else CFG.TeamExclusions[teamName] = nil end
+					paintRecord(record)
+					if onChanged then onChanged(teamName, feature) end
+					saveSoon()
+				end)
+			end
+			paintRecord(record)
+		end
+		filterRows()
+	end
+	on(search:GetPropertyChangedSignal("Text"), filterRows)
+	on(teamService.ChildAdded, rebuild)
+	on(teamService.ChildRemoved, rebuild)
+	GLB.refreshTeamExclusions = rebuild
+	rebuild()
+end
+
 local function startMain()
 	local PW, PH = DEF.UI.PanelW, DEF.UI.PanelH
 	local HDR, RAIL, TABH, TGAP = Skin.Header, Skin.Rail, Skin.Tab, 2
@@ -10915,7 +11056,7 @@ local function startMain()
 	-- Похожие настройки всегда стоят рядом внутри своей папки (Speed + Smoothness + Sticker, Triggerbot + его ползунки и т.д.).
 	local folders = {
 		{id = "Main", title = "ESP", keywords = "ESP targets display sizes opacity limits filters friends distance"},
-		{id = "Targets", keywords = "AIM targets players NPC team wall priority checks models filter friends"},
+		{id = "Targets", keywords = "AIM targets players NPC team teams exclude exclusion wall priority checks models filter friends"},
 		{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics trigger триггер keybinds бинды кнопки", ownScroll = true},
 		{id = "FOV", keywords = "AIM circle look size position dynamic animation"},
 		{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
@@ -12629,7 +12770,9 @@ local function startMain()
 	movable(openBtn, openBtn, function() setOpen(true) end, function() clampGui(openBtn) end)
 	movable(titleBar, panel, nil, commitPanel, function() return not chrome.maximized end)
 	on(chrome.min.Activated, function() setOpen(false); saveNow() end)
-	on(LP:GetPropertyChangedSignal("Team"), function() if CFG.TeamCheck then updAll() else refreshHL() end end)
+	on(LP:GetPropertyChangedSignal("Team"), function()
+		if CFG.TeamCheck or next(CFG.TeamExclusions) then updAll() else refreshHL() end
+	end)
 	on(RS.Heartbeat, frame)
 	-- Автосохранение не зависит от ESP: ниже пишем при закрытии и сворачивании меню.
 	-- Раньше запись жила только в кадровом цикле ESP и при выключенном ESP не происходила.
