@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.65: FULL FPS UTILITY INTEGRATION — добавлен отдельный FPS/Network/Graphics/HUD инструмент из Unicrase FPS с плавающей кнопкой; сворачивание окна оставляет выбранные функции работающими.
 -- v4.7.64: AIM CAMERA RELEASE — камера непрерывности применяется только при живой текущей цели; при потере/смерти цели Aim полностью отпускает камеру, не продолжая уводить её в фоне.
 -- v4.7.63: FPS QUICK MENU — плавающая кнопка FPS открывает полную страницу Performance; сворачивание меню сохраняет настройки и не сбрасывает применённый FPS cap.
 -- v4.7.62: TRIGGER RADIUS FALLBACK OPTIMIZATION — reuses the existing eachTarget policy pass and resolved-part routine, reuses one dedupe table per scan, hoists per-part closures, and compares squared screen/world distances; exact radius, part, lead and Wall Check decisions remain unchanged.
@@ -132,7 +133,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.64" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.65" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -11144,12 +11145,14 @@ local function startMain()
 	local _, openStroke = logo(44, openBtn)
 	hoverable(openBtn, openStroke, {base = OUT.Window})
 	UIPlus.enhanceOpenBtn(openBtn)
-	local fpsBadge = new("TextLabel", {
-		Name = "FPSBadge", AnchorPoint = V2(0.5, 1), Position = U(0.5, 0, 1, -1), Size = O(34, 14),
-		BackgroundColor3 = C.Acc, Text = "FPS", TextColor3 = C.AccTx, FontFace = GB, TextSize = 9,
-		ZIndex = 3, Active = false,
-	}, openBtn)
-	rr(fpsBadge, 5)
+	GLB.FPSLaunchBtn = new("TextButton", {
+		Name = "FPSUtilityLauncher", Size = O(54, 40), AnchorPoint = V2(1, 0),
+		Position = U(1, -70, 0, 82), BackgroundColor3 = C.Acc, Text = "FPS", TextColor3 = C.AccTx,
+		FontFace = GB, TextSize = 12, AutoButtonColor = false, Visible = false, ZIndex = 10,
+	}, gui)
+	rr(GLB.FPSLaunchBtn, 12)
+	hoverable(GLB.FPSLaunchBtn, outline(GLB.FPSLaunchBtn))
+	GLB.floatScales[new("UIScale", {Scale = UICFG.UIScale}, GLB.FPSLaunchBtn)] = true
 
 	-- окно (CanvasGroup: Menu Transparency = GroupTransparency, плавное появление)
 	local panel = new("CanvasGroup", {
@@ -11386,6 +11389,7 @@ local function startMain()
 	local function setOpen(s)
 		isOpen = s
 		GLB.menuOpen = s and true or false
+		if GLB.FPSLaunchBtn then GLB.FPSLaunchBtn.Visible = not s end
 		chrome.openGen = (chrome.openGen or 0) + 1
 		local myGen = chrome.openGen
 		if not s then saveNow() end -- сворачивание окна = сохранить сразу, не дожидаясь кадра ESP
@@ -11431,6 +11435,47 @@ local function startMain()
 		applySize()
 		clampGui(openBtn)
 	end)
+
+	-- Полный мобильный FPS Utility из отдельного модуля: его окно можно свернуть,
+	-- а включённые FPS/графика/сеть продолжают работать и сохраняются самим модулем.
+	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_1.lua"
+	function GLB.openFPSUtility()
+		if CFG.FpsUnlock then
+			CFG.FpsUnlock = false
+			pcall(fpsFflagSet, 60)
+			applyFps()
+			saveSoon()
+		end
+		local okSource, source = pcall(function() return game:HttpGet(GLB.FPSUtilityURL) end)
+		if not okSource or type(source) ~= "string" or #source < 50000 then
+			okSource, source = pcall(function() return HttpService:GetAsync(GLB.FPSUtilityURL) end)
+		end
+		if not okSource or type(source) ~= "string" or #source < 50000 then
+			UIPlus.toast("FPS Utility", "Не удалось загрузить полный FPS Unlocker", "info")
+			return false
+		end
+		local compiler
+		pcall(function() compiler = loadstring end)
+		if type(compiler) ~= "function" then
+			pcall(function() compiler = getfenv().loadstring end)
+		end
+		if type(compiler) ~= "function" then
+			UIPlus.toast("FPS Utility", "В этом окружении недоступен loadstring", "info")
+			return false
+		end
+		local okCompile, chunk = pcall(compiler, source)
+		if not okCompile or type(chunk) ~= "function" then
+			UIPlus.toast("FPS Utility", "Не удалось скомпилировать FPS Utility", "info")
+			return false
+		end
+		local okRun, runErr = pcall(chunk)
+		if not okRun then
+			UIPlus.toast("FPS Utility", "Ошибка запуска FPS Utility: " .. tostring(runErr):sub(1, 90), "info")
+			return false
+		end
+		setOpen(false)
+		return true
+	end
 
 	-- Плоский список папок, как у референса: плитка со знаком слева и одна выделенная строка.
 	-- Поиск и телеметрия закреплены снизу; на коротком экране прокручиваются только папки.
@@ -12082,33 +12127,18 @@ local function startMain()
 	-- ===== Страница Performance =====
 	local pv2 = pages.Visual
 	sectionLabel(pv2, "PERFORMANCE", 0)
-	local paintCap
 	local perfChips = {
 		{"Team colors", "TeamColors", function() refreshHL(); refreshRows() end},
 		{"Size by dist", "DistScale"},
 		{"Animations", "Anim"},
 		{"FPS / ping", "ShowStats", function() statsCard.Visible = CFG.ShowStats end},
 	}
-	-- FPS unlock доступен не везде: если ни сеттера, ни FFlag нет, честно пишем «только 60».
-	table.insert(perfChips, {"FPS unlock", "FpsUnlock", function() paintCap(); applyFps() end})
-	if not canFps then
-		perfChips[#perfChips][4] = "В этом окружении нет доступа к сеттеру FPS: лимит клиента останется 60 (нужен executor с setfpscap/FFlag)"
-	end
 	makeChips(chipGrid(pv2, 1), perfChips)
-	do
-		local _, p = cycleCard(pv2, "FPS cap", 2, function()
-			local shown = CFG.FpsCap == 0 and "Max" or CFG.FpsCap
-			-- рядом с числом показываем, что реально применилось (или что доступа нет)
-			if CFG.FpsUnlock and GLB.FpsMethod == "none" then return shown .. " · нет доступа" end
-			if CFG.FpsUnlock and type(GLB.FpsCapNow) == "number" then return shown .. " · сейчас " .. math.floor(GLB.FpsCapNow + 0.5) end
-			return shown
-		end, function()
-			CFG.FpsCap = FPS_STEPS[(table.find(FPS_STEPS, CFG.FpsCap) or 1) % #FPS_STEPS + 1]
-			applyFps()
-		end, function() return CFG.FpsUnlock end)
-		paintCap = p
-		table.insert(repaints, function() paintCap(); applyFps() end)
-	end
+	on(button(pv2, "Открыть полное FPS-меню", {
+		Size = U(1, 0, 0, 42), LayoutOrder = 2,
+	}, {primary = true}).Activated, function()
+		GLB.openFPSUtility()
+	end)
 	-- частота обновления ESP (подписи, HP-бары, ранги): чем ниже, тем меньше нагрузка на слабых телефонах
 	local HZ_STEPS = {60, 30, 20, 10}
 	local _, paintHz = cycleCard(pv2, "ESP update rate", 3, function() return CFG.EspHz .. " Hz" end, function()
@@ -12316,7 +12346,6 @@ local function startMain()
 		if closeDetail then closeDetail() end
 		for _, fn in repaints do fn() end
 		updAll()
-		applyFps()
 		UIPlus.paintStatus()
 		UIPlus.toast("Сброс выполнен", "Все настройки возвращены к заводским", "on")
 		saveNow()
@@ -12835,6 +12864,8 @@ local function startMain()
 
 	-- ===== События =====
 	movable(openBtn, openBtn, function() show("Visual"); setOpen(true) end, function() clampGui(openBtn) end)
+	movable(GLB.FPSLaunchBtn, GLB.FPSLaunchBtn, function() GLB.openFPSUtility() end,
+		function() clampGui(GLB.FPSLaunchBtn) end)
 	movable(titleBar, panel, nil, commitPanel, function() return not chrome.maximized end)
 	on(chrome.min.Activated, function() setOpen(false); saveNow() end)
 	on(LP:GetPropertyChangedSignal("Team"), function()
@@ -12864,7 +12895,6 @@ local function startMain()
 	show(UICFG.Tab)
 	applyLook()
 	if UICFG.BgImage ~= "" then applyBg(UICFG.BgImage, true) end
-	applyFps()
 	for _, p in Players:GetPlayers() do track(p) end
 	setOpen(true)
 	task.spawn(function()
@@ -13069,9 +13099,16 @@ stop = function()
 	statusFn = nil
 	GLB.aimRefresh = nil
 	GLB.hud = nil
-	-- выгрузка: возвращаем клиенту штатный лимит и отпускаем FFlag, иначе игра остаётся разогнанной
-	if canFps then pcall(fpsSetter, 60) end
-	pcall(function() fpsFflagSet(60) end)
+	-- Выгружаем интегрированный FPS Utility целиком: его Stop вернёт сохранённые FFlags/графику.
+	local utilityStopped = false
+	if type(_G.UnicraseFPS_Stop) == "function" then
+		utilityStopped = pcall(_G.UnicraseFPS_Stop, true)
+	end
+	-- Если отдельный модуль не запускался, сохраняем прежний безопасный откат FPS-функции Enkaisy.
+	if not utilityStopped then
+		if canFps then pcall(fpsSetter, 60) end
+		pcall(function() fpsFflagSet(60) end)
+	end
 	for _, c in conns do pcall(function() c:Disconnect() end) end
 	table.clear(conns)
 	for _, c in npcConn do pcall(function() c:Disconnect() end) end

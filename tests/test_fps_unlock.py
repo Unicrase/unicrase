@@ -10,7 +10,9 @@ Roblox ограничивает кадры тремя способами (сет
 import unittest
 from pathlib import Path
 
-TEXT = (Path(__file__).resolve().parents[1] / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
+ROOT = Path(__file__).resolve().parents[1]
+TEXT = (ROOT / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
+MODULE = (ROOT / "FPS_Unlocker_Mobile_v2_1.lua").read_text(encoding="utf-8")
 
 
 def between(start, end):
@@ -40,22 +42,31 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn('GLB.FpsMethod = want, (CFG.FpsUnlock and ((okSet or okFlag) and (fpsSetterName or "FFlag") or "none") or "off")',
                       apply, "статус показывает способ или none")
 
-    def test_menu_says_when_there_is_no_access(self):
-        perf = between("local perfChips = {", "makeChips(chipGrid(pv2, 1), perfChips)")
-        self.assertIn("нет доступа к сеттеру FPS", perf, "без доступа надо писать об этом прямо")
-        self.assertIn('{"FPS unlock", "FpsUnlock"', perf, "переключатель доступен всегда, но честно")
+    def test_full_utility_is_integrated_as_a_lazy_loaded_menu(self):
+        self.assertIn('button(pv2, "Открыть полное FPS-меню"', TEXT)
+        self.assertIn('Name = "FPSUtilityLauncher"', TEXT)
+        self.assertIn('GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_1.lua"', TEXT)
+        self.assertIn("local okRun, runErr = pcall(chunk)", TEXT)
+        self.assertIn("local function setReplLag(val)", MODULE)
 
-    def test_cap_card_shows_what_really_applied(self):
-        self.assertIn('shown .. " · нет доступа"', TEXT)
-        self.assertIn('shown .. " · сейчас "', TEXT, "видно фактическую частоту через fpsGetter")
+    def test_reference_module_contains_all_requested_tabs(self):
+        for fn in ("buildFpsTab", "buildNetTab", "buildBoostTab", "buildHudTab"):
+            self.assertIn("local function " + fn, MODULE)
+        for feature in ("A/B БЕНЧМАРК", "ServerMinPlayers", "AdaptiveBoost", "afkMode", "Executor API"):
+            self.assertIn(feature, MODULE)
 
-    def test_floating_fps_launcher_opens_full_performance_page(self):
-        self.assertIn('Name = "FPSBadge"', TEXT)
-        self.assertIn('movable(openBtn, openBtn, function() show("Visual"); setOpen(true) end', TEXT)
+    def test_floating_fps_menu_can_be_hidden_without_stopping_features(self):
+        set_menu = MODULE.split("setMenuOpen = function(open, silent)", 1)[1].split("bind(UI.minBtn.Activated", 1)[0]
+        self.assertIn("UI.mainWin.Visible = open", set_menu)
+        self.assertIn("saveConfig()", set_menu)
+        self.assertNotIn("State.alive = false", set_menu)
+        self.assertIn("while State.alive do", MODULE)
+        self.assertIn("elseif setMenuOpen then setMenuOpen(not State.menuOpen)", MODULE)
 
-    def test_hiding_fps_menu_saves_settings_without_resetting_cap(self):
-        self.assertIn('on(chrome.min.Activated, function() setOpen(false); saveNow() end)', TEXT)
-        self.assertNotIn('setOpen(false); applyFps()', TEXT)
+    def test_floating_button_exposes_fps_launcher_and_restores_main_menu(self):
+        self.assertIn("if GLB.FPSLaunchBtn then GLB.FPSLaunchBtn.Visible = not s end", TEXT)
+        self.assertIn("movable(openBtn, openBtn, function() show(\"Visual\"); setOpen(true) end", TEXT)
+        self.assertIn("movable(GLB.FPSLaunchBtn, GLB.FPSLaunchBtn, function() GLB.openFPSUtility() end", TEXT)
 
     def test_unload_returns_the_60fps_limit(self):
         stop = TEXT[TEXT.index("\nstop = function()"):TEXT.index("_G.TH_Stop = stop")]
