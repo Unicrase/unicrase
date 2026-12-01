@@ -11,7 +11,7 @@ fail=0
 step() { printf '\n\033[1m== %s ==\033[0m\n' "$1"; }
 
 step "1/7 компиляция Luau (настоящий компилятор Roblox)"
-compile_output=$(python3 tools/luau_check.py "$SCRIPT" "FPS_Unlocker_Mobile_v2_1.lua" 2>&1)
+compile_output=$(python3 tools/luau_check.py "$SCRIPT" "FPS_Unlocker_Mobile_v2_2.lua" 2>&1)
 if [[ "$compile_output" == *"LUAU COMPILE OK"* && "$compile_output" != *"LUAU ERROR"* ]]; then
 	echo "OK"
 else

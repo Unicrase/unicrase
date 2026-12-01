@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TEXT = (ROOT / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
-MODULE = (ROOT / "FPS_Unlocker_Mobile_v2_1.lua").read_text(encoding="utf-8")
+MODULE = (ROOT / "FPS_Unlocker_Mobile_v2_2.lua").read_text(encoding="utf-8")
 
 
 def between(start, end):
@@ -45,15 +45,17 @@ class UnlockerCore(unittest.TestCase):
     def test_full_utility_is_integrated_as_a_lazy_loaded_menu(self):
         self.assertIn('button(pv2, "Открыть полное FPS-меню"', TEXT)
         self.assertIn('Name = "FPSUtilityLauncher"', TEXT)
-        self.assertIn('GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_1.lua"', TEXT)
+        self.assertIn('GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"', TEXT)
         self.assertIn("local okRun, runErr = pcall(chunk)", TEXT)
         self.assertIn("local function setReplLag(val)", MODULE)
 
     def test_reference_module_contains_all_requested_tabs(self):
         for fn in ("buildFpsTab", "buildNetTab", "buildBoostTab", "buildHudTab"):
             self.assertIn("local function " + fn, MODULE)
-        for feature in ("A/B БЕНЧМАРК", "ServerMinPlayers", "AdaptiveBoost", "afkMode", "Executor API"):
+        for feature in ("A/B БЕНЧМАРК", "ServerMinPlayers", "AdaptiveBoost", "afkMode", "Executor API",
+                        "SmoothPacing", "AntiFreezeFlags", "Unlocker.effectiveTarget()"):
             self.assertIn(feature, MODULE)
+        self.assertIn("v2.2.0 Mobile", MODULE)
 
     def test_floating_fps_menu_can_be_hidden_without_stopping_features(self):
         set_menu = MODULE.split("setMenuOpen = function(open, silent)", 1)[1].split("bind(UI.minBtn.Activated", 1)[0]

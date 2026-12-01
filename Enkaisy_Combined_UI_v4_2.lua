@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.66: FPS UTILITY v2.2 — обновлён встроенный мобильный FPS Utility до версии 2.2 с Smooth Pacing/анти-фриз и обновлёнными графическими оптимизациями.
 -- v4.7.65: FULL FPS UTILITY INTEGRATION — добавлен отдельный FPS/Network/Graphics/HUD инструмент из Unicrase FPS с плавающей кнопкой; сворачивание окна оставляет выбранные функции работающими.
 -- v4.7.64: AIM CAMERA RELEASE — камера непрерывности применяется только при живой текущей цели; при потере/смерти цели Aim полностью отпускает камеру, не продолжая уводить её в фоне.
 -- v4.7.63: FPS QUICK MENU — плавающая кнопка FPS открывает полную страницу Performance; сворачивание меню сохраняет настройки и не сбрасывает применённый FPS cap.
@@ -133,7 +134,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.65" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.66" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -11438,7 +11439,7 @@ local function startMain()
 
 	-- Полный мобильный FPS Utility из отдельного модуля: его окно можно свернуть,
 	-- а включённые FPS/графика/сеть продолжают работать и сохраняются самим модулем.
-	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_1.lua"
+	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
 	function GLB.openFPSUtility()
 		if CFG.FpsUnlock then
 			CFG.FpsUnlock = false
