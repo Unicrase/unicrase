@@ -26,7 +26,7 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
             "function NX.dirToYP(v)",
             "function NX.wrapPi(a)",
             "function NX.resetCamCont()",
-            "function NX.camPreStep(cam, allowKeep)",
+            "function NX.camPreStep(cam, allowKeep, applyOffset)",
             "function NX.camPostStep(cam)",
             "camOverwrite",
             "camOffYaw",
@@ -34,7 +34,12 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
         ):
             self.assertIn(sym, self.src)
         loop = self.src.split('RS:BindToRenderStep("EnkaisyAimAssist"', 1)[1].split('RS:BindToRenderStep("EnkaisyRCS"', 1)[0]
-        self.assertIn("NX.camPreStep(camera", loop)
+        self.assertIn("NX.camPreStep(camera, A.Enabled and not editing and localAlive, currentTarget ~= nil)", loop)
+        pre = self.src.split("function NX.camPreStep(cam, allowKeep, applyOffset)", 1)[1].split("function NX.camPostStep(cam)", 1)[0]
+        no_target = pre.split("if not applyOffset then", 1)[1].split("end", 1)[0]
+        self.assertIn("NX.camOffYaw, NX.camOffPitch, NX.camOverwrite = 0, 0, false", no_target)
+        self.assertIn("NX.camRawYaw, NX.camRawPitch = rawYaw, rawPitch", no_target)
+        self.assertNotIn("cam.CFrame =", no_target, "without a target the camera must not be corrected")
         self.assertIn("NX.camPostStep(camera)", loop)
         self.assertIn("rcsRef = nil", loop)
         lost_target = loop.split("if NX.camHadTarget and not currentTarget then", 1)[1].split("end", 1)[0]

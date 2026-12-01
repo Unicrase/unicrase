@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.64: AIM CAMERA RELEASE — камера непрерывности применяется только при живой текущей цели; при потере/смерти цели Aim полностью отпускает камеру, не продолжая уводить её в фоне.
 -- v4.7.63: FPS QUICK MENU — плавающая кнопка FPS открывает полную страницу Performance; сворачивание меню сохраняет настройки и не сбрасывает применённый FPS cap.
 -- v4.7.62: TRIGGER RADIUS FALLBACK OPTIMIZATION — reuses the existing eachTarget policy pass and resolved-part routine, reuses one dedupe table per scan, hoists per-part closures, and compares squared screen/world distances; exact radius, part, lead and Wall Check decisions remain unchanged.
 -- v4.7.61: RENDER-LOOP CPU REDUCTION — reuses the per-frame local-character alive result in Aim/Triggerbot, removes the per-frame focused-textbox closure and cached-target policy/rig rescans; full trigger eligibility remains on the 25 Hz scan and dead/shield checks stay immediate.
@@ -131,7 +132,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.63" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.64" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -7678,13 +7679,19 @@ local function buildAim(page, api)
 		NX.camOffYaw, NX.camOffPitch, NX.camOverwrite = 0, 0, false
 		NX.camRawYaw, NX.camRawPitch, NX.camOutYaw, NX.camOutPitch = nil, nil, nil, nil
 	end
-	function NX.camPreStep(cam, allowKeep)
+	function NX.camPreStep(cam, allowKeep, applyOffset)
 		if not allowKeep or not cam then
 			NX.resetCamCont()
 			return
 		end
 		local cf = cam.CFrame
 		local rawYaw, rawPitch = NX.dirToYP(cf.LookVector)
+		if not applyOffset then
+			-- Пока цели нет, только обновляем базовый угол: не переигрываем camera.CFrame.
+			NX.camOffYaw, NX.camOffPitch, NX.camOverwrite = 0, 0, false
+			NX.camRawYaw, NX.camRawPitch = rawYaw, rawPitch
+			return
+		end
 		if NX.camRawYaw ~= nil and NX.camOutYaw ~= nil then
 			local dRaw = math.abs(NX.wrapPi(rawYaw - NX.camRawYaw)) + math.abs(rawPitch - NX.camRawPitch)
 			if dRaw > math.rad(45) then
@@ -9822,9 +9829,9 @@ local function buildAim(page, api)
 		end
 		local localChar = LP.Character
 		local localAlive = localChar == nil or RIG.alive(localChar)
-		-- Непрерывность камеры (anti-snapback): восстанавливаем накопленный угол ДО выбора цели и триггербота,
-		-- чтобы после смерти цели или выхода из FOV контроллер камеры игры не откидывал прицел назад!
-		NX.camPreStep(camera, A.Enabled and not editing and localAlive)
+		-- Непрерывность камеры нужна только при активном Aim; без цели обновляем базовый угол, но не применяем offset.
+		-- Так anti-snapback не продолжает незаметно двигать камеру после потери/смерти цели.
+		NX.camPreStep(camera, A.Enabled and not editing and localAlive, currentTarget ~= nil)
 		local okD, eD = pcall(NX.dynStep, now, dt) -- Dynamic FOV: радиус считается до выбора цели и отрисовки круга
 		if not okD and not NX.warnD then NX.warnD = true warn("[Enkaisy] dynamic FOV error: " .. tostring(eD)) end
 		drawOverlay(now)
