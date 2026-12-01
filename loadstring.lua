@@ -11437,10 +11437,18 @@ local function startMain()
 		clampGui(openBtn)
 	end)
 
-	-- Полный мобильный FPS Utility из отдельного модуля: его окно можно свернуть,
+	-- Полный мобильный FPS Utility из отдельного модуля: всё его меню можно скрыть,
 	-- а включённые FPS/графика/сеть продолжают работать и сохраняются самим модулем.
 	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
 	function GLB.openFPSUtility()
+		local currentMenuController = _G.UnicraseFPS_SetMenuOpen
+		if type(currentMenuController) == "function" then
+			local okVisible, isAlive = pcall(currentMenuController, true)
+			if okVisible and isAlive then
+				setOpen(false)
+				return true
+			end
+		end
 		if CFG.FpsUnlock then
 			CFG.FpsUnlock = false
 			pcall(fpsFflagSet, 60)
@@ -12382,12 +12390,12 @@ local function startMain()
 	}, {primary = true}).Activated, function()
 		GLB.openFPSUtility()
 	end)
-	on(button(pa, "Скрыть окно FPS (функции активны)", {
+	on(button(pa, "Скрыть всё меню FPS", {
 		Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
 	}).Activated, function()
 		local hideMenu = _G.UnicraseFPS_SetMenuOpen
 		if type(hideMenu) == "function" and hideMenu(false) then
-			UIPlus.toast("FPS Unlocker", "Окно скрыто; включённые функции продолжают работать", "on")
+			UIPlus.toast("FPS Unlocker", "Весь интерфейс скрыт; включённые функции продолжают работать", "on")
 		else
 			UIPlus.toast("FPS Unlocker", "FPS Utility ещё не запущен", "info")
 		end

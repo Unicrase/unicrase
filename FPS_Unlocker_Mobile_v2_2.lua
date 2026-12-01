@@ -4808,15 +4808,22 @@ setMenuOpen = function(open, silent)
 	if not silent then saveConfig() end
 end
 
--- Позволяет основному Appearance меню скрыть только окно FPS Utility; циклы/лимиты продолжают работать.
+-- Управление всем интерфейсом из основного Appearance меню.
+-- Enabled=false прячет и окно, и HUD/пилюли, но не останавливает циклы и активные функции.
 exportedMenuControl = function(open)
 	if not State.alive then return false end
-	if open == true and not CFG.ShowHud then
-		CFG.ShowHud = true
-		UI.hudPill.Visible = true
-		refreshAllControls()
+	if open == true then
+		UI.gui.Enabled = true
+		if not CFG.ShowHud then
+			CFG.ShowHud = true
+			UI.hudPill.Visible = true
+			refreshAllControls()
+		end
+		setMenuOpen(true)
+	else
+		setMenuOpen(false)
+		UI.gui.Enabled = false
 	end
-	setMenuOpen(open == true)
 	return true
 end
 _G.UnicraseFPS_SetMenuOpen = exportedMenuControl

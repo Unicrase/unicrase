@@ -70,16 +70,25 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn("movable(openBtn, openBtn, function() show(\"Visual\"); setOpen(true) end", TEXT)
         self.assertIn("movable(GLB.FPSLaunchBtn, GLB.FPSLaunchBtn, function() GLB.openFPSUtility() end", TEXT)
 
-    def test_appearance_can_hide_only_the_fps_window(self):
+    def test_appearance_can_hide_all_fps_ui_without_stopping_features(self):
         appearance_fps = TEXT.split('sectionLabel(pa, "FPS UNLOCKER MENU"', 1)[1].split('sectionLabel(pa, "WINDOW"', 1)[0]
         self.assertIn('button(pa, "Открыть меню FPS Unlocker"', appearance_fps)
-        self.assertIn('button(pa, "Скрыть окно FPS (функции активны)"', appearance_fps)
+        self.assertIn('button(pa, "Скрыть всё меню FPS"', appearance_fps)
         self.assertIn("hideMenu(false)", appearance_fps)
         self.assertNotIn("UnicraseFPS_Stop", appearance_fps)
         exported_control = MODULE.split("exportedMenuControl = function(open)", 1)[1].split("bind(UI.minBtn.Activated", 1)[0]
-        self.assertIn("setMenuOpen(open == true)", exported_control)
+        self.assertIn("UI.gui.Enabled = false", exported_control)
+        self.assertIn("UI.gui.Enabled = true", exported_control)
+        self.assertIn("setMenuOpen(true)", exported_control)
+        self.assertIn("setMenuOpen(false)", exported_control)
         self.assertNotIn("State.alive = false", exported_control)
         self.assertIn("while State.alive do", MODULE)
+
+    def test_open_button_restores_hidden_fps_ui_without_reloading_module(self):
+        open_utility = TEXT.split("function GLB.openFPSUtility()", 1)[1].split("-- Плоский список папок", 1)[0]
+        self.assertIn("_G.UnicraseFPS_SetMenuOpen", open_utility)
+        self.assertIn("pcall(currentMenuController, true)", open_utility)
+        self.assertLess(open_utility.index("pcall(currentMenuController, true)"), open_utility.index("local okSource, source"))
 
     def test_fps_menu_inherits_main_menu_palette(self):
         self.assertIn("_G.UnicraseFPS_MainTheme = {", TEXT)
