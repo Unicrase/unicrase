@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.60: Triggerbot target detection raised to 25 Hz as requested; all existing hitbox, radius, visibility and fire logic is unchanged.
 -- v4.7.59: SAFE HOT-PATH ALLOCATION REDUCTION — RIG health/player/tag resolution reuses fixed key/container lists instead of allocating temporary tables; repeated GetPlayerFromCharacter calls and CollectionService lookups are eliminated without changing lookup order. Health, model and tag matching plus all render/scan behavior remain intact.
 -- v4.7.58: MOBILE AIM/TRIGGER PERFORMANCE + KEYBINDS SCROLL FIX — throttles expensive Aim target selection to 20 Hz while camera motion remains frame-based; Triggerbot target detection to 15 Hz; enables touch scrolling in the floating Keybinds list and resets its scroll offset after rebuilding rows. Real-device FPS profiling is still required.
 -- v4.7.57: Added searchable TeamService-based exclusions with independent Aim / Triggerbot / WH switches per team; settings are saved and re-applied on team changes.
@@ -127,7 +128,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.59" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.60" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -5589,8 +5590,7 @@ function TB.detectTarget()
 		return ctx.getTargetPart(mdl) ~= nil
 	end
 	local tick = os.clock()
-	-- Detection includes multi-pass raycasts and a model/part fallback scan; 15 Hz is enough
-	-- for trigger response while avoiding a full candidate scan on every other mobile frame.
+	-- Detection includes multi-pass raycasts and a model/part fallback scan; keep the requested 25 Hz cap.
 	if tick < (TB.detectNextAt or 0) then
 		local cached = TB.detectCached
 		if cached and TB.validModel(cached)
@@ -5601,7 +5601,7 @@ function TB.detectTarget()
 		end
 		return nil
 	end
-	TB.detectNextAt = tick + 1 / 15
+	TB.detectNextAt = tick + 1 / 25
 	local function finish(mdl)
 		TB.detectCached = mdl
 		return mdl

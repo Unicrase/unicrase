@@ -80,7 +80,7 @@ class KeybindsMenu(unittest.TestCase):
         self.assertIn('setp(body, "CanvasPosition", V2(0, 0))', rebuild)
 
     def test_mobile_target_scan_rates_are_bounded(self):
-        self.assertIn("TB.detectNextAt = tick + 1 / 15", TEXT)
+        self.assertIn("TB.detectNextAt = tick + 1 / 25", TEXT)
         self.assertIn("NX.pickNextAt = now + 0.05", TEXT)
         self.assertIn("NX.pickNextAt = 0", TEXT)
 
