@@ -46,7 +46,9 @@ class MobileFpsButtonsV4749(unittest.TestCase):
 
     def test_rich_input_object_proxy_and_snap_exclusions(self):
         make_inp = TEXT.split("function TB._makeInput(", 1)[1].split("function TB._isFireLike(", 1)[0]
-        self.assertIn("KeyCode = Enum.KeyCode.Unknown", make_inp)
+        self.assertIn("KeyCode = Enum.KeyCode.None", make_inp)
+        self.assertIn("i.KeyCode == Enum.KeyCode.None", TEXT)
+        self.assertNotIn("Enum.KeyCode.Unknown", TEXT)
         self.assertIn("GetPropertyChangedSignal", make_inp)
         self.assertIn("_setState", make_inp)
         self.assertIn("SNAP_EXCLUDE =", TEXT)

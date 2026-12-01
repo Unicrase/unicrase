@@ -1,5 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.55: WH prioritizes player highlights over NPCs when the 31-slot cap is hit; Aim clears camera-continuity offsets and turn state immediately when its target dies or disappears.
+-- v4.7.56: Full mobile/Luau audit: fixed invalid KeyCode enum (None), hardened Roblox emulator frame testing, and retained player-first WH ranking / Aim camera reset on target loss.
 -- v4.7.54: Исправлены ложные цели на моделях окружения: фильтрация предков Map/Walls/Props/Buildings и более строгая проверка generic-tag моделей перед Aim/ESP.
 -- v4.7.53: В Players добавлены per-player флаги Aim / Triggerbot / WH (Auto/On/Off) и multi-select с массовым применением к выбранным игрокам.
 -- v4.7.52: Triggerbot работает независимо от Aim; радиус не ограничивается FOV, а aim-only фильтры применяются только при включённом Aim. Сканирование целей ограничено 30 Гц для снижения лагов.
@@ -125,7 +125,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.55" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.56" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -4332,7 +4332,7 @@ function TB._makeInput(stateEnum, cx, cy)
 	inp = {
 		UserInputType = UIS.TouchEnabled and Enum.UserInputType.Touch or Enum.UserInputType.MouseButton1,
 		UserInputState = stateEnum,
-		KeyCode = Enum.KeyCode.Unknown,
+		KeyCode = Enum.KeyCode.None,
 		Position = Vector3.new(cx or 0, cy or 0, 0),
 		Delta = Vector3.new(0, 0, 0),
 		IsA = function(_, cls) return cls == "InputObject" or cls == "Instance" end,
@@ -6498,7 +6498,7 @@ function KB.init(og)
 
 	-- Горячие клавиши на клавиатуре (работают для всех 12 функций из каталога)
 	table.insert(KB.conns, UIS.InputBegan:Connect(function(i, gp)
-		if i.UserInputType ~= UT.Keyboard or i.KeyCode == Enum.KeyCode.Unknown then return end
+		if i.UserInputType ~= UT.Keyboard or i.KeyCode == Enum.KeyCode.None then return end
 		if KB.listening then
 			local id = KB.listening
 			KB.listening = nil

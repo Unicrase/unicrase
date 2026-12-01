@@ -7,7 +7,7 @@
 Компиляция проходила, все текстовые тесты были зелёные, а игрок видел только
 незапускающееся меню.
 """
-import shutil
+import os
 import subprocess
 import unittest
 from pathlib import Path
@@ -24,9 +24,13 @@ class EmulatedLaunch(unittest.TestCase):
             import lupa  # noqa: F401
         except ImportError:
             self.skipTest("lupa не установлена (pip install lupa)")
+        env = os.environ.copy()
+        # Startup + live frames are the regression target; full stress mode deliberately
+        # clicks destructive actions (reset/unload) and can take several minutes.
+        env["EMU_NO_STRESS"] = "1"
         out = subprocess.run(
             ["python3", str(TOOL), str(SCRIPT)],
-            capture_output=True, text=True, timeout=180,
+            capture_output=True, text=True, timeout=180, env=env,
         )
         text = out.stdout + out.stderr
         self.assertIn("COMPILE OK", text, text[-2000:])

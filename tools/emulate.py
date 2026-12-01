@@ -404,7 +404,8 @@ end
 EMU_METHOD = {}
 for _, k in ipairs({"WaitForChild", "FindFirstChild", "FindFirstChildOfClass", "GetChildren", "GetDescendants",
         "GetAttribute", "SetAttribute", "GetPropertyChangedSignal", "IsA", "IsDescendantOf", "Clone", "Destroy",
-        "FindFirstAncestorOfClass", "GetPlayers", "GetService", "Connect", "Once", "Wait", "GetMouseLocation"}) do
+        "FindFirstAncestorOfClass", "GetPlayers", "GetService", "Connect", "Once", "Wait", "GetMouseLocation",
+        "GetFocusedTextBox", "GetGuiObjectsAtPosition"}) do
     EMU_METHOD[k] = true
 end
 
@@ -489,6 +490,10 @@ local function newInstance(cls)
                 return function(self) return false end
             elseif k == "GetMouseLocation" then
                 return function(self) return Vector2.new(0, 0) end
+            elseif k == "GetFocusedTextBox" then
+                return function(self) return nil end
+            elseif k == "GetGuiObjectsAtPosition" then
+                return function(self) return {} end
             elseif k == "Create" then
                 return function(self, inst, info, props)
                     local tw = mk("Tween", {})
@@ -666,7 +671,8 @@ for _, n in ipairs({"MouseEnter", "MouseLeave", "InputBegan", "InputEnded", "Inp
         "PlayerAdded", "PlayerRemoving", "PlayerConnecting", "CharacterAdded", "CharacterRemoving",
         "RenderStepped", "Heartbeat", "Stepped", "PreRender", "PostSimulation", "PreSimulation",
         "TouchStarted", "TouchMoved", "TouchEnded", "TouchTap", "InputBegan", "InputEnded", "InputChanged",
-        "JumpRequest", "StateChanged", "Died", "HealthChanged", "FocusLost", "Focused", "MouseButton1Down"}) do
+        "JumpRequest", "StateChanged", "Died", "HealthChanged", "FocusLost", "Focused", "MouseButton1Down",
+        "WindowFocusReleased"}) do
     SIGNALS[n] = true
 end
 
@@ -1100,10 +1106,17 @@ end""")
         frames = L.eval("""
 function(n)
     local steps = {}
-    for name, fn in pairs(RENDER_STEPS) do table.insert(steps, fn) end
-    for owner, evs in pairs(FIRE) do
-        if evs.RenderStepped then table.insert(steps, evs.RenderStepped) end
+    local function addHandlers(handler)
+        if type(handler) == "function" then
+            table.insert(steps, handler)
+        elseif type(handler) == "table" then
+            for _, fn in ipairs(handler) do
+                if type(fn) == "function" then table.insert(steps, fn) end
+            end
+        end
     end
+    for _, fn in pairs(RENDER_STEPS) do addHandlers(fn) end
+    for _, evs in pairs(FIRE) do addHandlers(evs.RenderStepped) end
     if #steps == 0 then return -1 end
     local ok, err = pcall(function() for i = 1, n do for _, fn in ipairs(steps) do fn(1 / 60) end end end)
     if not ok then return err end
