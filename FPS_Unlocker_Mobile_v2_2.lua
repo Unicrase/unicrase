@@ -1,4 +1,4 @@
--- UNICRASE FPS — Maximum FPS & Ultra-Smooth Anti-Freeze (v2.2.0 Mobile)
+-- UNICRASE FPS — Maximum FPS & Ultra-Smooth Anti-Freeze (v2.2.1 Mobile Audited)
 -- Лёгкий, 100% честный и обратимый FPS Unlocker + Анти-фриз + Оптимизатор графики + Мониторинг сети + A/B Бенчмарк для Android / iOS
 -- Запуск: loadstring(game:HttpGet("..."))()
 
@@ -156,10 +156,10 @@ local L = {
 		graphTitle = "ГРАФИК FPS (РЕАЛЬНОЕ ВРЕМЯ)",
 		autoReapply = "Авто-удержание лимита",
 		autoReapplyDesc = "Возвращает лимит после сворачивания и сбросов",
-		vsyncHeadroom = "Буфер под VSync 120 Гц (+15 FPS)",
-		vsyncHeadroomDesc = "Задаёт планировщику +15 FPS запаса (120→135), убирая просадки 90–120 из-за VSync",
+		vsyncHeadroom = "Буфер под VSync (+6 FPS, опц.)",
+		vsyncHeadroomDesc = "Опциональный запас +6 (120→126) для теста VSync; выключено по умолчанию",
 		smoothPacing = "Анти-фриз стабилизатор кадров",
-		smoothPacingDesc = "Автоматически держит ровный фреймпейсинг без скачков и фризов",
+		smoothPacingDesc = "Опционально снижает лимит при >15 с сильных просадок (пол 60 FPS для 120 Гц)",
 		adaptiveBoost = "Адаптивный авто-буст",
 		adaptiveBoostDesc = "Усиливает оптимизацию при длительных просадках",
 		afkMode = "AFK режим (выкл. 3D рендер)",
@@ -182,14 +182,14 @@ local L = {
 		netStatIn = "ВХОД КБ/с",
 		netStatOut = "ИСХ КБ/с",
 		netGraphTitle = "ГРАФИК ПИНГА (ОТДЕЛЬНО ОТ FPS)",
-		netNote = "Ограничение Roblox: клиентский скрипт не меняет физический маршрут до сервера и не подменяет Ping. Снизить реальный Ping можно только выбором ближайшего сервера ниже или переходом на стабильный 5 ГГц Wi-Fi.",
-		netPacketDrain = "Снятие очереди входящих пакетов",
-		netPacketDrainDesc = "Увеличивает лимит обработки пакетов за кадр (FFlag)",
+		netNote = "Важно: скрипт не меняет маршрут до сервера. В списке ниже показан средний пинг игроков сервера из публичного API Roblox (НЕ твой личный пинг) — твой реальный пинг измеряется в поле ПИНГ мс после входа.",
+		netPacketDrain = "Пакетный буфер (эксперим. FFlag)",
+		netPacketDrainDesc = "Опционально, выкл. по умолч.: меняет лимиты пакетов (эффект не доказан, риск нагрузки CPU)",
 		netAntiTelem = "Отключить фоновую телеметрию Roblox",
 		netAntiTelemDesc = "Убирает фоновые HTTP-запросы телеметрии (FFlag)",
 		netZeroLag = "Нулевая искусственная задержка",
 		netZeroLagDesc = "Удерживает settings().Network.IncomingReplicationLag = 0",
-		serverFinderTitle = "ПОИСК БЛИЖАЙШЕГО СЕРВЕРА (РЕАЛЬНЫЙ PING)",
+		serverFinderTitle = "ПОИСК СЕРВЕРА (API СР. ПИНГ + FPS)",
 		serverMinLbl = "Мин. игроков:",
 		serverAny = "Любой",
 		scanServersBtn = "Найти лучший сервер",
@@ -201,10 +201,10 @@ local L = {
 		serverNone = "Подходящих открытых серверов не найдено",
 		serverNoneMin = "Нет открытых серверов с %d+ игроками",
 		serverErr = "Список серверов недоступен (лимит запросов Roblox)",
-		serverFound = "Найдено: %d · Лучший: %d мс · %d/%d игр.",
-		serverFoundMin = "Найдено (%d+): %d · Лучший: %d мс · %d/%d",
+		serverFound = "Найдено: %d · API ср.: ~%d мс · %d/%d игр.",
+		serverFoundMin = "Найдено (%d+): %d · API ср.: ~%d мс · %d/%d",
 		serverJoin = "Войти",
-		serverJoining = "Переход: %d мс · %d/%d игроков...",
+		serverJoining = "Переход: API ~%d мс · %d/%d игроков...",
 		netBannerOk = "Клиент оптимизирован · %d FFlags активно",
 		netBannerNoFlag = "Только IncomingReplicationLag (нет setfflag)",
 		netBannerOff = "Клиентская сетевая оптимизация выключена",
@@ -259,7 +259,7 @@ local L = {
 		hudScale = "МАСШТАБ HUD",
 		resetHudPos = "Сбросить позицию HUD",
 		diagTitle = "ДИАГНОСТИКА API И ОГРАНИЧЕНИЯ",
-		tipMobile = "Примечание: OS CPU % и аппаратная задержка тачскрина/экрана недоступны в Roblox Luau. ВВОД→КАДР измеряет реальную задержку от события InputBegan до ближайшего RenderStepped.",
+		tipMobile = "Ограничения Luau: ВВОД→КАДР измеряет ТОЛЬКО локальный шаг InputBegan→RenderStepped (не включает логику игры, тач-контроллер ОС и задержку матрицы экрана). OS CPU % недоступен. Без getfflag точный откат FFlag не гарантирован.",
 		unloadBtn = "Выгрузить и восстановить всё",
 		unloadConfirm = "Нажми ещё раз для выгрузки",
 
@@ -330,10 +330,10 @@ local L = {
 		graphTitle = "LIVE FPS GRAPH",
 		autoReapply = "Auto Re-Apply Cap",
 		autoReapplyDesc = "Re-applies cap after app switch or resets",
-		vsyncHeadroom = "120Hz VSync Headroom (+15 FPS)",
-		vsyncHeadroomDesc = "Adds +15 scheduler margin (120→135) to stop 90–120 VSync wobble",
+		vsyncHeadroom = "VSync Headroom (+6 FPS, Opt-in)",
+		vsyncHeadroomDesc = "Optional +6 margin (120→126) for VSync testing; OFF by default",
 		smoothPacing = "Anti-Freeze Frame Pacer",
-		smoothPacingDesc = "Keeps frametimes flat & stutter-free under heavy load",
+		smoothPacingDesc = "Optional step-down after >15s severe drops (60 FPS floor for 120Hz)",
 		adaptiveBoost = "Adaptive Auto-Boost",
 		adaptiveBoostDesc = "Steps up optimization during sustained drops",
 		afkMode = "AFK Mode (Disable 3D Render)",
@@ -356,14 +356,14 @@ local L = {
 		netStatIn = "IN KB/s",
 		netStatOut = "OUT KB/s",
 		netGraphTitle = "LIVE PING GRAPH (SEPARATE FROM FPS)",
-		netNote = "Roblox limitation: client code cannot alter ISP routing or fake Ping. Real Ping reduction comes from joining a closer server below or using stable 5GHz Wi-Fi.",
-		netPacketDrain = "Drain Incoming Packet Queue",
-		netPacketDrainDesc = "Raises per-frame packet processing budget (FFlag)",
+		netNote = "Important: client scripts cannot alter ISP routing. Server list shows Roblox Public API server-wide average ping (NOT your personal ping) — your real ping is measured in PING ms after joining.",
+		netPacketDrain = "Packet Queue Flags (Experimental)",
+		netPacketDrainDesc = "Opt-in, OFF by default: alters packet FFlags (unverified benefit, CPU risk)",
 		netAntiTelem = "Disable Roblox Telemetry",
 		netAntiTelemDesc = "Disables background telemetry HTTP bursts (FFlag)",
 		netZeroLag = "Zero Artificial Replication Lag",
 		netZeroLagDesc = "Keeps settings().Network.IncomingReplicationLag = 0",
-		serverFinderTitle = "LOWEST-PING SERVER FINDER (REAL PING)",
+		serverFinderTitle = "SERVER FINDER (API AVG PING + FPS)",
 		serverMinLbl = "Min players:",
 		serverAny = "Any",
 		scanServersBtn = "Scan Best Servers",
@@ -375,10 +375,10 @@ local L = {
 		serverNone = "No suitable open servers found",
 		serverNoneMin = "No open servers with %d+ players",
 		serverErr = "Server list unavailable (Roblox rate limit)",
-		serverFound = "Found: %d · Best: %d ms · %d/%d",
-		serverFoundMin = "Found (%d+): %d · Best: %d ms · %d/%d",
+		serverFound = "Found: %d · API Avg: ~%d ms · %d/%d",
+		serverFoundMin = "Found (%d+): %d · API Avg: ~%d ms · %d/%d",
 		serverJoin = "Join",
-		serverJoining = "Joining: %d ms · %d/%d players...",
+		serverJoining = "Joining: API ~%d ms · %d/%d players...",
 		netBannerOk = "Client optimized · %d FFlags active",
 		netBannerNoFlag = "IncomingReplicationLag only (no setfflag)",
 		netBannerOff = "Client network optimization disabled",
@@ -433,7 +433,7 @@ local L = {
 		hudScale = "HUD SCALE",
 		resetHudPos = "Reset HUD Position",
 		diagTitle = "API DIAGNOSTICS & LIMITATIONS",
-		tipMobile = "Note: OS CPU % and hardware touch/display scanout latency are not exposed by Roblox Luau. IN→FRAME measures real delay from InputBegan to the next RenderStepped.",
+		tipMobile = "Luau limits: IN→FRAME measures ONLY InputBegan→RenderStepped (excludes game action processing, OS touch digitizer lag & physical display scanout). OS CPU % is unavailable. Without getfflag, exact FFlag restore cannot be guaranteed.",
 		unloadBtn = "Unload & Restore Everything",
 		unloadConfirm = "Tap again to confirm unload",
 
@@ -511,16 +511,16 @@ local HINTS = {
 			body = "Полностью отключает отрисовку 3D-мира через RunService:Set3dRenderingEnabled(false) и выводит чёрный OLED-экран. Игра продолжает работать, а нагрев и расход батареи падают почти до нуля. Возврат в 1 касание.",
 		},
 		serverFinderTitle = {
-			title = "Поиск ближайшего сервера",
-			body = "Единственный честный способ реально снизить сетевой Ping в Roblox — зайти на сервер в более близком регионе с высоким FPS сервера.\n\nВыбери «Мин. игроков» (например 12+) и нажми «Найти лучший сервер» или «Прыгнуть в лучший». Запрос идёт только по кнопке, без фоновой нагрузки.",
+			title = "Поиск сервера (API ср. пинг + FPS)",
+			body = "Список берётся из публичного Roblox Games API. Поле ping в этом API — это средний пинг всех текущих игроков сервера, а НЕ твой личный пинг до сервера.\n\nСкрипт фильтрует сервера с просевшим серверным FPS (<58) и даёт возможность проверить свой реальный личный пинг в поле «ПИНГ мс» сразу после входа. Запрос идёт только по кнопке.",
 		},
 		netMaster = {
 			title = "Клиентская оптимизация задержки",
-			body = "Общий выключатель локальных сетевых оптимизаций. Не меняет маршрут провайдера и не подменяет Ping, но уменьшает задержку обработки пакетов на самом телефоне и убирает фоновые HTTP-запросы телеметрии.",
+			body = "Общий выключатель локальных сетевых настроек. Не меняет маршрут провайдера и не снижает физический Ping, но позволяет отключить фоновую телеметрию и удерживать IncomingReplicationLag = 0.",
 		},
 		netPacketDrain = {
-			title = "Снятие очереди входящих пакетов",
-			body = "Увеличивает лимит пакетов, которые клиент разбирает за один кадр (DFIntMaxProcessPacketsSteps*), и снижает задержку отправки клиентского пакета (DFIntClientPacketMaxDelayMs=1). Делает отклик в динамичных сценах стабильнее.",
+			title = "Пакетный буфер (эксперим. FFlag)",
+			body = "Выключено по умолчанию. Меняет клиентские FFlags обработки пакетов (DFIntMaxProcessPacketsSteps*, DFIntClientPacketMaxDelayMs=1).\n\nВнимание: реальная польза не подтверждена во всех сборках Roblox, флаги не снижают пинг провайдера и на загруженных серверах могут увеличивать нагрузку на CPU и частоту пакетов.",
 		},
 		netAntiTelem = {
 			title = "Отключить телеметрию Roblox",
@@ -583,8 +583,8 @@ local HINTS = {
 			body = "Применяет обратимые мобильные FFlags против микрофризов:\n• ограничивает потоки композитора текстур (DFIntTextureCompositorActiveJobs=1), чтобы загрузка скинов не вешала кадры;\n• убирает рывки смены LOD у Union (DFIntCSGLevelOfDetailSwitchingDistance=0);\n• ограничивает скачки пересчёта динамической сетки освещения (FIntRenderLocalLightUpdatesMax=1);\n• уменьшает размер атласа текстур Terrain (256px) и отключает тяжёлую компиляцию FIB3/Bloom на низком FRM.\n\n100% обратимо при отключении или выгрузке.",
 		},
 		vsyncHeadroom = {
-			title = "Буфер под VSync 120 Гц (+15 FPS)",
-			body = "На Android 120 Гц программный лимит setfpscap(120) конфликтует с аппаратным VSync экрана (8.33 мс): малейшее опоздание таймера на 0.2 мс пропускает кадр VSync и даёт скачки 90–120 FPS.\n\nС буфером +15 (120→135, 90→105) кадр успевает завершиться ДО окна VSync, а аппаратный VSync экрана всё равно ровно держит 120 Гц без перегрева.",
+			title = "Буфер под VSync (+6 FPS, опц.)",
+			body = "Выключено по умолчанию: точный лимит 120 FPS приоритетен для стабильного фреймпейсинга и меньшего нагрева.\n\nВключай только для теста, если на 120 Гц экране жёсткий аппаратный VSync вызывает плавание 90–120 из-за погрешности таймера: добавляет консервативный запас +6 (90→96, 120→126, 144→150; не трогает 30/45/60). Если VSync не держит частоту экрана, может ухудшить ровность кадров.",
 		},
 		noMsaa = {
 			title = "Отключить MSAA (1.5K/2K экраны)",
@@ -592,7 +592,7 @@ local HINTS = {
 		},
 		smoothPacing = {
 			title = "Анти-фриз стабилизатор кадров",
-			body = "Если телефон не удерживает выбранный лимит (например, 120 FPS) и кадры скачут с фризами (120→55→110), картинка ощущается рваной.\n\nСтабилизатор следит за реальным FPS, разбросом времени кадра (±мс) и фризами, мягко фиксируя ближайший ровный шаг (120→90→60→45→30) ради максимально плавной картинки и меньшего нагрева. Когда нагрузка спадает — плавно возвращает лимит обратно.",
+			body = "Выключено по умолчанию, чтобы никогда неожиданно не снижать твой целевой лимит (например 120 FPS).\n\nПри включении следит за реальным FPS, разбросом времени кадра (±мс) и фризами: понижает лимит на 1 шаг только после 15 сек сильных просадок (<72% цели), держит минимальный пол 60 FPS для целей ≥90 и использует кулдаун 30–60 сек против циклических скачков 120↔90.",
 		},
 		watchNew = {
 			title = "Авто-оптимизация новых объектов",
@@ -644,7 +644,7 @@ local HINTS = {
 		},
 		diagTitle = {
 			title = "Диагностика API исполнителя",
-			body = "Показывает честно, какие функции реально поддерживает твой мобильный исполнитель: setfpscap, setfflag, sethiddenproperty, HTTP, сохранение файла и queue_on_teleport. Загрузка CPU% ОС недоступна из Luau.",
+			body = "Честно показывает поддерживаемые API: setfpscap, setfflag, getfflag (подтверждение записи и точный откат оригинальных FFlag), sethiddenproperty, HTTP, файловую память и queue_on_teleport.\n\nЕсли getfflag недоступен, скрипт НЕ подставляет выдуманные дефолты при сбросе FFlag. ВВОД→КАДР измеряет только InputBegan→RenderStepped (без логики игры, тач-контроллера и экрана). OS CPU% недоступен из Luau.",
 		},
 	},
 	en = {
@@ -673,16 +673,16 @@ local HINTS = {
 			body = "Turns off 3D rendering via RunService:Set3dRenderingEnabled(false) and displays a black OLED screen. Game stays connected while phone heat and battery drain drop near zero. Tap anywhere to resume.",
 		},
 		serverFinderTitle = {
-			title = "Lowest-Ping Server Finder",
-			body = "The only genuine way to lower real Roblox Ping is joining a closer server with healthy server FPS.\n\nSet Min Players (e.g. 12+) and tap Scan Best Servers or Hop to Best. Requests run on-demand only — zero background HTTP spam.",
+			title = "Server Finder (API Avg Ping + FPS)",
+			body = "Server list comes from Roblox's public Games API. Its ping field is the server-wide average across currently connected players — NOT your personal ping to that server.\n\nServers with poor server FPS (<58) are penalized, and your real personal ping is measured in PING ms after joining. Requests run on-demand only.",
 		},
 		netMaster = {
 			title = "Client Latency Optimization",
-			body = "Master toggle for client-side latency tweaks. Does not change ISP routing or fake Ping, but reduces local packet queueing delay and stops background telemetry HTTP bursts.",
+			body = "Master toggle for local client network settings. Does not change ISP routing or physical ping, but lets you disable background telemetry and keep IncomingReplicationLag = 0.",
 		},
 		netPacketDrain = {
-			title = "Drain Incoming Packet Queue",
-			body = "Raises per-frame packet processing limits (DFIntMaxProcessPacketsSteps*) and lowers outgoing packet coalescing delay (DFIntClientPacketMaxDelayMs=1).",
+			title = "Packet Queue Flags (Experimental)",
+			body = "OFF by default. Modifies client packet-processing FFlags (DFIntMaxProcessPacketsSteps*, DFIntClientPacketMaxDelayMs=1).\n\nWarning: benefit is unverified across Roblox builds, does not reduce ISP ping, and may increase CPU load or packet frequency on crowded servers.",
 		},
 		netAntiTelem = {
 			title = "Disable Roblox Telemetry",
@@ -745,8 +745,8 @@ local HINTS = {
 			body = "Applies reversible mobile FFlags that target frame-time spikes:\n• limits texture compositor worker jobs (DFIntTextureCompositorActiveJobs=1) so loading avatars doesn't stall frames;\n• removes Union CSG LOD pop-in stalls;\n• caps local light-grid CPU update spikes (FIntRenderLocalLightUpdatesMax=1);\n• reduces Terrain texture atlas size (256px) and skips heavy FIB3/low-FRM bloom spikes.\n\n100% reversible on disable or unload.",
 		},
 		vsyncHeadroom = {
-			title = "120Hz VSync Headroom (+15 FPS)",
-			body = "On 120Hz Android displays, setfpscap(120) fights hardware SurfaceFlinger VSync (8.33ms): even 0.2ms Linux timer slack misses the VSync window and drops a frame, causing 90–120 FPS wobble.\n\nAdding +15 headroom (120→135, 90→105) finishes frames slightly BEFORE the VSync fence while hardware VSync still caps display output smoothly at 120Hz.",
+			title = "VSync Headroom (+6 FPS, Opt-in)",
+			body = "OFF by default: exact 120 FPS cap is prioritized for stable frame pacing and lower heat.\n\nEnable only to test if strict hardware 120Hz VSync causes 90–120 wobble from timer slack: adds a conservative +6 margin (90→96, 120→126, 144→150; never alters 30/45/60). May worsen frame pacing if VSync does not lock display refresh rate.",
 		},
 		noMsaa = {
 			title = "Disable MSAA (1.5K/2K Displays)",
@@ -754,7 +754,7 @@ local HINTS = {
 		},
 		smoothPacing = {
 			title = "Anti-Freeze Frame Pacer",
-			body = "When a phone cannot hold a high cap (e.g. 120 FPS) and swings wildly (120→55→110), motion feels stuttery.\n\nThis stabilizer watches real FPS, frame-time jitter (±ms), and stutters, smoothly stepping down to the nearest rock-solid tier (120→90→60→45→30) for flat frametimes and lower heat — and steps back up when load drops.",
+			body = "OFF by default so your target FPS (e.g. 120 FPS) is never lowered unexpectedly.\n\nWhen enabled, it watches real FPS, frametime jitter (±ms), and stutters: steps down by 1 tier only after 15s of severe instability (<72% of goal), enforces a 60 FPS minimum floor for ≥90 targets, and uses a 30–60s anti-oscillation cooldown to prevent 120↔90 flapping.",
 		},
 		watchNew = {
 			title = "Auto-Optimize New Objects",
@@ -806,7 +806,7 @@ local HINTS = {
 		},
 		diagTitle = {
 			title = "Executor API Diagnostics",
-			body = "Honestly reports which APIs your mobile executor actually supports: setfpscap, setfflag, sethiddenproperty, HTTP, file storage, and queue_on_teleport. OS CPU% is unavailable from Luau.",
+			body = "Honestly reports which APIs your executor supports: setfpscap, setfflag, getfflag (write verification & exact original FFlag restore), sethiddenproperty, HTTP, file storage, and queue_on_teleport.\n\nIf getfflag is unavailable, unknown original FFlags are NOT overwritten with guessed defaults. IN→FRAME measures only InputBegan→RenderStepped (not game action processing, OS touch latency, or display scanout). OS CPU% is unavailable in Luau.",
 		},
 	},
 }
@@ -821,30 +821,30 @@ local DEFAULT_CFG = {
 	Enabled = true,
 	TargetFps = 120,
 	AutoReapply = true,
-	VsyncHeadroom = true,
+	VsyncHeadroom = false,
 	SmoothPacing = false,
 	AdaptiveBoost = false,
-	Preset = "balanced",
+	Preset = "off",
 
 	NetEnabled = true,
-	NetPacketDrain = true,
+	NetPacketDrain = false,
 	NetAntiTelemetry = true,
 	NetZeroReplicationLag = true,
 	ServerMinPlayers = 0,
 
 	FrmLevel = 0,
-	NoShadows = true,
-	NoPostFx = true,
-	LowLighting = true,
-	NoGrassWater = true,
+	NoShadows = false,
+	NoPostFx = false,
+	LowLighting = false,
+	NoGrassWater = false,
 	NoParticles = false,
 	SimpleMaterials = false,
 	NoTextures = false,
 	HideAccessories = false,
 	NoDynamicLights = false,
-	LowRenderQuality = true,
-	NoMsaa = true,
-	AntiFreezeFlags = true,
+	LowRenderQuality = false,
+	NoMsaa = false,
+	AntiFreezeFlags = false,
 	WatchNewObjects = true,
 
 	ShowHud = true,
@@ -953,7 +953,9 @@ end
 local function saveConfig()
 	if not CFG.AutoSave or saveScheduled then return end
 	saveScheduled = true
-	task.delay(0.45, function() saveConfigNow(false) end)
+	task.delay(0.45, function()
+		if State.alive then saveConfigNow(false) else saveScheduled = false end
+	end)
 end
 
 local function saveProfileSlot(slot)
@@ -1012,9 +1014,12 @@ local State = {
 	pacingCap = nil,
 	pacingBadTime = 0,
 	pacingGoodTime = 0,
+	pacingCooldownUntil = 0,
+	pacingLastStepUpAt = 0,
 	ignoreSpikeUntil = 0,
 	activeNetFlags = 0,
 	activeGfxFlags = 0,
+	lastBannerSig = "",
 	scanGen = 0,
 	scanning = false,
 	scanProgress = 100,
@@ -1037,39 +1042,114 @@ local function bind(signal, fn)
 	return c
 end
 
-local FFlagMgr = {saved = {}, applied = {}}
+local FFLAG_UNKNOWN = "__UNKNOWN__"
+local sharedOrigFlags = (type(Env.memRoot) == "table" and type(Env.memRoot.UnicraseFPS_OrigFlags) == "table")
+	and Env.memRoot.UnicraseFPS_OrigFlags or {}
+local sharedAppliedFlags = (type(Env.memRoot) == "table" and type(Env.memRoot.UnicraseFPS_AppliedFlags) == "table")
+	and Env.memRoot.UnicraseFPS_AppliedFlags or {}
+if type(Env.memRoot) == "table" then
+	pcall(function()
+		Env.memRoot.UnicraseFPS_OrigFlags = sharedOrigFlags
+		Env.memRoot.UnicraseFPS_AppliedFlags = sharedAppliedFlags
+	end)
+end
 
-function FFlagMgr.set(name, value, defaultFallback)
-	if not Env.setfflag then return false end
+local FFlagMgr = {
+	saved = sharedOrigFlags,
+	applied = sharedAppliedFlags,
+	verified = {},
+	unrestorable = {},
+}
+
+local function fflagValuesMatch(a, b)
+	local sa = string.lower(tostring(a))
+	local sb = string.lower(tostring(b))
+	if sa == sb then return true end
+	local na, nb = tonumber(sa), tonumber(sb)
+	return (na ~= nil and nb ~= nil and na == nb)
+end
+
+function FFlagMgr.set(name, value)
+	if not Env.setfflag then return false, false end
 	local strVal = tostring(value)
-	if FFlagMgr.applied[name] == strVal then return true end
+	if FFlagMgr.applied[name] == strVal then
+		return true, FFlagMgr.verified[name] == true
+	end
 	if FFlagMgr.saved[name] == nil then
 		if Env.getfflag then
-			local ok, old = pcall(Env.getfflag, name)
-			FFlagMgr.saved[name] = (ok and old ~= nil) and tostring(old) or defaultFallback
+			local okOld, old = pcall(Env.getfflag, name)
+			if okOld and old ~= nil then
+				FFlagMgr.saved[name] = tostring(old)
+			else
+				FFlagMgr.saved[name] = FFLAG_UNKNOWN
+			end
 		else
-			FFlagMgr.saved[name] = defaultFallback
+			FFlagMgr.saved[name] = FFLAG_UNKNOWN
 		end
 	end
 	local ok = pcall(Env.setfflag, name, strVal)
-	if ok then FFlagMgr.applied[name] = strVal end
-	return ok
+	if not ok then return false, false end
+
+	local isVerified = false
+	if Env.getfflag then
+		local okRd, cur = pcall(Env.getfflag, name)
+		if okRd and cur ~= nil and fflagValuesMatch(cur, strVal) then
+			isVerified = true
+		end
+	end
+	FFlagMgr.applied[name] = strVal
+	FFlagMgr.verified[name] = isVerified
+	FFlagMgr.unrestorable[name] = nil
+	return true, isVerified
 end
 
 function FFlagMgr.reset(name)
-	if not Env.setfflag or FFlagMgr.applied[name] == nil then return end
+	if not Env.setfflag or FFlagMgr.applied[name] == nil then return false end
 	local orig = FFlagMgr.saved[name]
-	if orig ~= nil then pcall(Env.setfflag, name, tostring(orig)) end
 	FFlagMgr.applied[name] = nil
+	FFlagMgr.verified[name] = nil
+	if orig ~= nil and orig ~= FFLAG_UNKNOWN then
+		local ok = pcall(Env.setfflag, name, tostring(orig))
+		return ok
+	else
+		-- Оригинальное значение неизвестно (нет getfflag или nil): НЕ подставляем выдуманный дефолт!
+		FFlagMgr.unrestorable[name] = true
+		return false
+	end
 end
 
 function FFlagMgr.resetAll()
 	if not Env.setfflag then return end
 	for name in pairs(FFlagMgr.applied) do
 		local orig = FFlagMgr.saved[name]
-		if orig ~= nil then pcall(Env.setfflag, name, tostring(orig)) end
+		if orig ~= nil and orig ~= FFLAG_UNKNOWN then
+			pcall(Env.setfflag, name, tostring(orig))
+		else
+			FFlagMgr.unrestorable[name] = true
+		end
 	end
 	table.clear(FFlagMgr.applied)
+	table.clear(FFlagMgr.verified)
+	local hasUnrestorable = next(FFlagMgr.unrestorable) ~= nil
+	if not hasUnrestorable then
+		table.clear(FFlagMgr.saved)
+		if type(Env.memRoot) == "table" then
+			pcall(function()
+				Env.memRoot.UnicraseFPS_OrigFlags = nil
+				Env.memRoot.UnicraseFPS_AppliedFlags = nil
+			end)
+		end
+	end
+end
+
+function FFlagMgr.stats()
+	local app, ver, unr = 0, 0, 0
+	for name in pairs(FFlagMgr.applied) do
+		app += 1
+		if FFlagMgr.verified[name] then ver += 1 end
+	end
+	for _ in pairs(FFlagMgr.unrestorable) do unr += 1 end
+	return app, ver, unr
 end
 
 -- ============================================================================
@@ -1091,11 +1171,11 @@ function Unlocker.effectiveTarget()
 	return CFG.TargetFps
 end
 
--- Фактический лимит планировщика: с буфером +15 под Android VSync (120→135) убирает просадки 90–120 из-за рассинхрона таймера
+-- Точный целевой лимит по умолчанию (120→120); опциональный консервативный +6 буфер только для 90/120/144 при явном включении
 function Unlocker.scheduledCap()
 	local target = Unlocker.effectiveTarget()
-	if CFG.Enabled and CFG.VsyncHeadroom and target >= 60 and target <= 144 then
-		return target + 15
+	if CFG.Enabled and CFG.VsyncHeadroom and (target == 90 or target == 120 or target == 144) then
+		return target + 6
 	end
 	return target
 end
@@ -1104,6 +1184,8 @@ function Unlocker.resetPacing()
 	State.pacingCap = nil
 	State.pacingBadTime = 0
 	State.pacingGoodTime = 0
+	State.pacingCooldownUntil = 0
+	State.pacingLastStepUpAt = 0
 end
 
 function Unlocker.apply()
@@ -1145,13 +1227,13 @@ function Unlocker.apply()
 
 	if Env.setfflag then
 		if target == 0 or target > 240 then
-			FFlagMgr.set("FFlagTaskSchedulerLimitTargetFpsTo2402", "False", "True")
+			FFlagMgr.set("FFlagTaskSchedulerLimitTargetFpsTo2402", "False")
 		else
 			FFlagMgr.reset("FFlagTaskSchedulerLimitTargetFpsTo2402")
 		end
 		local flagVal = tostring(target == 0 and 9999 or target)
-		local ok1 = FFlagMgr.set("TaskSchedulerTargetFps", flagVal, "60")
-		local ok2 = FFlagMgr.set("DFIntTaskSchedulerTargetFps", flagVal, "60")
+		local ok1 = FFlagMgr.set("TaskSchedulerTargetFps", flagVal)
+		local ok2 = FFlagMgr.set("DFIntTaskSchedulerTargetFps", flagVal)
 		usedFlag = ok1 or ok2
 	end
 
@@ -1194,9 +1276,17 @@ function NetOpt.apply()
 	local count = 0
 
 	if Env.networkSettings then
+		if NetOpt.origReplLag == nil and type(Env.memRoot) == "table" and type(Env.memRoot.UnicraseFPS_OrigReplLag) == "number" then
+			NetOpt.origReplLag = Env.memRoot.UnicraseFPS_OrigReplLag
+		end
 		if NetOpt.origReplLag == nil then
 			local ok, v = pcall(function() return Env.networkSettings.IncomingReplicationLag end)
-			if ok and type(v) == "number" then NetOpt.origReplLag = v end
+			if ok and type(v) == "number" then
+				NetOpt.origReplLag = v
+				if type(Env.memRoot) == "table" then
+					pcall(function() Env.memRoot.UnicraseFPS_OrigReplLag = v end)
+				end
+			end
 		end
 		if CFG.NetEnabled and CFG.NetZeroReplicationLag then
 			pcall(setReplLag, 0)
@@ -1205,12 +1295,12 @@ function NetOpt.apply()
 		end
 	end
 
-	-- Локальный бюджет разбора входящих пакетов за кадр (не изменяет сетевой протокол и маршрут)
+	-- Экспериментальные опциональные FFlags обработки пакетов (ВЫКЛ. по умолчанию; эффект не гарантирован)
 	if CFG.NetEnabled and CFG.NetPacketDrain then
-		if FFlagMgr.set("DFIntMaxProcessPacketsStepsPerCyclic", "5000", "500") then count += 1 end
-		if FFlagMgr.set("DFIntMaxProcessPacketsStepsAccumulated", "0", "1") then count += 1 end
-		if FFlagMgr.set("DFIntMaxProcessPacketsJobScaling", "10000", "200") then count += 1 end
-		if FFlagMgr.set("DFIntClientPacketMaxDelayMs", "1", "20") then count += 1 end
+		if FFlagMgr.set("DFIntMaxProcessPacketsStepsPerCyclic", "5000") then count += 1 end
+		if FFlagMgr.set("DFIntMaxProcessPacketsStepsAccumulated", "0") then count += 1 end
+		if FFlagMgr.set("DFIntMaxProcessPacketsJobScaling", "10000") then count += 1 end
+		if FFlagMgr.set("DFIntClientPacketMaxDelayMs", "1") then count += 1 end
 	else
 		FFlagMgr.reset("DFIntMaxProcessPacketsStepsPerCyclic")
 		FFlagMgr.reset("DFIntMaxProcessPacketsStepsAccumulated")
@@ -1221,7 +1311,7 @@ function NetOpt.apply()
 	-- Отключение фоновых HTTP-запросов телеметрии клиента
 	if CFG.NetEnabled and CFG.NetAntiTelemetry then
 		for i = 1, #TELEMETRY_FLAGS do
-			if FFlagMgr.set(TELEMETRY_FLAGS[i], "True", "False") then count += 1 end
+			if FFlagMgr.set(TELEMETRY_FLAGS[i], "True") then count += 1 end
 		end
 	else
 		for i = 1, #TELEMETRY_FLAGS do
@@ -1374,18 +1464,23 @@ end
 -- Обратимый пакетный оптимизатор графики (Ленивые события = 0 нагрузки в простое)
 -- ============================================================================
 local Boost = {}
-local Orig = {
-	lighting = nil,
-	terrain = nil,
-	quality = nil,
-	postFx = setmetatable({}, {__mode = "k"}),
-	atmo = setmetatable({}, {__mode = "k"}),
-	parts = setmetatable({}, {__mode = "k"}),
-	accParts = setmetatable({}, {__mode = "k"}),
-	decals = setmetatable({}, {__mode = "k"}),
-	fx = setmetatable({}, {__mode = "k"}),
-	lights = setmetatable({}, {__mode = "k"}),
-}
+local Orig = (type(Env.memRoot) == "table" and type(Env.memRoot.UnicraseFPS_OrigGfx) == "table")
+	and Env.memRoot.UnicraseFPS_OrigGfx
+	or {
+		lighting = nil,
+		terrain = nil,
+		quality = nil,
+		postFx = setmetatable({}, {__mode = "k"}),
+		atmo = setmetatable({}, {__mode = "k"}),
+		parts = setmetatable({}, {__mode = "k"}),
+		accParts = setmetatable({}, {__mode = "k"}),
+		decals = setmetatable({}, {__mode = "k"}),
+		fx = setmetatable({}, {__mode = "k"}),
+		lights = setmetatable({}, {__mode = "k"}),
+	}
+if type(Env.memRoot) == "table" then
+	pcall(function() Env.memRoot.UnicraseFPS_OrigGfx = Orig end)
+end
 
 local pendingQueue = {}
 local pendingHead = 1
@@ -1484,6 +1579,11 @@ local function processInstance(inst)
 
 		if CFG.NoShadows or CFG.SimpleMaterials then
 			local o = Orig.parts[inst]
+			local needShadow = CFG.NoShadows and inst.CastShadow
+			local needMat = CFG.SimpleMaterials and (inst.Material ~= Enum.Material.SmoothPlastic or inst.Reflectance ~= 0)
+			if not o and not needShadow and not needMat then
+				return changed
+			end
 			if not o then
 				o = {cs = inst.CastShadow, mat = inst.Material, ref = inst.Reflectance}
 				Orig.parts[inst] = o
@@ -1669,20 +1769,20 @@ function Boost.applyGlobals()
 
 	local gCount = 0
 	if CFG.NoShadows then
-		if FFlagMgr.set("FIntRenderShadowIntensity", "0", "75") then gCount += 1 end
+		if FFlagMgr.set("FIntRenderShadowIntensity", "0") then gCount += 1 end
 	else
 		FFlagMgr.reset("FIntRenderShadowIntensity")
 	end
 	if CFG.NoPostFx then
-		if FFlagMgr.set("FFlagDisablePostFx", "True", "False") then gCount += 1 end
+		if FFlagMgr.set("FFlagDisablePostFx", "True") then gCount += 1 end
 	else
 		FFlagMgr.reset("FFlagDisablePostFx")
 	end
 	if CFG.NoGrassWater then
-		if FFlagMgr.set("FFlagGlobalWindRendering", "False", "True") then gCount += 1 end
-		if FFlagMgr.set("FIntFRMMinGrassDistance", "0", "100") then gCount += 1 end
-		if FFlagMgr.set("FIntFRMMaxGrassDistance", "0", "290") then gCount += 1 end
-		if FFlagMgr.set("FIntRenderGrassDetailStrands", "0", "1") then gCount += 1 end
+		if FFlagMgr.set("FFlagGlobalWindRendering", "False") then gCount += 1 end
+		if FFlagMgr.set("FIntFRMMinGrassDistance", "0") then gCount += 1 end
+		if FFlagMgr.set("FIntFRMMaxGrassDistance", "0") then gCount += 1 end
+		if FFlagMgr.set("FIntRenderGrassDetailStrands", "0") then gCount += 1 end
 	else
 		FFlagMgr.reset("FFlagGlobalWindRendering")
 		FFlagMgr.reset("FIntFRMMinGrassDistance")
@@ -1690,28 +1790,28 @@ function Boost.applyGlobals()
 		FFlagMgr.reset("FIntRenderGrassDetailStrands")
 	end
 	if CFG.NoTextures then
-		if FFlagMgr.set("DFFlagTextureQualityOverrideEnabled", "True", "False") then gCount += 1 end
-		if FFlagMgr.set("DFIntTextureQualityOverride", "0", "3") then gCount += 1 end
+		if FFlagMgr.set("DFFlagTextureQualityOverrideEnabled", "True") then gCount += 1 end
+		if FFlagMgr.set("DFIntTextureQualityOverride", "0") then gCount += 1 end
 	else
 		FFlagMgr.reset("DFFlagTextureQualityOverrideEnabled")
 		FFlagMgr.reset("DFIntTextureQualityOverride")
 	end
 	if CFG.NoMsaa then
-		if FFlagMgr.set("FIntDebugForceMSAASamples", "1", "4") then gCount += 1 end
+		if FFlagMgr.set("FIntDebugForceMSAASamples", "1") then gCount += 1 end
 	else
 		FFlagMgr.reset("FIntDebugForceMSAASamples")
 	end
 
 	-- Обратимые мобильные FFlags против микрофризов (композитор текстур, LOD Union, сетка света, атлас Terrain, FIB3)
 	if CFG.AntiFreezeFlags then
-		if FFlagMgr.set("DFIntTextureCompositorActiveJobs", "1", "4") then gCount += 1 end
-		if FFlagMgr.set("FFlagDebugForceFutureIsBrightPhase3", "False", "True") then gCount += 1 end
-		if FFlagMgr.set("DFIntCSGLevelOfDetailSwitchingDistance", "0", "1") then gCount += 1 end
-		if FFlagMgr.set("DFIntCSGLevelOfDetailSwitchingDistanceL12", "0", "2") then gCount += 1 end
-		if FFlagMgr.set("FIntRenderLocalLightUpdatesMax", "1", "8") then gCount += 1 end
-		if FFlagMgr.set("FIntRenderLocalLightUpdatesMin", "1", "1") then gCount += 1 end
-		if FFlagMgr.set("FIntTerrainOTAMaxTextureSize", "256", "1024") then gCount += 1 end
-		if FFlagMgr.set("FFlagRenderNoLowFrmBloom", "True", "False") then gCount += 1 end
+		if FFlagMgr.set("DFIntTextureCompositorActiveJobs", "1") then gCount += 1 end
+		if FFlagMgr.set("FFlagDebugForceFutureIsBrightPhase3", "False") then gCount += 1 end
+		if FFlagMgr.set("DFIntCSGLevelOfDetailSwitchingDistance", "0") then gCount += 1 end
+		if FFlagMgr.set("DFIntCSGLevelOfDetailSwitchingDistanceL12", "0") then gCount += 1 end
+		if FFlagMgr.set("FIntRenderLocalLightUpdatesMax", "1") then gCount += 1 end
+		if FFlagMgr.set("FIntRenderLocalLightUpdatesMin", "1") then gCount += 1 end
+		if FFlagMgr.set("FIntTerrainOTAMaxTextureSize", "256") then gCount += 1 end
+		if FFlagMgr.set("FFlagRenderNoLowFrmBloom", "True") then gCount += 1 end
 	else
 		FFlagMgr.reset("DFIntTextureCompositorActiveJobs")
 		FFlagMgr.reset("FFlagDebugForceFutureIsBrightPhase3")
@@ -1723,9 +1823,10 @@ function Boost.applyGlobals()
 		FFlagMgr.reset("FFlagRenderNoLowFrmBloom")
 	end
 
-	local targetFrm = CFG.FrmLevel > 0 and CFG.FrmLevel or (CFG.LowRenderQuality and 1 or 0)
+	-- Разделено с LowRenderQuality: FRM override срабатывает ТОЛЬКО когда пользователь выбрал конкретный уровень FRM (L1..L5)
+	local targetFrm = CFG.FrmLevel
 	if targetFrm > 0 then
-		if FFlagMgr.set("DFIntDebugFRMQualityLevelOverride", tostring(targetFrm), "0") then gCount += 1 end
+		if FFlagMgr.set("DFIntDebugFRMQualityLevelOverride", tostring(targetFrm)) then gCount += 1 end
 	else
 		FFlagMgr.reset("DFIntDebugFRMQualityLevelOverride")
 	end
@@ -1949,6 +2050,15 @@ function Boost.restoreAll()
 		if at and at.Parent then pcall(restoreAtmo, at, o) end
 	end
 	table.clear(Orig.atmo)
+	Orig.lighting = nil
+	Orig.terrain = nil
+	Orig.quality = nil
+	if type(Env.memRoot) == "table" then
+		pcall(function()
+			Env.memRoot.UnicraseFPS_OrigGfx = nil
+			Env.memRoot.UnicraseFPS_OrigReplLag = nil
+		end)
+	end
 end
 
 local PRESETS = {
@@ -1990,11 +2100,13 @@ end
 -- ============================================================================
 -- Точная 100% реальная телеметрия (Zero-Alloc в RenderStepped) + A/B Бенчмарк
 -- ============================================================================
-local BUF_SIZE = 240
+local BUF_SIZE = 600
+local MIN_LOW1_SAMPLES = 100
 local GRAPH_POINTS = 36
 
 local Metrics = {
 	ring = table.create(BUF_SIZE, 0),
+	sortBuf = table.create(BUF_SIZE),
 	ringIdx = 0,
 	ringFilled = 0,
 
@@ -2007,15 +2119,17 @@ local Metrics = {
 	curFps = nil,
 	avgFps = nil,
 	low1Fps = nil,
+	p99Ms = nil,
 	minFps = nil,
 	maxFps = nil,
 	frameMs = nil,
 	frameStdMs = 0,
 	stutters = 0,
 
-	-- Реальная задержка от InputBegan до ближайшего RenderStepped (мс)
+	-- Реальная задержка ТОЛЬКО от InputBegan до ближайшего RenderStepped (мс)
 	pendingInputClock = nil,
 	inputToFrameMs = nil,
+	lastInputAt = 0,
 
 	-- Сеть (полностью отделена от FPS и FrameTime; nil если API недоступен)
 	pingMs = nil,
@@ -2042,7 +2156,8 @@ local Bench = {
 	sumDtSq = 0,
 	minDt = 10,
 	maxDt = 0,
-	dts = table.create(2400),
+	dts = table.create(4000),
+	dtsCount = 0,
 	stutters = 0,
 	pingSum = 0,
 	pingCount = 0,
@@ -2098,6 +2213,7 @@ bind(RunService.RenderStepped, function(dt)
 		Metrics.pendingInputClock = nil
 		if lat >= 0 and lat < 250 then
 			Metrics.inputToFrameMs = Metrics.inputToFrameMs and (Metrics.inputToFrameMs * 0.7 + lat * 0.3) or lat
+			Metrics.lastInputAt = now
 		end
 	end
 	if dt <= 0.0001 or dt > 5.0 then return end
@@ -2111,7 +2227,10 @@ bind(RunService.RenderStepped, function(dt)
 	if Bench.active then
 		local f = Bench.frames + 1
 		Bench.frames = f
-		if f <= 3000 then Bench.dts[f] = dt end
+		if f <= 4000 then
+			Bench.dts[f] = dt
+			Bench.dtsCount = f
+		end
 		Bench.sumDt += dt
 		Bench.sumDtSq += dt * dt
 		if dt < Bench.minDt then Bench.minDt = dt end
@@ -2127,6 +2246,7 @@ function Bench.start(slot)
 	Bench.endClock = os.clock() + 10.0
 	Bench.frames, Bench.sumDt, Bench.sumDtSq = 0, 0, 0
 	Bench.minDt, Bench.maxDt = 10, 0
+	Bench.dtsCount = 0
 	table.clear(Bench.dts)
 	Bench.stutters, Bench.pingSum, Bench.pingCount, Bench.maxRam = 0, 0, 0, 0
 	if Bench.onUpdate then Bench.onUpdate() end
@@ -2139,7 +2259,7 @@ local function finishBench()
 	local var = math.max(0, (Bench.sumDtSq / n) - avgDt * avgDt)
 
 	-- Точный статистический 1% Low и P99 по отсортированным реальным кадрам (0 приближений)
-	local count = math.min(Bench.frames, #Bench.dts)
+	local count = math.min(Bench.dtsCount, #Bench.dts)
 	local lowDt = avgDt
 	local p99Ms = avgDt * 1000
 	if count > 0 then
@@ -2153,6 +2273,7 @@ local function finishBench()
 		p99Ms = Bench.dts[math.max(1, math.min(count, math.ceil(count * 0.99)))] * 1000
 	end
 	table.clear(Bench.dts)
+	Bench.dtsCount = 0
 
 	local res = {
 		avgFps = 1 / math.max(avgDt, 1e-4),
@@ -2177,6 +2298,11 @@ local function finishBench()
 end
 
 local function recomputeMetrics()
+	local nowClock = os.clock()
+	if Metrics.inputToFrameMs ~= nil and (nowClock - Metrics.lastInputAt) > 15.0 then
+		Metrics.inputToFrameMs = nil
+	end
+
 	local n = Metrics.ringFilled
 	if n >= 3 then
 		-- Текущий FPS (короткое окно ~0.25с реальных кадров)
@@ -2191,34 +2317,51 @@ local function recomputeMetrics()
 			if idx < 1 then idx = BUF_SIZE end
 		end
 		local shortDt = sShort / math.max(cShort, 1)
-
-		-- Средний FPS, FrameTime StdDev и точный 1% Low (среднее худших k кадров, k = 1% от n) без аллокаций
-		local sumAll, sumSq = 0, 0
-		local w1, w2, w3 = 0, 0, 0
-		for i = 1, n do
-			local d = Metrics.ring[i]
-			sumAll += d
-			sumSq += d * d
-			if d > w1 then w3, w2, w1 = w2, w1, d
-			elseif d > w2 then w3, w2 = w2, d
-			elseif d > w3 then w3 = d end
-		end
-		local avgDt = sumAll / n
-		local var = math.max(0, (sumSq / n) - avgDt * avgDt)
-		local stut = 0
-		local stutThresh = math.max(avgDt * 2.0, 0.025)
-		for i = 1, n do
-			if Metrics.ring[i] > stutThresh then stut += 1 end
-		end
-
-		local k = math.clamp(math.floor(n * 0.01 + 0.5), 1, 3)
-		local lowDt = (k == 3 and (w1 + w2 + w3) / 3) or (k == 2 and (w1 + w2) * 0.5) or w1
 		Metrics.curFps = 1 / math.max(shortDt, 1e-4)
-		Metrics.avgFps = 1 / math.max(avgDt, 1e-4)
-		Metrics.frameMs = avgDt * 1000
-		Metrics.frameStdMs = math.sqrt(var) * 1000
-		Metrics.stutters = stut
-		Metrics.low1Fps = math.min(Metrics.avgFps, 1 / math.max(lowDt, 1e-4))
+
+		-- Полный расчёт окна (600 кадров = ~5с при 120 FPS) запускаем только когда нужен меню/стабилизатору/бенчмарку
+		local needFull = State.menuOpen or Bench.active or CFG.SmoothPacing or CFG.AdaptiveBoost or CFG.HudExtra
+		if needFull then
+			local sumAll, sumSq = 0, 0
+			for i = 1, n do
+				local d = Metrics.ring[i]
+				sumAll += d
+				sumSq += d * d
+			end
+			local avgDt = sumAll / n
+			local var = math.max(0, (sumSq / n) - avgDt * avgDt)
+			local stut = 0
+			local stutThresh = math.max(avgDt * 2.0, 0.025)
+			for i = 1, n do
+				if Metrics.ring[i] > stutThresh then stut += 1 end
+			end
+			Metrics.avgFps = 1 / math.max(avgDt, 1e-4)
+			Metrics.frameMs = avgDt * 1000
+			Metrics.frameStdMs = math.sqrt(var) * 1000
+			Metrics.stutters = stut
+
+			-- Математически точный 1% Low по полному распределению времён кадра (единая формула с A/B Бенчмарком).
+			-- Считается только при n >= 100 (не путается с Min FPS!) и только когда открыт экран FPS.
+			if n >= MIN_LOW1_SAMPLES and State.menuOpen and State.activeTab == "fps" then
+				local sb = Metrics.sortBuf
+				for i = 1, n do sb[i] = Metrics.ring[i] end
+				table.sort(sb)
+				local k = math.max(1, math.ceil(n * 0.01))
+				local sumWorst = 0
+				for i = n - k + 1, n do
+					sumWorst += sb[i]
+				end
+				local lowDt = sumWorst / k
+				Metrics.low1Fps = math.min(Metrics.avgFps, 1 / math.max(lowDt, 1e-4))
+				Metrics.p99Ms = sb[math.max(1, math.min(n, math.ceil(n * 0.99)))] * 1000
+			elseif n < MIN_LOW1_SAMPLES then
+				Metrics.low1Fps = nil
+				Metrics.p99Ms = nil
+			end
+		else
+			Metrics.avgFps = Metrics.curFps
+			Metrics.frameMs = shortDt * 1000
+		end
 	end
 
 	local pg = readPingMs()
@@ -2234,17 +2377,18 @@ local function recomputeMetrics()
 	end
 	Metrics.pingMs = pg
 
-	local okT, r, s = pcall(readNetTraffic)
-	if okT then Metrics.recvKbps, Metrics.sendKbps = r, s end
+	if State.menuOpen and State.activeTab == "net" then
+		local okT, r, s = pcall(readNetTraffic)
+		if okT then Metrics.recvKbps, Metrics.sendKbps = r, s end
+	end
 
-	local nowClock = os.clock()
-	if Metrics.ramMb == nil or (nowClock - Metrics.lastRamAt) >= 2.0 then
+	if (State.menuOpen or State.afk3dOff or Bench.active) and (Metrics.ramMb == nil or (nowClock - Metrics.lastRamAt) >= 2.0) then
 		Metrics.lastRamAt = nowClock
 		local okM, mb = pcall(getTotalMemMb)
 		if okM and type(mb) == "number" and mb > 0 then Metrics.ramMb = mb end
 	end
 
-	if Env.hasHbTime then
+	if Env.hasHbTime and State.menuOpen and State.activeTab == "fps" then
 		local okH, hb = pcall(getHbTimeMs)
 		if okH and type(hb) == "number" and hb >= 0 then Metrics.hbMs = hb end
 	end
@@ -3478,11 +3622,9 @@ local function buildFpsTab()
 		CFG.Enabled = true
 		CFG.TargetFps = 120
 		CFG.AutoReapply = true
-		CFG.VsyncHeadroom = true
 		CFG.NoMsaa = true
 		CFG.AntiFreezeFlags = true
 		CFG.NetEnabled = true
-		CFG.NetPacketDrain = true
 		CFG.NetAntiTelemetry = true
 		CFG.NetZeroReplicationLag = true
 		Unlocker.resetPacing()
@@ -4240,7 +4382,7 @@ local function buildNetTab()
 				TextSize = 11,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextColor3 = pingColor(srv.ping),
-				Text = string.format("#%d · %dms · %d FPS · %d/%d", i, srv.ping, srv.fps, srv.playing, srv.maxPlayers),
+				Text = string.format("#%d · API ~%dms · %d FPS · %d/%d", i, srv.ping, srv.fps, srv.playing, srv.maxPlayers),
 				ZIndex = 25,
 			}, item)
 
@@ -4962,9 +5104,20 @@ local function buildHudTab()
 		local capRead = Unlocker.readCap()
 		local capStr = capRead ~= nil and tostring(capRead) or "N/A"
 		local jobShort = type(game.JobId) == "string" and #game.JobId >= 8 and game.JobId:sub(1, 8) or "local"
+		local appFlags, verFlags, unrFlags = FFlagMgr.stats()
+		local flagInfo
+		if Env.setfflag == nil then
+			flagInfo = yn(false)
+		elseif Env.getfflag ~= nil then
+			flagInfo = string.format("%s (%d ver / %d set)", yn(true), verFlags, appFlags)
+		else
+			flagInfo = string.format("%s (%d unverified · no getfflag)", yn(true), appFlags)
+		end
+		local restoreStr = (Env.getfflag ~= nil and unrFlags == 0) and "Exact"
+			or (unrFlags > 0 and ("Partial (" .. tostring(unrFlags) .. " unknown)") or "Unverified")
 		setTxt(diagLbl, table.concat({
 			"setfpscap: " .. yn(Env.setfpscap ~= nil) .. "  |  getfpscap: " .. capStr,
-			"setfflag: " .. yn(Env.setfflag ~= nil) .. " (" .. tostring(State.activeNetFlags + State.activeGfxFlags) .. " active)",
+			"setfflag: " .. flagInfo .. "  |  Restore: " .. restoreStr,
 			"hiddenProp: " .. yn(Env.sethiddenproperty ~= nil) .. "  |  NetAPI: " .. yn(Env.networkSettings ~= nil),
 			"HTTP: " .. yn(Env.httpRequest ~= nil) .. "  |  Memory: " .. (Env.canFile and "File" or "RAM") .. "  |  AutoHop: " .. yn(Env.queueOnTeleport ~= nil),
 			string.format("Screen: %dx%d  |  Server: %s  |  CPU%%: N/A (Luau)", math.floor(vp.X), math.floor(vp.Y), jobShort),
@@ -5198,7 +5351,14 @@ local function renderTelemetry()
 	setTxt(UI.headerFpsBadge, curInt and tostring(curInt) or "--", fCol)
 
 	if State.activeTab == "fps" then
-		updateApiBanner()
+		local bannerSig = (avgInt or -1) .. ":" .. (Metrics.maxFps and math.floor(Metrics.maxFps + 0.5) or -1)
+			.. ":" .. (CFG.Enabled and "1" or "0") .. ":" .. tostring(CFG.TargetFps)
+			.. ":" .. tostring(State.pacingCap or 0) .. ":" .. (CFG.VsyncHeadroom and "1" or "0")
+			.. ":" .. State.activeMethod .. ":" .. CFG.Lang .. ":" .. ((os.clock() - State.capAppliedAt) > 2.5 and "1" or "0")
+		if bannerSig ~= State.lastBannerSig then
+			State.lastBannerSig = bannerSig
+			updateApiBanner()
+		end
 		setTxt(UI.tileCurFps, curInt and tostring(curInt) or "--", fCol)
 		setTxt(UI.tileAvgFps, avgInt and tostring(avgInt) or "--", hasFps and fpsColor(Metrics.avgFps) or C.Sub)
 		setTxt(UI.tileLow, lowInt and tostring(lowInt) or "--", (hasFps and Metrics.low1Fps) and fpsColor(Metrics.low1Fps) or C.Sub)
@@ -5328,32 +5488,32 @@ task.spawn(function()
 			pcall(setReplLag, 0)
 		end
 
-		-- Анти-фриз стабилизатор фреймпейсинга (выравнивает рваный FPS без скачков)
-		if CFG.SmoothPacing and CFG.Enabled and not State.afk3dOff and not State.scanning and not Bench.active and Metrics.avgFps ~= nil and Metrics.ringFilled >= 30 then
+		-- Анти-фриз стабилизатор фреймпейсинга (консервативный: 15с триггер, пол 60 FPS для ≥90, кулдаун 30–60с против осцилляции)
+		if CFG.SmoothPacing and CFG.Enabled and not State.afk3dOff and not State.scanning and not Bench.active and Metrics.avgFps ~= nil and Metrics.ringFilled >= MIN_LOW1_SAMPLES then
+			local nowP = os.clock()
 			local eff = Unlocker.effectiveTarget()
 			local userMax = (CFG.TargetFps == 0) and 240 or CFG.TargetFps
 			local activeGoal = (eff == 0) and 240 or eff
-			local unstable = (Metrics.avgFps < activeGoal * 0.80) or (Metrics.frameStdMs > 5.5 and Metrics.stutters >= 3)
+			local minFloor = (userMax >= 90) and 60 or 30
+			local severeDrop = (Metrics.avgFps < activeGoal * 0.72) or (Metrics.frameStdMs > 7.5 and Metrics.stutters >= 5)
 
-			if unstable then
+			if severeDrop then
 				State.pacingBadTime += step
 				State.pacingGoodTime = 0
-				if State.pacingBadTime >= 6.0 then
+				if State.pacingBadTime >= 15.0 and activeGoal > minFloor then
 					State.pacingBadTime = 0
 					local newTier = nil
+					-- Понижаем строго на 1 ближайшую ступень, не ниже minFloor
 					for i = #PACING_TIERS, 1, -1 do
 						local t = PACING_TIERS[i]
-						if t < activeGoal and t <= math.max(30, Metrics.avgFps + 8) then
+						if t < activeGoal and t >= minFloor then
 							newTier = t
 							break
 						end
 					end
-					if not newTier then
-						for i = #PACING_TIERS, 1, -1 do
-							if PACING_TIERS[i] < activeGoal then newTier = PACING_TIERS[i]; break end
-						end
-					end
 					if newTier and newTier ~= State.pacingCap then
+						local failedFast = (State.pacingLastStepUpAt > 0 and (nowP - State.pacingLastStepUpAt) < 20.0)
+						State.pacingCooldownUntil = nowP + (failedFast and 60.0 or 30.0)
 						State.pacingCap = newTier
 						Unlocker.apply()
 						if updateApiBanner then updateApiBanner() end
@@ -5362,10 +5522,10 @@ task.spawn(function()
 				end
 			else
 				State.pacingBadTime = math.max(0, State.pacingBadTime - step * 2)
-				if State.pacingCap ~= nil and State.pacingCap < userMax then
+				if State.pacingCap ~= nil and State.pacingCap < userMax and nowP >= State.pacingCooldownUntil then
 					if Metrics.avgFps >= State.pacingCap * 0.96 and Metrics.frameStdMs < 2.2 and Metrics.stutters == 0 then
 						State.pacingGoodTime += step
-						if State.pacingGoodTime >= 12.0 then
+						if State.pacingGoodTime >= 15.0 then
 							State.pacingGoodTime = 0
 							local nextUp = userMax
 							for i = 1, #PACING_TIERS do
@@ -5374,6 +5534,7 @@ task.spawn(function()
 									break
 								end
 							end
+							State.pacingLastStepUpAt = nowP
 							State.pacingCap = (nextUp >= userMax and CFG.TargetFps ~= 0) and nil or nextUp
 							Unlocker.apply()
 							if updateApiBanner then updateApiBanner() end

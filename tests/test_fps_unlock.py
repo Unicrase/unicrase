@@ -55,7 +55,7 @@ class UnlockerCore(unittest.TestCase):
         for feature in ("A/B БЕНЧМАРК", "ServerMinPlayers", "AdaptiveBoost", "afkMode", "Executor API",
                         "SmoothPacing", "AntiFreezeFlags", "Unlocker.effectiveTarget()"):
             self.assertIn(feature, MODULE)
-        self.assertIn("v2.2.0 Mobile", MODULE)
+        self.assertIn("v2.2.1 Mobile Audited", MODULE)
 
     def test_floating_fps_menu_can_be_hidden_without_stopping_features(self):
         set_menu = MODULE.split("setMenuOpen = function(open, silent)", 1)[1].split("UI.externalSetMenuOpen", 1)[0]
@@ -104,13 +104,17 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn("registerExports(_G)", MODULE)
         self.assertIn("registerExports(Env.memRoot)", MODULE)
 
-    def test_upstream_fps_refresh_has_vsync_and_msaa_controls(self):
-        self.assertIn("VsyncHeadroom = true", MODULE)
+    def test_audited_upstream_defaults_and_new_fps_controls(self):
+        self.assertIn("v2.2.1 Mobile Audited", MODULE)
+        self.assertIn("VsyncHeadroom = false", MODULE)
+        self.assertIn("NoMsaa = false", MODULE)
         self.assertIn("function Unlocker.scheduledCap()", MODULE)
-        self.assertIn("return target + 15", MODULE)
+        self.assertIn("target == 120", MODULE)
         self.assertIn('addBoostToggle("NoMsaa"', MODULE)
-        self.assertIn('FFlagMgr.set("FIntDebugForceMSAASamples", "1", "4")', MODULE)
+        self.assertIn('FFlagMgr.set("FIntDebugForceMSAASamples", "1")', MODULE)
         self.assertIn('FFlagMgr.reset("FIntDebugForceMSAASamples")', MODULE)
+        self.assertIn("UnicraseFPS_OrigFlags", MODULE)
+        self.assertIn("UnicraseFPS_OrigGfx", MODULE)
 
     def test_unload_returns_the_60fps_limit(self):
         stop = TEXT[TEXT.index("\nstop = function()"):TEXT.index("_G.TH_Stop = stop")]
