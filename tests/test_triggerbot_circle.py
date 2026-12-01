@@ -51,7 +51,7 @@ class FireCircleTriggerbot(unittest.TestCase):
         self.assertNotIn("ctx.SP.circle", det)
         self.assertIn("local onlyAim = AIMCFG.Enabled and AIMCFG.TbOnlyAim", det)
         self.assertIn("onlyAim and mdl ~= aimMdl", det)
-        self.assertIn("TB.detectNextAt = tick + 1 / 30", det)
+        self.assertIn("TB.detectNextAt = tick + 1 / 15", det)
         step = TEXT.split("function TB.step(now)", 1)[1].split("function TB.init(", 1)[0]
         self.assertNotIn("AIMCFG.Enabled", step, "Triggerbot must not depend on Aim being enabled")
         self.assertIn("TB.detectCached = mdl", det)

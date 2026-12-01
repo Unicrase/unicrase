@@ -73,6 +73,17 @@ class KeybindsMenu(unittest.TestCase):
         find_btn = TEXT.split("function TB.findButtonAt(", 1)[1].split("function TB.sendGui(", 1)[0]
         self.assertIn("sg == KB.gui", find_btn, "Triggerbot must ignore Keybinds buttons")
 
+    def test_keybinds_list_is_touch_scrollable_and_rebuild_resets_offset(self):
+        kb_build = TEXT.split("function KB.init(og)", 1)[1].split("function KB.stop()", 1)[0]
+        rebuild = TEXT.split("function KB.rebuildRows()", 1)[1].split("function KB.refresh()", 1)[0]
+        self.assertIn('CanvasSize = O(0, 128), Active = true', kb_build)
+        self.assertIn('setp(body, "CanvasPosition", V2(0, 0))', rebuild)
+
+    def test_mobile_target_scan_rates_are_bounded(self):
+        self.assertIn("TB.detectNextAt = tick + 1 / 15", TEXT)
+        self.assertIn("NX.pickNextAt = now + 0.05", TEXT)
+        self.assertIn("NX.pickNextAt = 0", TEXT)
+
     def test_catalog_and_add_remove_controls(self):
         kb_items = TEXT.split("KB.ITEMS = {", 1)[1].split("KB.BY_ID = {}", 1)[0]
         for item_id in ("Aim", "Trigger", "ESP", "RCS", "InstantAim", "TargetLock",

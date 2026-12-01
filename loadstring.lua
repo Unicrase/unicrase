@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.58: MOBILE AIM/TRIGGER PERFORMANCE + KEYBINDS SCROLL FIX — throttles expensive Aim target selection to 20 Hz while camera motion remains frame-based; Triggerbot target detection to 15 Hz; enables touch scrolling in the floating Keybinds list and resets its scroll offset after rebuilding rows. Real-device FPS profiling is still required.
 -- v4.7.57: Added searchable TeamService-based exclusions with independent Aim / Triggerbot / WH switches per team; settings are saved and re-applied on team changes.
 -- v4.7.54: Исправлены ложные цели на моделях окружения: фильтрация предков Map/Walls/Props/Buildings и более строгая проверка generic-tag моделей перед Aim/ESP.
 -- v4.7.53: В Players добавлены per-player флаги Aim / Triggerbot / WH (Auto/On/Off) и multi-select с массовым применением к выбранным игрокам.
@@ -125,7 +126,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.57" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.58" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -5571,6 +5572,8 @@ function TB.detectTarget()
 		return ctx.getTargetPart(mdl) ~= nil
 	end
 	local tick = os.clock()
+	-- Detection includes multi-pass raycasts and a model/part fallback scan; 15 Hz is enough
+	-- for trigger response while avoiding a full candidate scan on every other mobile frame.
 	if tick < (TB.detectNextAt or 0) then
 		local cached = TB.detectCached
 		if cached and TB.validModel(cached)
@@ -5581,7 +5584,7 @@ function TB.detectTarget()
 		end
 		return nil
 	end
-	TB.detectNextAt = tick + 1 / 30
+	TB.detectNextAt = tick + 1 / 15
 	local function finish(mdl)
 		TB.detectCached = mdl
 		return mdl
@@ -6203,6 +6206,9 @@ function KB.rebuildRows()
 	KB.clearRows()
 	local body = KB.body
 	if not (body and body.Parent) then return end
+	-- A rebuilt list can be shorter than its previous CanvasSize. Resetting avoids a blank
+	-- scrolled-to-bottom view after removing items or switching between edit/normal mode.
+	setp(body, "CanvasPosition", V2(0, 0))
 	local list = {}
 	if KB.editing then
 		for _, it in ipairs(KB.ITEMS) do table.insert(list, it) end
@@ -6450,7 +6456,7 @@ function KB.init(og)
 	local body = new("ScrollingFrame", {
 		Size = U(1, -12, 0, 128), Position = O(6, 32), BackgroundTransparency = 1,
 		BorderSizePixel = 0, ScrollBarThickness = 2, ScrollingDirection = Enum.ScrollingDirection.Y,
-		CanvasSize = O(0, 128), Active = false, ZIndex = 11,
+		CanvasSize = O(0, 128), Active = true, ZIndex = 11,
 	}, box)
 	new("UIListLayout", {Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder}, body)
 	new("UIPadding", {PaddingBottom = UDim.new(0, 10)}, body)
@@ -7616,7 +7622,7 @@ local function buildAim(page, api)
 
 	-- ===== v4.0: состояние новых функций (одна таблица NX - не плодим локальные переменные) =====
 	local NX = {
-		gen = 0, -- любое изменение очереди частей тела увеличивает счётчик и сбрасывает кэш выбора части
+		gen = 0, pickNextAt = 0, -- поколения настроек и ограничение дорогого сканирования Aim до 20 Гц
 		dynR = A.FovR, wantR = A.FovR, dynBack = false, wasDyn = false, refDist = nil, shownRef = nil, nearT = 0, nearD = nil, radT = 0,
 		an = {a = 0, s = 1, r = 0, x = 0, y = 0, lx = 0, ly = 0, col = C.On, glide = 0},
 		-- Наводка: сглаживание скорости поворота и сопротивление ручному уводу (Sticker)
@@ -9799,18 +9805,28 @@ local function buildAim(page, api)
 		end
 
 		local t0 = os.clock()
-		-- прошлая цель остаётся в currentTarget на время pickTarget — иначе Sticker/гистерезис никогда не работает
-		-- (цель обнулялась прямо перед выбором, и прицел дёргался между двумя близкими целями)
+		-- pickTarget может обходить все игроков/NPC и выполнять visibility raycasts. Камера всё ещё
+		-- обновляется каждый кадр, но expensive scan ограничен 20 Hz; потерянные/умершие цели
+		-- инвалидируются сразу, чтобы не задерживать отпускание камеры.
 		if not editing and isActive() and (not LP.Character or RIG.alive(LP.Character)) then
-			local okP, pt = pcall(pickTarget)
-			if okP then
-				currentTarget = pt
-			else
+			if currentTarget and (not currentTarget:IsDescendantOf(Workspace)
+				or not RIG.alive(humModel(currentTarget))) then
 				currentTarget = nil
-				if not pickWarned then pickWarned = true warn("[Enkaisy] pickTarget error: " .. tostring(pt)) end
+				NX.pickNextAt = 0
+			end
+			if now >= (NX.pickNextAt or 0) then
+				local okP, pt = pcall(pickTarget)
+				NX.pickNextAt = now + 0.05
+				if okP then
+					currentTarget = pt
+				else
+					currentTarget = nil
+					if not pickWarned then pickWarned = true warn("[Enkaisy] pickTarget error: " .. tostring(pt)) end
+				end
 			end
 		else
 			currentTarget = nil
+			NX.pickNextAt = 0
 			if LP.Character and not RIG.alive(LP.Character) then lockedModel = nil end
 		end
 		if NX.camHadTarget and not currentTarget then
@@ -10781,7 +10797,7 @@ function KB.buildUI(page, nextOrder, refreshers)
 			if b and b.Parent then
 				b.Visible = added
 				if KB.listening == item.id then
-					b.Text = item.label .. " key: [нажми клавишу… Esc — убрать]"
+					b.Text = item.label .. " key: [нажми клавишу… Esc/Backspace — убрать]"
 				else
 					local k = KB.getKey(item.id)
 					b.Text = item.label .. " key: " .. (k ~= "" and k or "— (только тач)")
