@@ -37,9 +37,9 @@ class FireCircleTriggerbot(unittest.TestCase):
     def test_detection_respects_aim_filters_and_releases_on_stop(self):
         det = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(now, lpAliveOverride)", 1)[0]
         self.assertIn("ViewportPointToRay", det)
-        self.assertIn("ctx.getTargetPart(mdl)", det)
+        self.assertIn("ctx.resolveTargetPart or ctx.getTargetPart", det)
         self.assertIn("ctx.eachTarget", det)
-        self.assertIn("ctx.isVisible(mdl, part)", det)
+        self.assertIn("ctx.isVisible(scanModel, scanPart)", det)
         stop_fn = TEXT.split("function TB.stop()", 1)[1].split("-- ===== Aim assist", 1)[0]
         self.assertIn("TB.release()", stop_fn)
         self.assertIn("TB.pad:Destroy()", stop_fn)

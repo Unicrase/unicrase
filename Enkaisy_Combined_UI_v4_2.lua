@@ -1,4 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
+-- v4.7.62: TRIGGER RADIUS FALLBACK OPTIMIZATION — reuses the existing eachTarget policy pass and resolved-part routine, reuses one dedupe table per scan, hoists per-part closures, and compares squared screen/world distances; exact radius, part, lead and Wall Check decisions remain unchanged.
 -- v4.7.61: RENDER-LOOP CPU REDUCTION — reuses the per-frame local-character alive result in Aim/Triggerbot, removes the per-frame focused-textbox closure and cached-target policy/rig rescans; full trigger eligibility remains on the 25 Hz scan and dead/shield checks stay immediate.
 -- v4.7.60: Triggerbot target detection raised to 25 Hz as requested; all existing hitbox, radius, visibility and fire logic is unchanged.
 -- v4.7.59: SAFE HOT-PATH ALLOCATION REDUCTION — RIG health/player/tag resolution reuses fixed key/container lists instead of allocating temporary tables; repeated GetPlayerFromCharacter calls and CollectionService lookups are eliminated without changing lookup order. Health, model and tag matching plus all render/scan behavior remain intact.
@@ -129,7 +130,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.61" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.62" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -5682,36 +5683,45 @@ function TB.detectTarget()
 	-- Допуск вокруг прицела: проверяем разрешённые зоны тела (TbHitbox) + кастомные риги + опциональное упреждение (TbLeadCheck)
 	local rad = AIMCFG.TbRadius
 	if rad > 0 then
-		local found, bestD = nil, rad
+		local found, bestD2 = nil, rad * rad
 		local camPos = cam.CFrame.Position
+		local maxDist2 = maxDist * maxDist
+		local aimX, aimY = ctx.SP.aim.X, ctx.SP.aim.Y
+		local seenParts = {}
+		local resolveTargetPart = ctx.resolveTargetPart or ctx.getTargetPart
+		local scanModel, scanPart
+		local function checkPos(worldPos)
+			local sp, vis = cam:WorldToViewportPoint(worldPos)
+			if not vis then return end
+			local dx, dy = sp.X - aimX, sp.Y - aimY
+			local screenD2 = dx * dx + dy * dy
+			if screenD2 <= bestD2 and ((not AIMCFG.WallCheck) or ctx.isVisible(scanModel, scanPart)) then
+				bestD2, found = screenD2, scanModel
+			end
+		end
+		local function checkPart(part)
+			if not (part and part:IsA("BasePart") and part:IsDescendantOf(Workspace)) or seenParts[part] then return end
+			seenParts[part] = true
+			if not TB.partAllowed(part) then return end
+			scanPart = part
+			checkPos(part.Position)
+			if AIMCFG.TbLeadCheck and ctx.getAimLead then
+				local okL, lpPos = pcall(ctx.getAimLead, part)
+				if okL and typeof(lpPos) == "Vector3" then checkPos(lpPos) end
+			end
+		end
 		ctx.eachTarget(function(mdl)
-			if not TB.modelAllowed(ctx, mdl) then return end
-			if AIMCFG.TbSkipShield and mdl:FindFirstChildOfClass("ForceField") ~= nil then return end
+			-- eachTarget(TargetTrigger) has already applied player/NPC, team, friend, name and rig-shape filters.
+			-- Keep alive/shield checks here, but don't repeat that full policy traversal for this same candidate.
+			table.clear(seenParts)
+			if not TB.validModel(mdl) then return end
 			if onlyAim and mdl ~= aimMdl then return end
 			if onlyLocked and mdl ~= lockedMdl then return end
-			local mainPart = ctx.getTargetPart(mdl)
+			scanModel = mdl
+			local mainPart = resolveTargetPart(mdl)
 			if not (mainPart and mainPart:IsDescendantOf(Workspace)) then return end
-			if (mainPart.Position - camPos).Magnitude > maxDist then return end
-			local seenParts = {}
-			local function checkPart(part)
-				if not (part and part:IsA("BasePart") and part:IsDescendantOf(Workspace)) or seenParts[part] then return end
-				seenParts[part] = true
-				if not TB.partAllowed(part) then return end
-				local function checkPos(worldPos)
-					local sp, vis = cam:WorldToViewportPoint(worldPos)
-					if not vis then return end
-					local p2 = V2(sp.X, sp.Y)
-					local sd = (p2 - ctx.SP.aim).Magnitude
-					if sd <= bestD and ((not AIMCFG.WallCheck) or ctx.isVisible(mdl, part)) then
-						bestD, found = sd, mdl
-					end
-				end
-				checkPos(part.Position)
-				if AIMCFG.TbLeadCheck and ctx.getAimLead then
-					local okL, lpPos = pcall(ctx.getAimLead, part)
-					if okL and typeof(lpPos) == "Vector3" then checkPos(lpPos) end
-				end
-			end
+			local mainOffset = mainPart.Position - camPos
+			if mainOffset:Dot(mainOffset) > maxDist2 then return end
 			checkPart(mainPart)
 			checkPart(RIG.head(mdl))
 			checkPart(RIG.body(mdl))
@@ -9980,6 +9990,7 @@ local function buildAim(page, api)
 		local ok, err = pcall(function()
 			TB.init({
 				og = og, SP = SP, getTargetPart = function(model) return getTargetPart(model, "Trigger") end,
+				resolveTargetPart = function(model) return NX.resolve(model) end,
 				eachTarget = function(fn) eachTarget(fn, "TargetTrigger") end,
 				isVisible = isVisible, humModel = humModel, rayParams = rayParams,
 				playerGui = LP:WaitForChild("PlayerGui"),

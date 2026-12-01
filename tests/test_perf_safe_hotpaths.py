@@ -30,6 +30,20 @@ class SafeHotPathOptimization(unittest.TestCase):
         character_like = TEXT.split("function RIG.characterLike(m)", 1)[1].split("function RIG.alive(m)", 1)[0]
         self.assertIn("ipairs(RIG.EXPLICIT_ENTITY_TAGS)", character_like)
 
+    def test_trigger_radius_uses_existing_filters_and_exact_squared_radius(self):
+        detect = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(", 1)[0]
+        fallback = detect.split("local rad = AIMCFG.TbRadius", 1)[1].split("if found then return finish(found) end", 1)[0]
+        self.assertIn("ctx.eachTarget(function(mdl)", fallback)
+        self.assertIn("if not TB.validModel(mdl) then return end", fallback)
+        self.assertIn("local resolveTargetPart = ctx.resolveTargetPart or ctx.getTargetPart", fallback)
+        self.assertIn("resolveTargetPart = function(model) return NX.resolve(model) end", TEXT)
+        self.assertIn("local screenD2 = dx * dx + dy * dy", fallback)
+        self.assertIn("local found, bestD2 = nil, rad * rad", fallback)
+        self.assertIn("table.clear(seenParts)", fallback)
+        self.assertNotIn("local seenParts = {}", fallback.split("ctx.eachTarget(function(mdl)", 1)[1])
+        self.assertIn("local function checkPart(part)", fallback)
+        self.assertIn("local function checkPos(worldPos)", fallback)
+
     def test_trigger_render_cache_avoids_repeating_full_policy_scan(self):
         detect = TEXT.split("function TB.detectTarget()", 1)[1].split("function TB.step(", 1)[0]
         cached_path = detect.split("if tick < (TB.detectNextAt or 0) then", 1)[1].split("TB.detectNextAt = tick + 1 / 25", 1)[0]
