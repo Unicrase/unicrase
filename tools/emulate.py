@@ -320,7 +320,16 @@ v3mt = {
     end,
 }
 Vector3 = { new = function(x, y, z) return setmetatable(mk("Vector3", {X = x or 0, Y = y or 0, Z = z or 0}), v3mt) end }
-CFrame = { new = function() return mk("CFrame", {}) end, Angle = function() return mk("CFrame", {}) end }
+CFrame = {
+    new = function(pos) return mk("CFrame", {Position = pos or Vector3.new(0, 0, 0), LookVector = Vector3.new(0, 0, -1),
+        RightVector = Vector3.new(1, 0, 0), UpVector = Vector3.new(0, 1, 0)}) end,
+    lookAt = function(pos, target)
+        local look = target - pos
+        if look.Magnitude > 0 then look = look.Unit else look = Vector3.new(0, 0, -1) end
+        return mk("CFrame", {Position = pos, LookVector = look, RightVector = Vector3.new(1, 0, 0), UpVector = Vector3.new(0, 1, 0)})
+    end,
+    Angle = function() return mk("CFrame", {}) end
+}
 Rect = { new = function() return mk("Rect", {}) end }
 NumberRange = { new = function(a, b) return mk("NumberRange", {Min = a, Max = b or a}) end }
 NumberSequence = { new = function(...) return mk("NumberSequence", {}) end }
