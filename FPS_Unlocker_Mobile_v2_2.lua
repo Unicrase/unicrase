@@ -1,5 +1,5 @@
--- UNICRASE FPS — Maximum FPS & Ultra-Smooth Anti-Freeze (v2.2.1 Mobile Audited)
--- Лёгкий, 100% честный и обратимый FPS Unlocker + Анти-фриз + Оптимизатор графики + Мониторинг сети + A/B Бенчмарк для Android / iOS
+-- UNICRASE PING OPTIMIZER — network-only edition based on v2.2.1 Mobile Audited
+-- Сетевые метрики, настройки задержки и поиск сервера с минимальным доступным ping; без FPS unlock и графических изменений.
 -- Запуск: loadstring(game:HttpGet("..."))()
 
 if not game:IsLoaded() then
@@ -11,7 +11,8 @@ do
 	local stopFn = (okG and type(genv) == "table" and type(genv.UnicraseFPS_Stop) == "function" and genv.UnicraseFPS_Stop)
 		or (type(_G.UnicraseFPS_Stop) == "function" and _G.UnicraseFPS_Stop)
 		or nil
-	if stopFn then pcall(stopFn, false) end
+	-- Ensure previous FPS/graphics settings are restored before starting the ping-only utility.
+	if stopFn then pcall(stopFn, true) end
 end
 
 local Players = game:GetService("Players")
@@ -132,8 +133,8 @@ end
 -- ============================================================================
 local L = {
 	ru = {
-		title = "UNICRASE FPS",
-		subtitle = "Max FPS · Ultra Low Latency",
+		title = "ОПТИМИЗАЦИЯ ПИНГА",
+		subtitle = "Сеть · Пинг · Подбор сервера",
 		tabFps = "FPS",
 		tabNet = "Сеть",
 		tabBoost = "Графика",
@@ -306,8 +307,8 @@ local L = {
 		no = "Нет",
 	},
 	en = {
-		title = "UNICRASE FPS",
-		subtitle = "Max FPS · Ultra Low Latency",
+		title = "PING OPTIMIZER",
+		subtitle = "Network · Live ping · Server finder",
 		tabFps = "FPS",
 		tabNet = "Network",
 		tabBoost = "Graphics",
@@ -815,7 +816,7 @@ local HINTS = {
 -- Конфигурация и полная память (файл + резервная память сессии + 3 профиля)
 -- ============================================================================
 local CONFIG_FILE = "unicrase_fps_mobile_v21.json"
-local SCRIPT_URL = "https://raw.githubusercontent.com/Unicrase/Unicrasen/arena/ab5d9b6a-unicrasen/loadstring.lua.txt"
+local SCRIPT_URL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
 
 local DEFAULT_CFG = {
 	Enabled = true,
@@ -999,13 +1000,27 @@ end
 
 loadConfig()
 
+-- This build intentionally retains only network/ping tools. Ignore old saved FPS and graphics toggles.
+CFG.Enabled, CFG.TargetFps, CFG.VsyncHeadroom = false, 60, false
+CFG.NetEnabled, CFG.NetZeroReplicationLag = true, true
+CFG.SmoothPacing, CFG.AdaptiveBoost, CFG.Preset = false, false, "off"
+CFG.FrmLevel, CFG.NoShadows, CFG.NoPostFx, CFG.LowLighting = 0, false, false, false
+CFG.NoGrassWater, CFG.NoParticles, CFG.SimpleMaterials, CFG.NoTextures = false, false, false, false
+CFG.HideAccessories, CFG.NoDynamicLights, CFG.LowRenderQuality = false, false, false
+CFG.NoMsaa, CFG.AntiFreezeFlags = false, false
+CFG.ShowHud = false
+CFG.NetAntiTelemetry = false -- telemetry flags do not improve server ping
+CFG.AutoExecOnHop = false -- never queue upstream's full FPS Unlocker after a server hop
+CFG.MenuOpen = true
+CFG.LastTab = "net"
+
 -- ============================================================================
 -- Общее состояние и менеджер FFlags (с точным откатом)
 -- ============================================================================
 local State = {
 	alive = true,
 	menuOpen = CFG.MenuOpen,
-	activeTab = CFG.LastTab,
+	activeTab = "net",
 	afk3dOff = false,
 	workingUncapped = nil,
 	activeMethod = "none",
@@ -3314,7 +3329,7 @@ local function makePage(id)
 end
 
 local function selectTab(id, silent)
-	if not UI.pages[id] then id = "fps" end
+	if not UI.pages[id] then id = "net" end
 	State.activeTab = id
 	CFG.LastTab = id
 	if not silent then saveConfig() end
@@ -3503,15 +3518,12 @@ do
 	}, tabBar)
 
 	local tabDefs = {
-		{id = "fps", key = "tabFps", order = 1},
-		{id = "net", key = "tabNet", order = 2},
-		{id = "boost", key = "tabBoost", order = 3},
-		{id = "hud", key = "tabHud", order = 4},
+		{id = "net", key = "tabNet", order = 1},
 	}
 	for i = 1, #tabDefs do
 		local td = tabDefs[i]
 		local b = mk("TextButton", {
-			Size = UDim2.new(0.25, -3, 1, 0),
+			Size = UDim2.new(1, -8, 1, 0),
 			BackgroundColor3 = (td.id == State.activeTab) and C.Accent or C.Side,
 			BackgroundTransparency = (td.id == State.activeTab) and 0 or 1,
 			Font = FONT_MED,
@@ -4382,7 +4394,7 @@ local function buildNetTab()
 				TextSize = 11,
 				TextXAlignment = Enum.TextXAlignment.Left,
 				TextColor3 = pingColor(srv.ping),
-				Text = string.format("#%d · API ~%dms · %d FPS · %d/%d", i, srv.ping, srv.fps, srv.playing, srv.maxPlayers),
+				Text = string.format("#%d · API ~%dms · %d/%d игроков", i, srv.ping, srv.playing, srv.maxPlayers),
 				ZIndex = 25,
 			}, item)
 
@@ -4454,8 +4466,7 @@ local function buildNetTab()
 	end
 
 	addNetToggle("NetPacketDrain", "netPacketDrain", "netPacketDrainDesc", 7)
-	addNetToggle("NetAntiTelemetry", "netAntiTelem", "netAntiTelemDesc", 8)
-	addNetToggle("NetZeroReplicationLag", "netZeroLag", "netZeroLagDesc", 9)
+		addNetToggle("NetZeroReplicationLag", "netZeroLag", "netZeroLagDesc", 9)
 
 	-- Честная пояснительная карточка ограничений
 	local noteCard = mk("Frame", {
@@ -5156,10 +5167,8 @@ local function buildHudTab()
 	end)
 end
 
-buildFpsTab()
+-- This network-only build creates no FPS unlocker, graphics optimizer or FPS HUD pages.
 buildNetTab()
-buildBoostTab()
-buildHudTab()
 
 -- ============================================================================
 -- Управление окном, сменой языка, внешний контроллер и полная очистка ресурсов
@@ -5260,9 +5269,8 @@ stopAll = function(restoreVisuals)
 	table.clear(State.conns)
 
 	if restoreVisuals ~= false then
-		Unlocker.restore()
+		-- This network-only build must never alter or reset the user's FPS cap or graphics.
 		NetOpt.restore()
-		Boost.restoreAll()
 		FFlagMgr.resetAll()
 	else
 		if queueHbConn then queueHbConn:Disconnect(); queueHbConn = nil end
@@ -5275,6 +5283,7 @@ stopAll = function(restoreVisuals)
 		if tbl.UnicraseFPS_Stop == stopAll then tbl.UnicraseFPS_Stop = nil end
 		if tbl.UnicraseFPS_SetMenuOpen == UI.externalSetMenuOpen then tbl.UnicraseFPS_SetMenuOpen = nil end
 		if tbl.UnicraseFPS_IsMenuOpen == UI.externalIsMenuOpen then tbl.UnicraseFPS_IsMenuOpen = nil end
+		if tbl.UnicraseFPS_Mode == "ping-only" then tbl.UnicraseFPS_Mode = nil end
 	end
 	clearExports(_G)
 	if Env.memRoot ~= _G then clearExports(Env.memRoot) end
@@ -5286,6 +5295,7 @@ local function registerExports(tbl)
 	tbl.UnicraseFPS_Stop = stopAll
 	tbl.UnicraseFPS_SetMenuOpen = UI.externalSetMenuOpen
 	tbl.UnicraseFPS_IsMenuOpen = UI.externalIsMenuOpen
+	tbl.UnicraseFPS_Mode = "ping-only"
 end
 registerExports(_G)
 if Env.memRoot ~= _G then registerExports(Env.memRoot) end
@@ -5578,17 +5588,8 @@ end)
 -- ============================================================================
 -- Запуск
 -- ============================================================================
-Unlocker.apply()
 NetOpt.apply()
-Boost.applyAll()
-if updateApiBanner then updateApiBanner() end
 if updateNetBanner then updateNetBanner() end
-if updateDiagCard then updateDiagCard() end
-if updateMemStatus then updateMemStatus() end
-selectTab(CFG.LastTab or "fps", true)
-if CFG.MenuOpen == false and not CFG.ShowHud and not C.HasMainTheme then
-	CFG.ShowHud = true
-	UI.hudPill.Visible = true
-	refreshAllControls()
-end
+selectTab("net", true)
+UI.hudPill.Visible = false
 setMenuOpen(CFG.MenuOpen ~= false, true)

@@ -1,5 +1,5 @@
 -- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.68: FPS UTILITY v2.2.1 AUDITED — обновлён мобильный FPS-модуль, сохранение исходных флагов и полностью скрываемый UI без остановки функций.
+-- v4.7.69: PING-ONLY OPTIMIZER — удалены активные FPS/графические страницы и применения; оставлены сетевые настройки и поиск серверов по пингу.
 -- v4.7.65: FULL FPS UTILITY INTEGRATION — добавлен отдельный FPS/Network/Graphics/HUD инструмент из Unicrase FPS с плавающей кнопкой; сворачивание окна оставляет выбранные функции работающими.
 -- v4.7.64: AIM CAMERA RELEASE — камера непрерывности применяется только при живой текущей цели; при потере/смерти цели Aim полностью отпускает камеру, не продолжая уводить её в фоне.
 -- v4.7.63: FPS QUICK MENU — плавающая кнопка FPS открывает полную страницу Performance; сворачивание меню сохраняет настройки и не сбрасывает применённый FPS cap.
@@ -134,7 +134,7 @@
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.68" -- версия сборки: показывается в меню и на экране ключа
+GLB.BUILD = "4.7.69" -- версия сборки: показывается в меню и на экране ключа
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -11146,14 +11146,14 @@ local function startMain()
 	local _, openStroke = logo(44, openBtn)
 	hoverable(openBtn, openStroke, {base = OUT.Window})
 	UIPlus.enhanceOpenBtn(openBtn)
-	GLB.FPSLaunchBtn = new("TextButton", {
-		Name = "FPSUtilityLauncher", Size = O(54, 40), AnchorPoint = V2(1, 0),
-		Position = U(1, -70, 0, 82), BackgroundColor3 = C.Acc, Text = "FPS", TextColor3 = C.AccTx,
+	GLB.PingLaunchBtn = new("TextButton", {
+		Name = "PingOptimizerLauncher", Size = O(54, 40), AnchorPoint = V2(1, 0),
+		Position = U(1, -70, 0, 82), BackgroundColor3 = C.Acc, Text = "PING", TextColor3 = C.AccTx,
 		FontFace = GB, TextSize = 12, AutoButtonColor = false, Visible = false, ZIndex = 10,
 	}, gui)
-	rr(GLB.FPSLaunchBtn, 12)
-	hoverable(GLB.FPSLaunchBtn, outline(GLB.FPSLaunchBtn))
-	GLB.floatScales[new("UIScale", {Scale = UICFG.UIScale}, GLB.FPSLaunchBtn)] = true
+	rr(GLB.PingLaunchBtn, 12)
+	hoverable(GLB.PingLaunchBtn, outline(GLB.PingLaunchBtn))
+	GLB.floatScales[new("UIScale", {Scale = UICFG.UIScale}, GLB.PingLaunchBtn)] = true
 
 	-- окно (CanvasGroup: Menu Transparency = GroupTransparency, плавное появление)
 	local panel = new("CanvasGroup", {
@@ -11390,7 +11390,7 @@ local function startMain()
 	local function setOpen(s)
 		isOpen = s
 		GLB.menuOpen = s and true or false
-		if GLB.FPSLaunchBtn then GLB.FPSLaunchBtn.Visible = not s end
+		if GLB.PingLaunchBtn then GLB.PingLaunchBtn.Visible = not s end
 		chrome.openGen = (chrome.openGen or 0) + 1
 		local myGen = chrome.openGen
 		if not s then saveNow() end -- сворачивание окна = сохранить сразу, не дожидаясь кадра ESP
@@ -11437,17 +11437,18 @@ local function startMain()
 		clampGui(openBtn)
 	end)
 
-	-- Полный мобильный FPS Utility из отдельного модуля: всё его меню можно скрыть,
-	-- а включённые FPS/графика/сеть продолжают работать и сохраняются самим модулем.
-	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
-	function GLB.openFPSUtility()
+	-- Сетевой оптимизатор: оставляет только инструменты пинга и выбора сервера.
+	GLB.PingUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
+	function GLB.openPingOptimizer()
 		local currentMenuController = _G.UnicraseFPS_SetMenuOpen
-		if type(currentMenuController) == "function" then
+		if type(currentMenuController) == "function" and _G.UnicraseFPS_Mode == "ping-only" then
 			local okVisible, isAlive = pcall(currentMenuController, true)
 			if okVisible and isAlive then
 				setOpen(false)
 				return true
 			end
+		elseif type(_G.UnicraseFPS_Stop) == "function" then
+			pcall(_G.UnicraseFPS_Stop, true)
 		end
 		if CFG.FpsUnlock then
 			CFG.FpsUnlock = false
@@ -11455,12 +11456,12 @@ local function startMain()
 			applyFps()
 			saveSoon()
 		end
-		local okSource, source = pcall(function() return game:HttpGet(GLB.FPSUtilityURL) end)
+		local okSource, source = pcall(function() return game:HttpGet(GLB.PingUtilityURL) end)
 		if not okSource or type(source) ~= "string" or #source < 50000 then
-			okSource, source = pcall(function() return HttpService:GetAsync(GLB.FPSUtilityURL) end)
+			okSource, source = pcall(function() return HttpService:GetAsync(GLB.PingUtilityURL) end)
 		end
 		if not okSource or type(source) ~= "string" or #source < 50000 then
-			UIPlus.toast("FPS Utility", "Не удалось загрузить полный FPS Unlocker", "info")
+			UIPlus.toast("Ping Optimizer", "Не удалось загрузить оптимизатор пинга", "info")
 			return false
 		end
 		local compiler
@@ -11469,12 +11470,12 @@ local function startMain()
 			pcall(function() compiler = getfenv().loadstring end)
 		end
 		if type(compiler) ~= "function" then
-			UIPlus.toast("FPS Utility", "В этом окружении недоступен loadstring", "info")
+			UIPlus.toast("Ping Optimizer", "В этом окружении недоступен loadstring", "info")
 			return false
 		end
 		local okCompile, chunk = pcall(compiler, source)
 		if not okCompile or type(chunk) ~= "function" then
-			UIPlus.toast("FPS Utility", "Не удалось скомпилировать FPS Utility", "info")
+			UIPlus.toast("Ping Optimizer", "Не удалось скомпилировать оптимизатор пинга", "info")
 			return false
 		end
 		local previousFpsTheme = _G.UnicraseFPS_MainTheme
@@ -11489,7 +11490,7 @@ local function startMain()
 		local okRun, runErr = pcall(chunk)
 		_G.UnicraseFPS_MainTheme = previousFpsTheme
 		if not okRun then
-			UIPlus.toast("FPS Utility", "Ошибка запуска FPS Utility: " .. tostring(runErr):sub(1, 90), "info")
+			UIPlus.toast("Ping Optimizer", "Ошибка запуска: " .. tostring(runErr):sub(1, 90), "info")
 			return false
 		end
 		local startedMenuController = _G.UnicraseFPS_SetMenuOpen
@@ -12155,10 +12156,10 @@ local function startMain()
 		{"FPS / ping", "ShowStats", function() statsCard.Visible = CFG.ShowStats end},
 	}
 	makeChips(chipGrid(pv2, 1), perfChips)
-	on(button(pv2, "Открыть полное FPS-меню", {
+	on(button(pv2, "Открыть оптимизатор пинга", {
 		Size = U(1, 0, 0, 42), LayoutOrder = 2,
 	}, {primary = true}).Activated, function()
-		GLB.openFPSUtility()
+		GLB.openPingOptimizer()
 	end)
 	-- частота обновления ESP (подписи, HP-бары, ранги): чем ниже, тем меньше нагрузка на слабых телефонах
 	local HZ_STEPS = {60, 30, 20, 10}
@@ -12389,20 +12390,20 @@ local function startMain()
 			fmt, step)
 		table.insert(repaints, paint)
 	end
-	sectionLabel(pa, "FPS UNLOCKER MENU", nextA())
-	on(button(pa, "Открыть меню FPS Unlocker", {
+	sectionLabel(pa, "PING OPTIMIZER / ОПТИМИЗАЦИЯ ПИНГА", nextA())
+	on(button(pa, "Открыть оптимизатор пинга", {
 		Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
 	}, {primary = true}).Activated, function()
-		GLB.openFPSUtility()
+		GLB.openPingOptimizer()
 	end)
-	on(button(pa, "Скрыть всё меню FPS", {
+	on(button(pa, "Скрыть панель пинга", {
 		Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
 	}).Activated, function()
 		local hideMenu = _G.UnicraseFPS_SetMenuOpen
 		if type(hideMenu) == "function" and hideMenu(false) then
-			UIPlus.toast("FPS Unlocker", "Весь интерфейс скрыт; включённые функции продолжают работать", "on")
+			UIPlus.toast("Оптимизатор пинга", "Панель скрыта; выбранные сетевые параметры продолжают работать", "on")
 		else
-			UIPlus.toast("FPS Unlocker", "FPS Utility ещё не запущен", "info")
+			UIPlus.toast("Оптимизатор пинга", "Сначала открой панель сетевых настроек", "info")
 		end
 	end)
 	sectionLabel(pa, "WINDOW", nextA())
@@ -12901,8 +12902,8 @@ local function startMain()
 
 	-- ===== События =====
 	movable(openBtn, openBtn, function() show("Visual"); setOpen(true) end, function() clampGui(openBtn) end)
-	movable(GLB.FPSLaunchBtn, GLB.FPSLaunchBtn, function() GLB.openFPSUtility() end,
-		function() clampGui(GLB.FPSLaunchBtn) end)
+	movable(GLB.PingLaunchBtn, GLB.PingLaunchBtn, function() GLB.openPingOptimizer() end,
+		function() clampGui(GLB.PingLaunchBtn) end)
 	movable(titleBar, panel, nil, commitPanel, function() return not chrome.maximized end)
 	on(chrome.min.Activated, function() setOpen(false); saveNow() end)
 	on(LP:GetPropertyChangedSignal("Team"), function()
@@ -13136,7 +13137,7 @@ stop = function()
 	statusFn = nil
 	GLB.aimRefresh = nil
 	GLB.hud = nil
-	-- Выгружаем интегрированный FPS Utility целиком: его Stop вернёт сохранённые FFlags/графику.
+	-- Выгружаем сетевой оптимизатор целиком: Stop возвращает его сетевые параметры и FFlags.
 	local utilityStopped = false
 	if type(_G.UnicraseFPS_Stop) == "function" then
 		utilityStopped = pcall(_G.UnicraseFPS_Stop, true)

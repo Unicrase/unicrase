@@ -42,22 +42,42 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn('GLB.FpsMethod = want, (CFG.FpsUnlock and ((okSet or okFlag) and (fpsSetterName or "FFlag") or "none") or "off")',
                       apply, "статус показывает способ или none")
 
-    def test_full_utility_is_integrated_as_a_lazy_loaded_menu(self):
-        self.assertIn('button(pv2, "Открыть полное FPS-меню"', TEXT)
-        self.assertIn('Name = "FPSUtilityLauncher"', TEXT)
-        self.assertIn('GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"', TEXT)
+    def test_ping_optimizer_is_integrated_as_a_lazy_loaded_menu(self):
+        self.assertIn('button(pv2, "Открыть оптимизатор пинга"', TEXT)
+        self.assertIn('Name = "PingOptimizerLauncher"', TEXT)
+        self.assertIn('GLB.PingUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"', TEXT)
         self.assertIn("local okRun, runErr = pcall(chunk)", TEXT)
         self.assertIn("local function setReplLag(val)", MODULE)
+        self.assertIn("Сеть · Пинг · Подбор сервера", MODULE)
 
-    def test_reference_module_contains_all_requested_tabs(self):
-        for fn in ("buildFpsTab", "buildNetTab", "buildBoostTab", "buildHudTab"):
-            self.assertIn("local function " + fn, MODULE)
-        for feature in ("A/B БЕНЧМАРК", "ServerMinPlayers", "AdaptiveBoost", "afkMode", "Executor API",
-                        "SmoothPacing", "AntiFreezeFlags", "Unlocker.effectiveTarget()"):
-            self.assertIn(feature, MODULE)
-        self.assertIn("v2.2.1 Mobile Audited", MODULE)
+    def test_only_network_page_is_built_and_started(self):
+        self.assertIn('local tabDefs = {\n\t\t{id = "net", key = "tabNet", order = 1},\n\t}', MODULE)
+        self.assertIn("-- This network-only build creates no FPS unlocker, graphics optimizer or FPS HUD pages.\nbuildNetTab()", MODULE)
+        startup = MODULE.split("-- Запуск\n", 1)[1]
+        self.assertIn("NetOpt.apply()", startup)
+        self.assertIn('selectTab("net", true)', startup)
+        self.assertNotIn("Unlocker.apply()", startup)
+        self.assertNotIn("Boost.applyAll()", startup)
+        self.assertNotIn("buildFpsTab()", startup)
+        self.assertNotIn("buildBoostTab()", startup)
+        self.assertNotIn("buildHudTab()", startup)
+        self.assertIn('CFG.Enabled, CFG.TargetFps, CFG.VsyncHeadroom = false, 60, false', MODULE)
+        self.assertIn('CFG.NoMsaa, CFG.AntiFreezeFlags = false, false', MODULE)
+        self.assertIn('CFG.AutoExecOnHop = false', MODULE)
+        self.assertIn('local SCRIPT_URL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"', MODULE)
 
-    def test_floating_fps_menu_can_be_hidden_without_stopping_features(self):
+    def test_network_panel_keeps_ping_metrics_and_nearest_server_tools_only(self):
+        net_page = MODULE.split("local function buildNetTab()", 1)[1].split("local function buildBoostTab()", 1)[0]
+        self.assertIn("UI.netTilePing", net_page)
+        self.assertIn("NetOpt.scanBestServers", net_page)
+        self.assertIn("NetOpt.joinServer", net_page)
+        self.assertIn('addNetToggle("NetPacketDrain"', net_page)
+        self.assertIn('addNetToggle("NetZeroReplicationLag"', net_page)
+        self.assertNotIn('addNetToggle("NetAntiTelemetry"', net_page)
+        self.assertIn("local function setReplLag(val)", MODULE)
+        self.assertIn("NetOpt.restore()", MODULE)
+
+    def test_ping_panel_can_be_hidden_without_stopping_network_optimization(self):
         set_menu = MODULE.split("setMenuOpen = function(open, silent)", 1)[1].split("UI.externalSetMenuOpen", 1)[0]
         self.assertIn("if UI.mainWin then UI.mainWin.Visible = isOpen end", set_menu)
         self.assertIn("if not silent then saveConfig() end", set_menu)
@@ -72,15 +92,15 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn("while State.alive do", MODULE)
         self.assertIn("elseif setMenuOpen then setMenuOpen(not State.menuOpen)", MODULE)
 
-    def test_floating_button_exposes_fps_launcher_and_restores_main_menu(self):
-        self.assertIn("if GLB.FPSLaunchBtn then GLB.FPSLaunchBtn.Visible = not s end", TEXT)
+    def test_floating_button_exposes_ping_launcher_and_restores_main_menu(self):
+        self.assertIn("if GLB.PingLaunchBtn then GLB.PingLaunchBtn.Visible = not s end", TEXT)
         self.assertIn("movable(openBtn, openBtn, function() show(\"Visual\"); setOpen(true) end", TEXT)
-        self.assertIn("movable(GLB.FPSLaunchBtn, GLB.FPSLaunchBtn, function() GLB.openFPSUtility() end", TEXT)
+        self.assertIn("movable(GLB.PingLaunchBtn, GLB.PingLaunchBtn, function() GLB.openPingOptimizer() end", TEXT)
 
-    def test_appearance_can_hide_all_fps_ui_without_stopping_features(self):
-        appearance_fps = TEXT.split('sectionLabel(pa, "FPS UNLOCKER MENU"', 1)[1].split('sectionLabel(pa, "WINDOW"', 1)[0]
-        self.assertIn('button(pa, "Открыть меню FPS Unlocker"', appearance_fps)
-        self.assertIn('button(pa, "Скрыть всё меню FPS"', appearance_fps)
+    def test_appearance_can_hide_ping_panel_without_stopping_network(self):
+        appearance_fps = TEXT.split('sectionLabel(pa, "PING OPTIMIZER / ОПТИМИЗАЦИЯ ПИНГА"', 1)[1].split('sectionLabel(pa, "WINDOW"', 1)[0]
+        self.assertIn('button(pa, "Открыть оптимизатор пинга"', appearance_fps)
+        self.assertIn('button(pa, "Скрыть панель пинга"', appearance_fps)
         self.assertIn("hideMenu(false)", appearance_fps)
         self.assertNotIn("UnicraseFPS_Stop", appearance_fps)
         exported_control = MODULE.split("UI.externalSetMenuOpen = function(open)", 1)[1].split("UI.externalIsMenuOpen", 1)[0]
@@ -91,11 +111,12 @@ class UnlockerCore(unittest.TestCase):
         self.assertNotIn("State.alive = false", exported_control)
         self.assertIn("while State.alive do", MODULE)
 
-    def test_open_button_restores_hidden_fps_ui_without_reloading_module(self):
-        open_utility = TEXT.split("function GLB.openFPSUtility()", 1)[1].split("-- Плоский список папок", 1)[0]
-        self.assertIn("_G.UnicraseFPS_SetMenuOpen", open_utility)
+    def test_open_button_reuses_only_ping_module_and_replaces_old_fps_module(self):
+        open_utility = TEXT.split("function GLB.openPingOptimizer()", 1)[1].split("-- Плоский список папок", 1)[0]
+        self.assertIn('_G.UnicraseFPS_Mode == "ping-only"', open_utility)
         self.assertIn("pcall(currentMenuController, true)", open_utility)
-        self.assertLess(open_utility.index("pcall(currentMenuController, true)"), open_utility.index("local okSource, source"))
+        self.assertIn("pcall(_G.UnicraseFPS_Stop, true)", open_utility)
+        self.assertLess(open_utility.index("local okSource, source"), len(open_utility))
 
     def test_fps_menu_inherits_main_menu_palette(self):
         self.assertIn("_G.UnicraseFPS_MainTheme = {", TEXT)
@@ -104,17 +125,19 @@ class UnlockerCore(unittest.TestCase):
         self.assertIn("registerExports(_G)", MODULE)
         self.assertIn("registerExports(Env.memRoot)", MODULE)
 
-    def test_audited_upstream_defaults_and_new_fps_controls(self):
+    def test_replacing_old_fps_module_restores_old_settings(self):
         self.assertIn("v2.2.1 Mobile Audited", MODULE)
-        self.assertIn("VsyncHeadroom = false", MODULE)
-        self.assertIn("NoMsaa = false", MODULE)
-        self.assertIn("function Unlocker.scheduledCap()", MODULE)
-        self.assertIn("target == 120", MODULE)
-        self.assertIn('addBoostToggle("NoMsaa"', MODULE)
-        self.assertIn('FFlagMgr.set("FIntDebugForceMSAASamples", "1")', MODULE)
-        self.assertIn('FFlagMgr.reset("FIntDebugForceMSAASamples")', MODULE)
-        self.assertIn("UnicraseFPS_OrigFlags", MODULE)
-        self.assertIn("UnicraseFPS_OrigGfx", MODULE)
+        self.assertIn("if stopFn then pcall(stopFn, true) end", MODULE)
+        self.assertIn('tbl.UnicraseFPS_Mode = "ping-only"', MODULE)
+        self.assertIn('if tbl.UnicraseFPS_Mode == "ping-only" then tbl.UnicraseFPS_Mode = nil end', MODULE)
+
+    def test_stopping_ping_optimizer_does_not_touch_fps_cap_or_graphics(self):
+        stop = MODULE.split("stopAll = function(restoreVisuals)", 1)[1].split("local function registerExports", 1)[0]
+        restore = stop.split("if restoreVisuals ~= false then", 1)[1].split("else", 1)[0]
+        self.assertIn("NetOpt.restore()", restore)
+        self.assertNotIn("Unlocker.restore()", restore)
+        self.assertNotIn("Boost.restoreAll()", restore)
+        self.assertNotIn("setfpscap", restore)
 
     def test_unload_returns_the_60fps_limit(self):
         stop = TEXT[TEXT.index("\nstop = function()"):TEXT.index("_G.TH_Stop = stop")]
