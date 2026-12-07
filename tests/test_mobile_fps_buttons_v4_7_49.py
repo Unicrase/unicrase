@@ -25,7 +25,7 @@ class MobileControlsAfterAutomationRemoval(unittest.TestCase):
         self.assertNotIn("9999", CODE)
 
     def test_build_version_is_present(self):
-        self.assertRegex(TEXT, r'GLB\.BUILD\s*=\s*"4\.9\.0"')
+        self.assertRegex(TEXT, r'GLB\.BUILD\s*=\s*"4\.9\.1"')
 
 
 if __name__ == "__main__":

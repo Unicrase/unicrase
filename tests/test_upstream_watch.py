@@ -52,13 +52,20 @@ class WatchReport(unittest.TestCase):
         cache = ROOT / ".cache" / "Mini-API-Dump.json"
         if not cache.exists():
             self.skipTest("нет дампа API")
-        result = subprocess.run([sys.executable, str(TOOL)], capture_output=True, text=True)
         report = ROOT / "docs" / "UPSTREAM.md"
-        self.assertTrue(report.exists(), "отчёт должен создаваться")
-        text = report.read_text(encoding="utf-8")
-        self.assertIn("Наблюдение за изменениями Roblox", text)
-        # наш скрипт обязан быть совместим с текущим API
-        self.assertEqual(result.returncode, 0, "найдено несовместимое с Roblox:\n" + result.stdout)
+        previous = report.read_bytes() if report.exists() else None
+        try:
+            result = subprocess.run([sys.executable, str(TOOL)], capture_output=True, text=True)
+            self.assertTrue(report.exists(), "отчёт должен создаваться")
+            text = report.read_text(encoding="utf-8")
+            self.assertIn("Наблюдение за изменениями Roblox", text)
+            # наш скрипт обязан быть совместим с текущим API
+            self.assertEqual(result.returncode, 0, "найдено несовместимое с Roblox:\\n" + result.stdout)
+        finally:
+            if previous is not None:
+                report.write_bytes(previous)
+            elif report.exists():
+                report.unlink()
 
 
 if __name__ == "__main__":

@@ -1102,7 +1102,7 @@ def main():
         print("KEY SCREEN REMOVED: проверяется прямой запуск меню")
         for line in log:
             print("  ", line)
-        # 3) кадровый цикл: наводка, триггер, ESP, FOV — всё, что висит на RenderStepped
+        # 3) кадровый цикл: измерение кадров и локальные HUD/ESP обновления
         frames = L.eval("""
 function(n)
     local steps = {}
@@ -1124,13 +1124,13 @@ function(n)
 end""")
         res = frames(3)
         print("кадровый цикл (всё выключено):", "OK" if res == 0 else res)
-        # 4) включаем всё и гоняем цикл: наводка, триггер, ESP, FOV, RCS, предсказание
+        # 4) включаем только оставшиеся поддерживаемые компоненты и гоняем цикл
         on_all = L.eval("""
 function()
     return pcall(function()
         local A = AIMCFG
-        A.Enabled, A.Trigger, A.TargetLock, A.Multipoint = true, true, true, true
-        A.Hitbox, A.HitboxShow, A.HeadHitbox, A.Rcs, A.ShowFOV, A.DebugHUD = true, true, true, true, true, true
+        A.Enabled, A.TargetLock, A.Multipoint = true, true, true
+        A.Hitbox, A.HitboxShow, A.HeadHitbox, A.ShowFOV, A.DebugHUD = true, true, true, true, true
         local C2 = CFG
         C2.On, C2.ShowBox, C2.ShowName, C2.ShowDist, C2.ShowHealth = true, true, true, true, true
         C2.TeamColors = true

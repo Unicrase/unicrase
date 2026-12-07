@@ -26,13 +26,19 @@ class FpsCapUtility(unittest.TestCase):
                       "DFIntMaxProcessPacketsStepsPerCyclic", "NetPacketDrain"):
             self.assertNotIn(token, MODULE)
         cap_code = MODULE.split("function Unlocker.apply()", 1)[1].split("function Unlocker.restore()", 1)[0]
-        self.assertIn("Env.setfpscap", cap_code)
-        self.assertNotIn("Env.setfflag", cap_code)
+        self.assertIn("CapController.write(target)", cap_code)
+        self.assertNotIn("setfflag", MODULE)
+        self.assertNotIn("getfflag", MODULE)
+        self.assertNotIn("sethiddenproperty", MODULE)
+        self.assertNotIn("gethiddenproperty", MODULE)
+        self.assertNotIn("gethui", MODULE)
+        self.assertNotIn("FFlagMgr", MODULE)
 
     def test_restore_uses_captured_limit_or_safe_standard_cap(self):
         restore = MODULE.split("function Unlocker.restore()", 1)[1].split("-- ============", 1)[0]
-        self.assertIn("Unlocker.originalCap or 60", restore)
-        self.assertIn("Unlocker.originalCap = Unlocker.readCap()", MODULE)
+        self.assertIn("CapController.restore()", restore)
+        self.assertIn("local target = originalCap or 60", MODULE)
+        self.assertIn("local exact = originalCap ~= nil", MODULE)
 
     def test_config_profiles_and_ui_use_only_valid_targets(self):
         self.assertIn("CFG.TargetFps = normalizeFpsCap(CFG.TargetFps)", MODULE)

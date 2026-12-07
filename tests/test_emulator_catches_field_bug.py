@@ -10,6 +10,7 @@
 """
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -35,7 +36,7 @@ class EmulatorCatchesCustomField(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             broken_path = Path(tmp) / "broken.lua"
             broken_path.write_text(broken, encoding="utf-8")
-            out = subprocess.run(["python3", str(TOOL), str(broken_path)],
+            out = subprocess.run([sys.executable, str(TOOL), str(broken_path)],
                                  capture_output=True, text=True, timeout=180)
         text = out.stdout + out.stderr
         self.assertIn("style is not a valid member of TextLabel", text, text[-2000:])

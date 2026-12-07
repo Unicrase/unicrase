@@ -56,7 +56,7 @@ def ensure_module():
     if (INSTALL_PREFIX / "node_modules" / MODULE / "src" / "index.js").exists():
         return True
     if not shutil.which("npm"):
-        print("luau_check: npm не найден — проверка компилятором Luau пропущена")
+        print("luau_check: npm не найден — обязательную проверку компилятором Luau выполнить нельзя")
         return False
     print("luau_check: ставлю luau-web (одноразово)…")
     r = subprocess.run(["npm", "install", MODULE, "--prefix", str(INSTALL_PREFIX),
@@ -70,7 +70,7 @@ def ensure_module():
 def main():
     files = sys.argv[1:] or ["Enkaisy_Combined_UI_v4_2.lua"]
     if not ensure_module():
-        return 0  # нет сети/пакета — не валим сборку, но и не делаем вид, что проверили
+        return 2  # compilation is mandatory; unavailable tooling must fail the build
     script = pathlib.Path("/tmp/luau_check.mjs")
     script.write_text(JS % {"mod": str(INSTALL_PREFIX / "node_modules" / MODULE)}, encoding="utf-8")
     r = subprocess.run(["node", str(script), *files])

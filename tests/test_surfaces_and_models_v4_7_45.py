@@ -10,7 +10,7 @@ TEXT = MAIN.read_text(encoding="utf-8")
 
 class SurfacesAndModelsV4745(unittest.TestCase):
     def test_build_version_and_loadstring_sync(self):
-        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.9\.0"')
+        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.9\.1"')
         self.assertEqual(MAIN.read_bytes(), LOADSTRING.read_bytes())
 
     def test_triggerbot_apis_are_removed_without_losing_rig_support(self):

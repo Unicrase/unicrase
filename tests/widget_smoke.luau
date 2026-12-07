@@ -2,7 +2,7 @@
 local C = {W = "text", Mut = "muted", Hi = "rail", Acc = "accent", AccTx = "inverse"}
 local function U(...) return {...} end
 local O, V2 = U, U
-local Enum = {TextTruncate = {AtEnd = 1}, TextXAlignment = {Right = 1}}
+local Enum = {TextTruncate = {AtEnd = 1}, TextXAlignment = {Left = 0, Right = 1}, AutomaticSize = {X = 1}}
 local GM, XL = "medium", "left"
 local function new(kind, props, parent)
 	props.Parent, props.kind, props.children, props.Activated = parent, kind, {}, {}
@@ -18,7 +18,18 @@ local function put(o, props) for k, v in props do o[k] = v end end
 local function on(signal, fn) signal.fire = fn end
 local function drag(o, change, begin, finish) o.change, o.begin, o.finish = change, begin, finish end
 local function round() end
+local function stroke(parent, _, transparency) return {Parent = parent, Transparency = transparency or 0} end
+local function outline(parent) return stroke(parent, nil, 0) end
+local function rr() end
 local function accent(o, prop) o[prop] = C.Acc end
+local function tween() end
+local function saveSoon() end
+local function btnStrokeT() return 0 end
+local function labelSize(n) return n end
+local UDim = {new = function(...) return {...} end}
+local CFG = {Anim = false}
+local PURE, OUT = "pure", {Soft = 0.8}
+local GLB = {labels = {}, TWEEN = {pulse = function() end, pop = {}, snap = {}, ui = {}}}
 local helpUI = {add = function() end}
 local Skin = {Inset = 14, copy = function() end}
 function Skin.setting(parent, _, button)

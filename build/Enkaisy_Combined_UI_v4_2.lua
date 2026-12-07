@@ -1,12 +1,12 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.0: legacy automatic actions removed; Aim, ESP, manual activation, and responsive UI retained.
+-- v4.9.1: remove legacy automation, harden release integrity, and use a bounded documented FPS cap
 -- FPS cap controls use executor setters only, offer bounded targets, and distinguish requested from verified caps.
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.9.0" -- версия сборки: показывается в шапке меню
+GLB.BUILD = "4.9.1" -- версия сборки: показывается в шапке меню
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -114,6 +114,7 @@ if RS:IsServer() then
     remote:SetAttribute("HitboxMaxBody", HITBOX_ALLOWED and HITBOX_MAX_BODY or 0) -- клиент ограничивает ползунки хитбоксов
     remote:SetAttribute("HitboxMaxHead", HITBOX_ALLOWED and HITBOX_MAX_HEAD or 0)
     remote.Parent = ReplicatedStorage
+
 
     -- Client Scripts не запускаются из ReplicatedStorage: выдаём копию каждому PlayerScripts.
     local function installClient(plr)
@@ -8293,10 +8294,66 @@ local function startMain()
 		clampGui(openBtn)
 	end)
 
+	local function fpsUtilitySha256(message)
+		if type(bit32) ~= "table" then return nil end
+		local band, bxor, bnot = bit32.band, bit32.bxor, bit32.bnot
+		local rshift, rrotate = bit32.rshift, bit32.rrotate
+		local K = {
+			0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+			0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+			0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+			0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+			0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+			0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+			0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+			0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+		}
+		local H = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19}
+		local bitLength = #message * 8
+		local data = message .. string.char(0x80)
+		local pad = (56 - (#data % 64)) % 64
+		data = data .. string.rep("\0", pad)
+		local high, low = math.floor(bitLength / 4294967296), bitLength % 4294967296
+		local function word(n)
+			return string.char(math.floor(n / 16777216) % 256, math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256)
+		end
+		data = data .. word(high) .. word(low)
+		for offset = 1, #data, 64 do
+			local W = {}
+			for i = 0, 15 do
+				local a,b,c,d = data:byte(offset + i*4, offset + i*4 + 3)
+				W[i] = a*16777216 + b*65536 + c*256 + d
+			end
+			for i = 16, 63 do
+				local x,y = W[i-15], W[i-2]
+				local s0 = bxor(rrotate(x,7), rrotate(x,18), rshift(x,3))
+				local s1 = bxor(rrotate(y,17), rrotate(y,19), rshift(y,10))
+				W[i] = (W[i-16] + s0 + W[i-7] + s1) % 4294967296
+			end
+			local a,b,c,d,e,f,g,h = table.unpack(H)
+			for i = 0, 63 do
+				local S1 = bxor(rrotate(e,6), rrotate(e,11), rrotate(e,25))
+				local ch = bxor(band(e,f), band(bnot(e),g))
+				local t1 = (h + S1 + ch + K[i+1] + W[i]) % 4294967296
+				local S0 = bxor(rrotate(a,2), rrotate(a,13), rrotate(a,22))
+				local maj = bxor(band(a,b), band(a,c), band(b,c))
+				local t2 = (S0 + maj) % 4294967296
+				h,g,f,e,d,c,b,a = g,f,e,(d+t1)%4294967296,c,b,a,(t1+t2)%4294967296
+			end
+			local v = {a,b,c,d,e,f,g,h}
+			for i = 1, 8 do H[i] = (H[i] + v[i]) % 4294967296 end
+		end
+		local out = {}
+		for i = 1, 8 do out[i] = string.format("%08x", H[i]) end
+		return table.concat(out)
+	end
+
 	-- Полный мобильный FPS Utility из отдельного модуля: всё его меню можно скрыть,
 	-- а включённые FPS/графика/сеть продолжают работать и сохраняются самим модулем.
-	-- Immutable commit URL; download is checked against the reviewed source fingerprint before compile.
-	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/4d752393e568f78c2033484bc849782b50d53ad7/FPS_Unlocker_Mobile_v2_2.lua"
+	-- The payload may be fetched from the active release branch; SHA-256 and length are pinned below.
+	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
+	local FPS_UTILITY_SHA256 = "1433f480aea7838c874f5e4478fa61ad3a86e16ab70a6508468a42ffd7f79a93"
+	local FPS_UTILITY_LENGTH = 146456
 	function GLB.openFPSUtility()
 		local currentMenuController = _G.UnicraseFPS_SetMenuOpen
 		if type(currentMenuController) == "function" then
@@ -8312,16 +8369,15 @@ local function startMain()
 			saveSoon()
 		end
 		local okSource, source = pcall(function() return game:HttpGet(GLB.FPSUtilityURL) end)
-		if not okSource or type(source) ~= "string" or #source ~= 191819 then
+		if not okSource or type(source) ~= "string" or #source ~= FPS_UTILITY_LENGTH then
 			okSource, source = pcall(function() return HttpService:GetAsync(GLB.FPSUtilityURL) end)
 		end
-		if not okSource or type(source) ~= "string" or #source ~= 191819 then
+		if not okSource or type(source) ~= "string" or #source ~= FPS_UTILITY_LENGTH then
 			UIPlus.toast("FPS Utility", "Загрузка недоступна или версия не совпадает с закреплённой", "info")
 			return false
 		end
-		local fingerprint = 5381
-		for i = 1, #source do fingerprint = (fingerprint * 33 + string.byte(source, i)) % 4294967296 end
-		if fingerprint ~= 3939597989 then
+		local okHash, fingerprint = pcall(fpsUtilitySha256, source)
+		if not okHash or fingerprint ~= FPS_UTILITY_SHA256 then
 			UIPlus.toast("FPS Utility", "Проверка целостности FPS Utility не пройдена", "info")
 			return false
 		end
@@ -9821,7 +9877,7 @@ stop = function()
 	statusFn = nil
 	GLB.aimRefresh = nil
 	GLB.hud = nil
-	-- Выгружаем интегрированный FPS Utility целиком: его Stop вернёт сохранённые FFlags/графику.
+	-- Выгружаем интегрированный FPS Utility целиком: его Stop восстановит сохранённую локальную графику и прежний FPS-лимит.
 	local utilityStopped = false
 	if type(_G.UnicraseFPS_Stop) == "function" then
 		utilityStopped = pcall(_G.UnicraseFPS_Stop, true)

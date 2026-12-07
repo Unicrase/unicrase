@@ -9,6 +9,7 @@
 """
 import os
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -29,7 +30,7 @@ class EmulatedLaunch(unittest.TestCase):
         # clicks destructive actions (reset/unload) and can take several minutes.
         env["EMU_NO_STRESS"] = "1"
         out = subprocess.run(
-            ["python3", str(TOOL), str(SCRIPT)],
+            [sys.executable, str(TOOL), str(SCRIPT)],
             capture_output=True, text=True, timeout=180, env=env,
         )
         text = out.stdout + out.stderr

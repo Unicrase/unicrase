@@ -1,8 +1,8 @@
--- Enkaisy v4.9.0 — fail-closed bootstrap for the reviewed release payload.
+-- Enkaisy v4.9.1 — fail-closed bootstrap for the reviewed release payload.
 -- The location may move, but only the exact SHA-256-pinned payload is executed.
 local URL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/loadstring.lua"
-local EXPECTED_SHA256 = "73c031b59d6f17f6aef52a5a690dd24a2310d05608ac6a5d9c7fa85e89fcd967"
-local EXPECTED_LENGTH = 488806 -- updated by release test if source size changes
+local EXPECTED_SHA256 = "e2a4b3e03397b0271682f71283cbf8db41db6fbc32f4e3648dc7c00bcc5d67a2"
+local EXPECTED_LENGTH = 491530 -- generated from the synchronized payload
 
 local function sha256(message)
 	if type(bit32) ~= "table" then return nil end
@@ -88,11 +88,11 @@ if type(loadstring) ~= "function" then
 	warn("[Enkaisy] loadstring is unavailable; no code was executed")
 	return
 end
-local fn, err = loadstring(src, "Enkaisy_v4.9.lua")
+local fn, err = loadstring(src, "Enkaisy_v4.9.1.lua")
 if type(fn) ~= "function" then
 	warn("[Enkaisy] verified release did not compile: " .. tostring(err))
 	return
 end
-print("[Enkaisy] verified v4.9.0 release; starting")
+print("[Enkaisy] verified v4.9.1 release; starting")
 local ran, runErr = pcall(fn)
 if not ran then warn("[Enkaisy] startup failed: " .. tostring(runErr)) end

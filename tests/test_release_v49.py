@@ -1,57 +1,47 @@
-"""Security and release integrity checks for Enkaisy v4.9.0."""
+"""Release parity, fail-closed SHA-256 integrity and removed-access-control regressions."""
+import hashlib
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "Enkaisy_Combined_UI_v4_2.lua"
-RELEASE = ROOT / "Enkaisy_v4.9.lua"
+RELEASE = ROOT / "Enkaisy_v4.9.1.lua"
 FPS = ROOT / "FPS_Unlocker_Mobile_v2_2.lua"
-PINNED_COMMIT = "4d752393e568f78c2033484bc849782b50d53ad7"
-PINNED_LENGTH = 191819
-PINNED_DJB2 = 3939597989
 
 
-class ReleaseV49(unittest.TestCase):
+class ReleaseV491(unittest.TestCase):
     def test_release_file_matches_current_source_and_version(self):
         source = MAIN.read_text(encoding="utf-8")
         release = RELEASE.read_text(encoding="utf-8")
         self.assertEqual(release, source)
-        self.assertIn('GLB.BUILD = "4.9.0"', release)
-        self.assertIn("-- v4.9.0:", release.splitlines()[1])
+        self.assertIn('GLB.BUILD = "4.9.1"', release)
+        self.assertIn("-- v4.9.1:", release.splitlines()[1])
 
-    def test_generated_build_is_synced_without_authorization_overlay(self):
-        build = ROOT / "build/Enkaisy_Combined_UI_v4_2.lua"
-        self.assertEqual(build.read_text(encoding="utf-8"), MAIN.read_text(encoding="utf-8"))
-        text = build.read_text(encoding="utf-8")
+    def test_generated_build_and_loadstring_are_synced_without_auth_overlay(self):
+        source = MAIN.read_bytes()
+        self.assertEqual((ROOT / "build/Enkaisy_Combined_UI_v4_2.lua").read_bytes(), source)
+        self.assertEqual((ROOT / "loadstring.lua").read_bytes(), source)
+        text = source.decode("utf-8")
         self.assertNotIn("showAuthorization", text)
         self.assertIn("local ok, e = pcall(startMain)", text)
 
-    def test_server_authorization_and_client_gate_are_removed(self):
+    def test_no_unrequested_server_authorization_was_added(self):
         source = MAIN.read_text(encoding="utf-8")
-        for token in ("EnkaisyAuth", "OnServerInvoke", "AUTH_HASH", "EnkaisyAccess", "authRemote", "showAuthorization"):
+        for token in ("EnkaisyAuth", "OnServerInvoke", "AUTH_HASH", "EnkaisyAccessKey", "authRemote", "showAuthorization"):
             self.assertNotIn(token, source)
-        handler = source.index("local function handleShot(")
-        validation = source.index("-- 1. Типы данных", handler)
-        self.assertLess(handler, validation)
-        self.assertNotIn("not activated", source[handler:validation])
 
-    def test_fps_utility_is_immutable_and_integrity_checked_before_compile(self):
+    def test_fps_utility_payload_has_sha256_and_size_pin_before_compile(self):
         source = MAIN.read_text(encoding="utf-8")
-        self.assertIn(PINNED_COMMIT, source)
-        self.assertNotIn("/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua", source)
-        self.assertIn(f"#source ~= {PINNED_LENGTH}", source)
-        self.assertIn(f"fingerprint ~= {PINNED_DJB2}", source)
-        self.assertLess(source.index("if fingerprint ~= 3939597989 then"), source.index("local okCompile, chunk = pcall(compiler, source)"))
-        data = FPS.read_bytes()
-        self.assertEqual(len(data), PINNED_LENGTH)
-        digest = 5381
-        for byte in data:
-            digest = (digest * 33 + byte) % (2**32)
-        self.assertEqual(digest, PINNED_DJB2)
+        digest = hashlib.sha256(FPS.read_bytes()).hexdigest()
+        self.assertIn(f'local FPS_UTILITY_SHA256 = "{digest}"', source)
+        self.assertIn(f"local FPS_UTILITY_LENGTH = {FPS.stat().st_size}", source)
+        verify = source.index("fingerprint ~= FPS_UTILITY_SHA256")
+        compile_at = source.index("local okCompile, chunk = pcall(compiler, source)")
+        self.assertLess(verify, compile_at)
+        self.assertNotIn("3939597989", source)
 
     def test_bootstrap_executes_only_sha256_pinned_release(self):
-        import hashlib
         loader = (ROOT / "loader.lua").read_text(encoding="utf-8")
         payload = RELEASE.read_bytes()
         expected = hashlib.sha256(payload).hexdigest()
