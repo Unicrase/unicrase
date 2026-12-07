@@ -17,7 +17,7 @@ class KeybindsMenu(unittest.TestCase):
     def test_uicfg_declares_and_normalizes_keybinds(self):
         ui_block = TEXT.split("local UICFG = {", 1)[1].split("local WIN_MIN_W", 1)[0]
         for key in ("KbShow", "KbCollapsed", "KbX", "KbY", "KbW", "KbH", "KbScale",
-                    "KbItems", "KbKeys", "KbAimKey", "KbTrigKey", "KbEspKey", "KbRcsKey"):
+                    "KbItems", "KbKeys", "KbAimKey", "KbEspKey"):
             self.assertIn(key + " =", ui_block, key)
         self.assertIn('if type(UICFG.KbShow) ~= "boolean" then UICFG.KbShow = false end', TEXT)
         self.assertIn("UICFG.KbX = math.clamp", TEXT)
@@ -47,15 +47,11 @@ class KeybindsMenu(unittest.TestCase):
     def test_aim_loop_binds_before_optional_panels_and_panels_are_isolated(self):
         build_aim = TEXT.split("local function buildAim(page, api)", 1)[1].split("function buildHudSettings(", 1)[0]
         aim_bind_pos = build_aim.find('RS:BindToRenderStep("EnkaisyAimAssist"')
-        rcs_bind_pos = build_aim.find('RS:BindToRenderStep("EnkaisyRCS"')
-        tb_init_pos = build_aim.find("TB.init({")
         kb_init_pos = build_aim.find("KB.init(og)")
         self.assertGreater(aim_bind_pos, 0)
-        self.assertGreater(rcs_bind_pos, aim_bind_pos)
-        self.assertGreater(tb_init_pos, rcs_bind_pos, "TB.init must run after Aim/RCS BindToRenderStep")
-        self.assertGreater(kb_init_pos, rcs_bind_pos, "KB.init must run after Aim/RCS BindToRenderStep")
-        self.assertIn("pcall(function() TB.buildUI(tgt, nextOrder, refreshers) end)", build_aim)
-        self.assertIn("pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)", build_aim)
+        self.assertGreater(kb_init_pos, aim_bind_pos)
+        self.assertNotIn("EnkaisyRCS", build_aim)
+        self.assertNotIn("TB.init", build_aim)
         self.assertIn("pcall(function() KB.init(og) end)", build_aim)
 
     def test_keybinds_panel_overlay_and_reliable_tap(self):
@@ -70,8 +66,8 @@ class KeybindsMenu(unittest.TestCase):
         self.assertIn("InputBegan", tap_fn)
         self.assertIn("InputEnded", tap_fn)
         self.assertIn("Activated", tap_fn)
-        find_btn = TEXT.split("function TB.findButtonAt(", 1)[1].split("function TB.sendGui(", 1)[0]
-        self.assertIn("sg == KB.gui", find_btn, "Triggerbot must ignore Keybinds buttons")
+        self.assertNotIn("function TB.findButtonAt(", TEXT)
+        self.assertNotIn("firesignal", TEXT)
 
     def test_keybinds_list_is_touch_scrollable_and_rebuild_resets_offset(self):
         kb_build = TEXT.split("function KB.init(og)", 1)[1].split("function KB.stop()", 1)[0]
@@ -80,25 +76,25 @@ class KeybindsMenu(unittest.TestCase):
         self.assertIn('setp(body, "CanvasPosition", V2(0, 0))', rebuild)
 
     def test_mobile_target_scan_rates_are_bounded(self):
-        self.assertIn("TB.detectNextAt = tick + 1 / 25", TEXT)
         self.assertIn("NX.pickNextAt = now + 0.05", TEXT)
         self.assertIn("NX.pickNextAt = 0", TEXT)
 
     def test_catalog_and_add_remove_controls(self):
         kb_items = TEXT.split("KB.ITEMS = {", 1)[1].split("KB.BY_ID = {}", 1)[0]
-        for item_id in ("Aim", "Trigger", "ESP", "RCS", "InstantAim", "TargetLock",
+        for item_id in ("Aim", "ESP", "InstantAim", "TargetLock",
                         "FOV", "Hitbox", "HeadHB", "HitboxESP", "Tracers", "Skeleton"):
             self.assertIn(f'id = "{item_id}"', kb_items)
-        self.assertIn("TB.release()", kb_items, "toggling Trigger off from Keybinds must release fire")
         for fn in ("function KB.has(", "function KB.add(", "function KB.remove(",
                    "function KB.toggleInMenu(", "function KB.rebuildRows()"):
             self.assertIn(fn, TEXT)
         self.assertIn("KB.editBtn = editBtn", TEXT)
         self.assertIn("KB.toggleInMenu(item.id)", TEXT)
+        self.assertNotIn('id = "Trigger"', kb_items)
+        self.assertNotIn('id = "RCS"', kb_items)
 
     def test_settings_ui_bilingual_help_and_wiring(self):
         self.assertIn("function KB.buildUI(", TEXT)
-        self.assertIn("KB.buildUI(tgt, nextOrder, refreshers)", TEXT)
+        self.assertIn("function KB.buildUI(page, nextOrder, refreshers)", TEXT)
         self.assertIn("KB.init(og)", TEXT)
         self.assertIn("KB.stop()", TEXT)
         self.assertIn("GLB.aimRefresh = function()", TEXT)

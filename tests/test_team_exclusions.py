@@ -10,7 +10,7 @@ class TeamExclusions(unittest.TestCase):
         cfg = TEXT.split("local CFG = {", 1)[1].split("\n}", 1)[0]
         self.assertIn("TeamExclusions = {}", cfg)
         normalizer = TEXT.split("-- Нормализуем список исключений команд из сейва", 1)[1].split("-- Раньше здесь", 1)[0]
-        for feature in ('"Aim"', '"Trigger"', '"WH"'):
+        for feature in ('"Aim"', '"WH"'):
             self.assertIn(feature, normalizer)
         self.assertIn("function GLB.teamExcluded(plr, feature)", TEXT)
 
@@ -19,10 +19,8 @@ class TeamExclusions(unittest.TestCase):
         aim = TEXT.split("local function isTeammate(plr, feature)", 1)[1].split("-- единый обход целей", 1)[0]
         self.assertIn('GLB.teamExcluded(plr, feature or "Aim")', aim)
         targets = TEXT.split("local function eachTarget(fn, feature)", 1)[1].split("-- ближайшая к прицелу цель", 1)[0]
-        self.assertIn('feature == "TargetTrigger" and "Trigger"', targets)
         self.assertIn('feature == "TargetWH" and "WH"', targets)
-        self.assertIn('getTargetPart = function(model) return getTargetPart(model, "Trigger") end', TEXT)
-        self.assertIn('not isTeammate(plr, "Trigger")', TEXT)
+        self.assertNotIn("TargetTrigger", TEXT)
 
     def test_team_picker_scans_searches_and_saves_individual_feature_choices(self):
         ui = TEXT.split("function GLB.buildTeamExclusionUI", 1)[1].split("local function startMain()", 1)[0]
@@ -31,7 +29,7 @@ class TeamExclusions(unittest.TestCase):
         self.assertIn('search:GetPropertyChangedSignal("Text"), filterRows', ui)
         self.assertIn('teamService.ChildAdded', ui)
         self.assertIn('teamService.ChildRemoved', ui)
-        for label in ('"AIM"', '"TRIG"', '"WH"'):
+        for label in ('"AIM"', '"WH"'):
             self.assertIn(label, ui)
         self.assertIn("CFG.TeamExclusions[teamName]", ui)
         self.assertIn("if entry[feature] == true then entry[feature] = nil else entry[feature] = true end", ui)

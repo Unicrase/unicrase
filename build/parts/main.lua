@@ -9,11 +9,10 @@ return {run = function(env)
 		local function pagePos(dx) return U(RAIL, Skin.RailBase + Skin.Inset + (dx or 0), 0, CY) end
 		-- Один каталог определяет порядок, подписи, старые поисковые термины и имена пиктограмм.
 		-- Порядок папок повторяет путь игрока: что подсвечивать → по кому → как целиться → чем стрелять → круг → хитбоксы → цвета.
-		-- Похожие настройки всегда стоят рядом внутри своей папки (Speed + Smoothness + Sticker, Triggerbot + его ползунки и т.д.).
 		local folders = {
 			{id = "Main", title = "ESP", keywords = "ESP targets display sizes opacity limits filters friends distance"},
 			{id = "Targets", keywords = "AIM targets players NPC team teams exclude exclusion wall priority checks models filter friends"},
-			{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics trigger триггер keybinds бинды кнопки", ownScroll = true},
+			{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics keybinds бинды кнопки", ownScroll = true},
 			{id = "FOV", keywords = "AIM circle look size position dynamic animation"},
 			{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
 			{id = "Color", keywords = "ESP palette team colors for every element"},
@@ -96,19 +95,6 @@ return {run = function(env)
 				UIPlus.toast("Aim Assist " .. (AIMCFG.Enabled and "ON" or "OFF"), AIMCFG.Enabled and "Наведение активно" or "Наведение отключено", AIMCFG.Enabled and "on" or "off")
 			end)
 			UIPlus.aimStroke = as
-		end
-		do
-			local td, _, ts = Skin.badge(titleBar, "TB", 232, 40, true, function()
-				AIMCFG.TbEnabled = not AIMCFG.TbEnabled
-				if not AIMCFG.TbEnabled then pcall(TB.release) end
-				if TB.refreshUI then pcall(TB.refreshUI) else pcall(TB.drawPad); pcall(TB.updateHoldBtn) end
-				if GLB.aimRefresh then GLB.aimRefresh() end
-				KB.refresh()
-				saveSoon()
-				UIPlus.paintStatus()
-				UIPlus.toast("Triggerbot " .. (AIMCFG.TbEnabled and "ON" or "OFF"), AIMCFG.TbEnabled and "Автовыстрел активен" or "Автовыстрел отключён", AIMCFG.TbEnabled and "on" or "off")
-			end)
-			UIPlus.tbDot, UIPlus.tbStroke = td, ts
 		end
 		Skin.badge(titleBar, "v" .. GLB.BUILD, 276, 58)
 		local chrome = {}
@@ -290,7 +276,6 @@ return {run = function(env)
 			local k = fit()
 			if s then
 				applySize(false)
-				pcall(TB.updateStatus, true)
 			end
 			if aim then aim.preview(s and curTab == "FOV") end
 			if s then
@@ -344,7 +329,6 @@ return {run = function(env)
 			end
 			if CFG.FpsUnlock then
 				CFG.FpsUnlock = false
-				pcall(fpsFflagSet, 60)
 				applyFps()
 				saveSoon()
 			end
@@ -353,7 +337,7 @@ return {run = function(env)
 				okSource, source = pcall(function() return HttpService:GetAsync(GLB.FPSUtilityURL) end)
 			end
 			if not okSource or type(source) ~= "string" or #source < 50000 then
-				UIPlus.toast("FPS Utility", "Не удалось загрузить полный FPS Unlocker", "info")
+				UIPlus.toast("FPS Utility", "Не удалось загрузить полный FPS cap utility", "info")
 				return false
 			end
 			local compiler
@@ -542,10 +526,8 @@ return {run = function(env)
 		statusFn = function()
 			flag("hESP", CFG.On, function(o) espDot.BackgroundColor3 = o and C.On or C.Mut; UIPlus.paintStatus() end)
 			flag("hAIM", AIMCFG.Enabled, function(o) aimDot.BackgroundColor3 = o and C.On or C.Mut; UIPlus.paintStatus() end)
-			flag("hTB", AIMCFG.TbEnabled, function() UIPlus.paintStatus() end)
-			flag("hRCS", AIMCFG.Rcs, function() UIPlus.paintStatus() end)
 			flag("tMain", CFG.On, function(o) ptabs.Main.dot.BackgroundTransparency = o and 0 or 1 end)
-			flag("tAim", AIMCFG.Enabled or AIMCFG.TbEnabled, function(o) ptabs.Aim.dot.BackgroundTransparency = o and 0 or 1 end)
+			flag("tAim", AIMCFG.Enabled, function(o) ptabs.Aim.dot.BackgroundTransparency = o and 0 or 1 end)
 			flag("tFOV", AIMCFG.Enabled and AIMCFG.ShowFOV, function(o) ptabs.FOV.dot.BackgroundTransparency = o and 0 or 1 end)
 			flag("tHitbox", AIMCFG.Hitbox or AIMCFG.HeadHitbox or AIMCFG.HbVis, function(o)
 				if ptabs.Hitbox then ptabs.Hitbox.dot.BackgroundTransparency = o and 0 or 1 end
@@ -1216,7 +1198,6 @@ return {run = function(env)
 				elseif type(v) == "table" then CFG[k] = deepCopy(v)
 				else CFG[k] = v end
 			end
-			-- 2. Aim целиком: наводка, Target Lock, Silent, Triggerbot, Hitbox, Dynamic FOV, анимация, HUD — OFF
 			for k, v in DEF.AIM do
 				if type(v) == "boolean" then AIMCFG[k] = false
 				elseif type(v) == "table" then AIMCFG[k] = deepCopy(v)
@@ -1233,22 +1214,14 @@ return {run = function(env)
 			for k, v in DEF.UI do
 				UICFG[k] = type(v) == "table" and deepCopy(v) or v
 			end
-			-- 5. Сессионные данные: метки игроков, фильтры имён моделей, редактор точки наведения, триггер, IRTERCore, Keybinds
+
 			table.clear(pset)
 			table.clear(marks)
 			cur = "Fill"
 			if aim and aim.cancelEdit then aim.cancelEdit() end
-			if TB.setMoving then TB.setMoving(false) end
-			if TB.release then TB.release() end
-			if TB.stats then TB.stats.shots, TB.stats.fires, TB.stats.lastShotT = 0, {}, 0 end
-			if TB.refreshUI then pcall(TB.refreshUI) else
-				if TB.drawPad then TB.drawPad() end
-				if TB.updateHoldBtn then TB.updateHoldBtn() end
-			end
 			if IRTERCore then
 				if IRTERCore.SetDisplayOrder then pcall(function() IRTERCore:SetDisplayOrder(0) end) end
-				if IRTERCore.SetTriggerDisplayOrder then pcall(function() IRTERCore:SetTriggerDisplayOrder(0) end) end
-				if IRTERCore.SetAllModes then IRTERCore:SetAllModes("TopOverlay", true) end
+				if IRTERCore.SetMode then IRTERCore:SetMode("TopOverlay", true) end
 			end
 			if KB.rebuildRows then KB.rebuildRows() end
 			if KB.refresh then KB.refresh() end
@@ -1282,8 +1255,8 @@ return {run = function(env)
 				fmt, step)
 			table.insert(repaints, paint)
 		end
-		sectionLabel(pa, "FPS UNLOCKER MENU", nextA())
-		on(button(pa, "Открыть меню FPS Unlocker", {
+		sectionLabel(pa, "FPS CAP SETTINGS", nextA())
+		on(button(pa, "Открыть меню FPS cap utility", {
 			Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
 		}, {primary = true}).Activated, function()
 			GLB.openFPSUtility()
@@ -1293,9 +1266,9 @@ return {run = function(env)
 		}).Activated, function()
 			local hideMenu = _G.UnicraseFPS_SetMenuOpen
 			if type(hideMenu) == "function" and hideMenu(false) then
-				UIPlus.toast("FPS Unlocker", "Весь интерфейс скрыт; включённые функции продолжают работать", "on")
+				UIPlus.toast("FPS cap utility", "Весь интерфейс скрыт; включённые функции продолжают работать", "on")
 			else
-				UIPlus.toast("FPS Unlocker", "FPS Utility ещё не запущен", "info")
+				UIPlus.toast("FPS cap utility", "FPS Utility ещё не запущен", "info")
 			end
 		end)
 		sectionLabel(pa, "WINDOW", nextA())
@@ -1548,7 +1521,7 @@ return {run = function(env)
 			if not dialog then return end
 			dialog.confirm("Сбросить все настройки?",
 				"Абсолютно все функции будут выключены: ESP, Aim, Target Lock, Multipoint, Hitbox и Hitbox ESP, "
-					.. "Dynamic FOV, Target Animation, HUD, трассы, скелет, Team Colors, FPS unlock — всё станет OFF. "
+					.. "Dynamic FOV, Target Animation, HUD, трассы, скелет, Team Colors, FPS cap — всё станет OFF. "
 					.. "Цвета, тема, акцент, фон-картинка, размер окна и метки игроков вернутся к заводским. Отменить это нельзя.",
 				"Да, сбросить всё", true, fullReset)
 		end)
@@ -1849,7 +1822,6 @@ return {run = function(env)
 		table.clear(dragMoves)
 		table.clear(dragEnds)
 		if aim then pcall(aim.destroy) aim = nil end
-		pcall(function() TB.stop() end)
 		pcall(function() KB.stop() end)
 		pcall(function() IRTERCore:Stop() end)
 		pcall(UIPlus.stop)
@@ -1872,7 +1844,6 @@ return {run = function(env)
 		-- Если отдельный модуль не запускался, сохраняем прежний безопасный откат FPS-функции Enkaisy.
 		if not utilityStopped then
 			if canFps then pcall(fpsSetter, 60) end
-			pcall(function() fpsFflagSet(60) end)
 		end
 		for _, c in conns do pcall(function() c:Disconnect() end) end
 		table.clear(conns)

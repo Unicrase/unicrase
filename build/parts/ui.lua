@@ -166,392 +166,6 @@ return function(env)
 		table.insert(list, refresh)
 	end
 
-	-- UI раздела Aim → TRIGGERBOT — FIRE CIRCLE (вынесен из buildAim из-за лимита 200 локалей).
-	function TB.buildUI(page, nextOrder, refreshers)
-		local A = AIMCFG
-		local slaves, paints = {}, {}
-		local function paintDim()
-			local dim = A.TbEnabled and 0 or 0.55
-			for _, card in slaves do
-				if card.Parent then
-					for _, d in card:GetDescendants() do
-						if d:IsA("TextLabel") and d.Name ~= "Value" then d.TextTransparency = dim end
-					end
-				end
-			end
-		end
-		local function repaintTB()
-			for _, fn in paints do fn() end
-			paintDim()
-			TB.drawPad()
-			TB.updateHoldBtn()
-			TB.updateStatus(true)
-		end
-		TB.refreshUI = repaintTB
-
-		sectionLabel(page, "TRIGGERBOT — FIRE CIRCLE", nextOrder())
-		local _, paintMaster = toggleCard(page, "Triggerbot", nextOrder(), function() return A.TbEnabled end, function(v)
-			A.TbEnabled = v
-			if not v then TB.release() end
-			paintDim()
-			TB.drawPad()
-			TB.updateHoldBtn()
-			TB.updateStatus(true)
-			KB.refresh()
-		end, "Опознаёт цель в прицеле и посылает сигнал нажатия в круг выстрела на экране")
-		table.insert(paints, function() paintMaster(false) end)
-
-		local showCard, paintShow = toggleCard(page, "Show fire circle", nextOrder(), function() return A.TbShowPad end, function(v)
-			A.TbShowPad = v
-			TB.drawPad()
-		end, "Показывать круг выстрела поверх экрана, пока включён триггербот")
-		table.insert(slaves, showCard)
-		table.insert(paints, function() paintShow(false) end)
-
-		local toolCard, paintTool = toggleCard(page, "Require weapon (Tool)", nextOrder(), function() return A.TbNeedTool end, function(v)
-			A.TbNeedTool = v
-			if v then TB.release() end
-		end, "Стрелять только когда в руках экипирован Tool (оружие)")
-		table.insert(slaves, toolCard)
-		table.insert(paints, function() paintTool(false) end)
-
-		local shieldCard, paintShield = toggleCard(page, "Skip ForceField", nextOrder(), function() return A.TbSkipShield end, function(v)
-			A.TbSkipShield = v
-		end, "Не стрелять по целям под защитным щитом ForceField")
-		table.insert(slaves, shieldCard)
-		table.insert(paints, function() paintShield(false) end)
-
-		local posRow = row(page, 40, 6, nextOrder())
-		local moveBtn = button(posRow, "Move / resize fire circle", {Size = U(0.56, -3, 1, 0), TextSize = 11, LayoutOrder = 1})
-		on(moveBtn.Activated, function() TB.setMoving(true) end)
-		local snapBtn = button(posRow, "Auto-snap Fire btn", {Size = U(0.44, -3, 1, 0), TextSize = 11, LayoutOrder = 2}, {primary = true})
-		on(snapBtn.Activated, function() TB.autoSnap() end)
-
-		local sizeCard, paintSize = sliderCard(page, "Fire circle size (px)", nextOrder(), 24, 220,
-			function() return A.TbPadSize end,
-			function(v) A.TbPadSize = math.clamp(math.floor(v + 0.5), 24, 220); TB.saveCurrentSlot(); TB.drawPad() end,
-			function(v) return string.format("%d px", math.floor(v + 0.5)) end, 2)
-		table.insert(slaves, sizeCard)
-		table.insert(paints, paintSize)
-
-		local delayCard, paintDelay = sliderCard(page, "Trigger delay (ms)", nextOrder(), 0, 0.5,
-			function() return A.TbDelay end,
-			function(v) A.TbDelay = math.clamp(tonumber(string.format("%.4f", v)), 0, 0.5) end,
-			function(v) return string.format("%d ms", math.floor(v * 1000 + 0.5)) end, 0.01)
-		table.insert(slaves, delayCard)
-		table.insert(paints, paintDelay)
-
-		local holdCard, paintHold = sliderCard(page, "Fire hold time (ms)", nextOrder(), 0.02, 0.4,
-			function() return A.TbHold end,
-			function(v) A.TbHold = math.clamp(tonumber(string.format("%.4f", v)), 0.02, 0.4) end,
-			function(v) return string.format("%d ms", math.floor(v * 1000 + 0.5)) end, 0.01)
-		table.insert(slaves, holdCard)
-		table.insert(paints, paintHold)
-
-		local radCard, paintRad = sliderCard(page, "Trigger radius (px)", nextOrder(), 0, 120,
-			function() return A.TbRadius end,
-			function(v) A.TbRadius = math.clamp(math.floor(v + 0.5), 0, 120) end,
-			function(v) local n = math.floor(v + 0.5); return n == 0 and "ray only" or (n .. " px") end, 2)
-		table.insert(slaves, radCard)
-		table.insert(paints, paintRad)
-
-		local modeCard, paintMode = cycleCard(page, "Trigger mode", nextOrder(), function() return A.TbMode end, function()
-			local order = {"Hold", "Tap", "Burst"}
-			A.TbMode = order[(table.find(order, A.TbMode) or 1) % #order + 1]
-			TB.burstLeft = 0
-			TB.release()
-			repaintTB()
-		end)
-		table.insert(slaves, modeCard)
-		table.insert(paints, paintMode)
-
-		local sigCard, paintSig = cycleCard(page, "Signal method", nextOrder(), function() return A.TbSignal end, function()
-			local order = {"Auto", "Hybrid", "Touch", "Mouse", "Gui", "Tool"}
-			A.TbSignal = order[(table.find(order, A.TbSignal) or 1) % #order + 1]
-			TB.release()
-			TB.updateStatus(true)
-			saveSoon()
-		end)
-		table.insert(slaves, sigCard)
-		table.insert(paints, paintSig)
-
-		-- v4.7.43 Triggerbot Pro: пресеты, слоты, Burst, Cooldown, Humanize, фильтры зон/дистанции/ADS/Lock/Lead, Reload, Hold-gate, Hit flash
-		TB.buildProUI(page, nextOrder, slaves, paints, repaintTB)
-
-		-- v4.7.40 IRTERCore: режим отображения круга триггербота (TopOverlay / InGameUI / InWorld3D)
-		local tbOrderCard, tbAnchorCard, tbDistCard, tbScaleCard, tbPinBtn
-		local function paintTbLayerVis()
-			local mode = IRTERCore:GetTriggerMode()
-			if tbOrderCard then tbOrderCard.Visible = (mode == "InGameUI") end
-			local is3D = (mode == "InWorld3D")
-			if tbAnchorCard then tbAnchorCard.Visible = is3D end
-			if tbDistCard then tbDistCard.Visible = is3D and (A.TbWorldAnchor == "Camera") end
-			if tbScaleCard then tbScaleCard.Visible = is3D end
-			if tbPinBtn then tbPinBtn.Visible = is3D end
-			IRTERCore:UpdateTriggerStatus()
-		end
-
-		local tbModeCard, paintTbMode = cycleCard(page, "Trigger display mode", nextOrder(),
-			function() return IRTERCore:GetTriggerMode() end,
-			function()
-				IRTERCore:CycleTriggerMode()
-				paintTbLayerVis()
-				saveSoon()
-			end)
-		table.insert(slaves, tbModeCard)
-		table.insert(paints, paintTbMode)
-
-		local paintTbOrder
-		tbOrderCard, paintTbOrder = sliderCard(page, "Trigger UI order", nextOrder(), -100, 200,
-			function() return A.TbUiOrder end,
-			function(v) IRTERCore:SetTriggerDisplayOrder(v) end,
-			function(v) return tostring(math.floor(v + 0.5)) end, 5)
-		table.insert(slaves, tbOrderCard)
-		table.insert(paints, paintTbOrder)
-
-		local paintTbAnchor
-		tbAnchorCard, paintTbAnchor = cycleCard(page, "Trigger 3D anchor", nextOrder(),
-			function() return A.TbWorldAnchor end,
-			function()
-				local order = IRTERCore.ANCHORS
-				local nextA = order[(table.find(order, A.TbWorldAnchor) or 1) % #order + 1]
-				IRTERCore:SetTriggerWorldAnchor(nextA)
-				paintTbLayerVis()
-				saveSoon()
-			end)
-		table.insert(slaves, tbAnchorCard)
-		table.insert(paints, paintTbAnchor)
-
-		local paintTbDist
-		tbDistCard, paintTbDist = sliderCard(page, "Trigger 3D dist (st)", nextOrder(), 2, 80,
-			function() return A.TbWorldDist end,
-			function(v)
-				A.TbWorldDist = math.clamp(math.floor(v + 0.5), 2, 80)
-				if IRTERCore.tbBound and IRTERCore:GetTriggerMode() == "InWorld3D" then IRTERCore:RenderTrigger(0) end
-			end,
-			function(v) return string.format("%d st", math.floor(v + 0.5)) end, 1)
-		table.insert(slaves, tbDistCard)
-		table.insert(paints, paintTbDist)
-
-		local paintTbScale
-		tbScaleCard, paintTbScale = sliderCard(page, "Trigger 3D scale", nextOrder(), 0.2, 3.0,
-			function() return A.TbWorldScale end,
-			function(v)
-				A.TbWorldScale = math.clamp(tonumber(string.format("%.2f", v)) or 1, 0.2, 3.0)
-				if IRTERCore.tbBound and IRTERCore:GetTriggerMode() == "InWorld3D" then IRTERCore:RenderTrigger(0) end
-			end,
-			function(v) return string.format("%.2fx", v) end, 0.05)
-		table.insert(slaves, tbScaleCard)
-		table.insert(paints, paintTbScale)
-
-		tbPinBtn = button(page, "Pin trigger 3D circle", {Size = U(1, 0, 0, 36), TextSize = 11, LayoutOrder = nextOrder()})
-		on(tbPinBtn.Activated, function()
-			IRTERCore:SetTriggerWorldPoint()
-			paintTbAnchor()
-			paintTbLayerVis()
-			saveSoon()
-		end)
-
-		IRTERCore.tbStatusLbl = new("TextLabel", {
-			Size = U(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
-			Text = "IRTERCore (Trigger): TopOverlay",
-			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, page)
-		IRTERCore.tbRefreshUI = function()
-			paintTbMode()
-			paintTbOrder()
-			paintTbAnchor()
-			paintTbDist()
-			paintTbScale()
-			paintTbLayerVis()
-		end
-		table.insert(paints, paintTbLayerVis)
-
-		local actRow = row(page, 40, 6, nextOrder())
-		local testBtn = button(actRow, "Test fire signal", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 1})
-		on(testBtn.Activated, function() TB.testSignal() end)
-		local resetBtn = button(actRow, "Reset fire circle", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 2})
-		on(resetBtn.Activated, function()
-			A.TbPadX, A.TbPadY, A.TbPadSize = 0.86, 0.72, 76
-			TB.saveCurrentSlot()
-			repaintTB()
-			saveSoon()
-		end)
-
-		TB.statusLbl = new("TextLabel", {
-			Size = U(1, 0, 0, 20), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
-			Text = "Статус: выкл · idle · 0.0/s (0) · —",
-			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL,
-			TextTruncate = Enum.TextTruncate.AtEnd,
-		}, page)
-
-		new("TextLabel", {
-			Size = U(1, 0, 0, 46), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextOrder(),
-			Text = "Нажми «Auto-snap Fire btn» или расставь круг вручную («Move / resize fire circle»), затем «Test fire signal» — увидишь рабочий канал и поверхность под кругом.",
-			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
-		}, page)
-
-		table.insert(refreshers, repaintTB)
-		paintDim()
-		TB.updateStatus(true)
-	end
-
-	-- v4.7.43 Triggerbot Pro UI (вынесено из TB.buildUI для чистоты и запаса локалей)
-	function TB.buildProUI(page, nextOrder, slaves, paints, repaintTB)
-		local A = AIMCFG
-		local burstCountCard, burstGapCard, cdCard, holdKeyCard
-		local function paintProVis()
-			local isBurst = (A.TbMode == "Burst")
-			if burstCountCard then burstCountCard.Visible = isBurst end
-			if burstGapCard then burstGapCard.Visible = isBurst end
-			if cdCard then cdCard.Visible = (A.TbMode ~= "Hold") end
-			if holdKeyCard then holdKeyCard.Visible = (A.TbHoldGate == true) end
-		end
-
-		local presetCard, paintPreset = cycleCard(page, "Weapon preset", nextOrder(),
-			function() return A.TbPreset end,
-			function()
-				local ord = TB.PRESET_ORDER
-				local nxt = ord[(table.find(ord, A.TbPreset) or 1) % #ord + 1]
-				TB.applyPreset(nxt)
-			end)
-		table.insert(slaves, presetCard)
-		table.insert(paints, paintPreset)
-
-		local slotCard, paintSlot = cycleCard(page, "Fire circle slot", nextOrder(),
-			function() return "Slot " .. tostring(A.TbSlot or 1) end,
-			function()
-				local nxt = ((A.TbSlot or 1) % 3) + 1
-				TB.selectSlot(nxt)
-				UIPlus.toast("Fire circle slot", "Слот " .. tostring(nxt), "accent")
-			end)
-		table.insert(slaves, slotCard)
-		table.insert(paints, paintSlot)
-
-		local paintBC
-		burstCountCard, paintBC = sliderCard(page, "Burst shots", nextOrder(), 2, 6,
-			function() return A.TbBurstCount end,
-			function(v) A.TbBurstCount = math.clamp(math.floor(v + 0.5), 2, 6) end,
-			function(v) return string.format("%d shots", math.floor(v + 0.5)) end, 1)
-		table.insert(slaves, burstCountCard)
-		table.insert(paints, paintBC)
-
-		local paintBG
-		burstGapCard, paintBG = sliderCard(page, "Burst gap (ms)", nextOrder(), 0.02, 0.25,
-			function() return A.TbBurstGap end,
-			function(v) A.TbBurstGap = math.clamp(tonumber(string.format("%.3f", v)) or 0.06, 0.02, 0.25) end,
-			function(v) return string.format("%d ms", math.floor(v * 1000 + 0.5)) end, 0.01)
-		table.insert(slaves, burstGapCard)
-		table.insert(paints, paintBG)
-
-		local paintCD
-		cdCard, paintCD = sliderCard(page, "Post-shot cooldown (ms)", nextOrder(), 0, 1.5,
-			function() return A.TbCooldown end,
-			function(v) A.TbCooldown = math.clamp(tonumber(string.format("%.3f", v)) or 0, 0, 1.5) end,
-			function(v) local ms = math.floor(v * 1000 + 0.5); return ms == 0 and "Off" or (ms .. " ms") end, 0.02)
-		table.insert(slaves, cdCard)
-		table.insert(paints, paintCD)
-
-		local jitCard, paintJit = sliderCard(page, "Humanize jitter (±ms)", nextOrder(), 0, 0.12,
-			function() return A.TbJitter end,
-			function(v) A.TbJitter = math.clamp(tonumber(string.format("%.3f", v)) or 0, 0, 0.12) end,
-			function(v) local ms = math.floor(v * 1000 + 0.5); return ms == 0 and "Off" or ("±" .. ms .. " ms") end, 0.005)
-		table.insert(slaves, jitCard)
-		table.insert(paints, paintJit)
-
-		local hbCard, paintHb = cycleCard(page, "Trigger hitbox", nextOrder(),
-			function() return A.TbHitbox end,
-			function()
-				local ord = TB.HITBOX_MODES
-				A.TbHitbox = ord[(table.find(ord, A.TbHitbox) or 1) % #ord + 1]
-			end)
-		table.insert(slaves, hbCard)
-		table.insert(paints, paintHb)
-
-		local distCard, paintDist = sliderCard(page, "Trigger max dist (st)", nextOrder(), 0, 2000,
-			function() return A.TbMaxDist end,
-			function(v) A.TbMaxDist = math.clamp(math.floor(v + 0.5), 0, 2000) end,
-			function(v) local n = math.floor(v + 0.5); return n == 0 and "Aim max" or (n .. " st") end, 10)
-		table.insert(slaves, distCard)
-		table.insert(paints, paintDist)
-
-		local aimLockCard, paintAimLock = toggleCard(page, "Only while Aim locked", nextOrder(),
-			function() return A.TbOnlyAim end,
-			function(v) A.TbOnlyAim = v end,
-			"Стрелять только когда Aim Assist активно держит цель")
-		table.insert(slaves, aimLockCard)
-		table.insert(paints, function() paintAimLock(false) end)
-
-		local tLockCard, paintTLock = toggleCard(page, "Only on Target Lock", nextOrder(),
-			function() return A.TbOnlyLocked end,
-			function(v) A.TbOnlyLocked = v end,
-			"Стрелять только по цели, зафиксированной через Target Lock")
-		table.insert(slaves, tLockCard)
-		table.insert(paints, function() paintTLock(false) end)
-
-		local adsCard, paintAds = toggleCard(page, "Only while ADS", nextOrder(),
-			function() return A.TbOnlyAds end,
-			function(v) A.TbOnlyAds = v end,
-			"Стрелять только при прицеливании (зажата ПКМ или зум FOV)")
-		table.insert(slaves, adsCard)
-		table.insert(paints, function() paintAds(false) end)
-
-		local leadCard, paintLead = toggleCard(page, "Lead prediction check", nextOrder(),
-			function() return A.TbLeadCheck end,
-			function(v) A.TbLeadCheck = v end,
-			"Учитывать упреждение по скорости цели в зоне допуска")
-		table.insert(slaves, leadCard)
-		table.insert(paints, function() paintLead(false) end)
-
-		local relCard, paintRel = toggleCard(page, "Pause on reload", nextOrder(),
-			function() return A.TbPauseReload end,
-			function(v) A.TbPauseReload = v end,
-			"Ставить огонь на паузу при перезарядке или 0 патронах у Tool")
-		table.insert(slaves, relCard)
-		table.insert(paints, function() paintRel(false) end)
-
-		local hgCard, paintHg = toggleCard(page, "Hold-to-trigger", nextOrder(),
-			function() return A.TbHoldGate end,
-			function(v)
-				A.TbHoldGate = v
-				if not v then TB.holdDown = false end
-				TB.updateHoldBtn()
-				paintProVis()
-			end,
-			"Стрелять только пока удерживается клавиша или мобильная кнопка HOLD TB")
-		table.insert(slaves, hgCard)
-		table.insert(paints, function() paintHg(false) end)
-
-		local paintHK
-		holdKeyCard, paintHK = cycleCard(page, "Hold trigger key", nextOrder(),
-			function() return A.TbHoldKey end,
-			function()
-				local ord = TB.HOLD_KEYS
-				A.TbHoldKey = ord[(table.find(ord, A.TbHoldKey) or 1) % #ord + 1]
-				TB.updateHoldBtn()
-			end)
-		table.insert(slaves, holdKeyCard)
-		table.insert(paints, paintHK)
-
-		local followCard, paintFollow = toggleCard(page, "Circle follows crosshair", nextOrder(),
-			function() return A.TbFollowAim end,
-			function(v) A.TbFollowAim = v; TB.drawPad() end,
-			"Привязать круг выстрела к точке прицела (удобно для FPS на ПК)")
-		table.insert(slaves, followCard)
-		table.insert(paints, function() paintFollow(false) end)
-
-		local flashCard, paintFlash = toggleCard(page, "Fire hit flash", nextOrder(),
-			function() return A.TbHitFlash end,
-			function(v) A.TbHitFlash = v end,
-			"Короткая вспышка круга при каждом выстреле + счётчик SPS")
-		table.insert(slaves, flashCard)
-		table.insert(paints, function() paintFlash(false) end)
-
-		table.insert(paints, paintProVis)
-		paintProVis()
-	end
-
 	-- UI раздела FOV → DISPLAY MODE (IRTERCORE): переключение TopOverlay / InGameUI / InWorld3D.
 	function IRTERCore.buildUI(page, nextOrder, refreshers)
 		local A = AIMCFG
@@ -746,7 +360,7 @@ return function(env)
 	function GLB.buildPlayerTargetDetail(detail, getPlayer, onChanged)
 		sectionLabel(detail, "TARGETING ДЛЯ ЭТОГО ИГРОКА (AUTO = ОБЩИЕ НАСТРОЙКИ)", 4)
 		local grid = chipGrid(detail, 5)
-		local specs = {{"Aim", "TargetAim"}, {"Triggerbot", "TargetTrigger"}, {"WH / ESP", "TargetWH"}}
+		local specs = {{"Aim", "TargetAim"}, {"WH / ESP", "TargetWH"}}
 		local labels = {}
 		for i, spec in ipairs(specs) do
 			local card = Skin.setting(grid, i, true)
@@ -801,7 +415,7 @@ return function(env)
 		local allBtn = button(head, "All", {Size = O(66, 26), TextSize = 10, LayoutOrder = 2})
 		local noneBtn = button(head, "None", {Size = O(66, 26), TextSize = 10, LayoutOrder = 3})
 		local bulk = row(parent, 32, 5, 3)
-		local specs = {{"Aim", "TargetAim"}, {"Trigger", "TargetTrigger"}, {"WH", "TargetWH"}}
+		local specs = {{"Aim", "TargetAim"}, {"WH", "TargetWH"}}
 		local buttons = {}
 		local function paint()
 			local count = 0
@@ -827,7 +441,7 @@ return function(env)
 		end
 		for i, spec in ipairs(specs) do
 			local b = new("TextButton", {
-				Size = U(1 / 3, -4, 1, 0), BackgroundColor3 = C.Card, Text = spec[1] .. ": Auto",
+				Size = U(1 / 2, -4, 1, 0), BackgroundColor3 = C.Card, Text = spec[1] .. ": Auto",
 				TextColor3 = C.W, FontFace = GM, TextSize = 10, AutoButtonColor = false, LayoutOrder = i,
 			}, bulk)
 			rr(b, 9)
@@ -882,7 +496,7 @@ return function(env)
 
 	function GLB.buildTeamExclusionUI(parent, nextOrder, onChanged)
 		local teamService = game:GetService("Teams")
-		local specs = {{"Aim", "AIM"}, {"Trigger", "TRIG"}, {"WH", "WH"}}
+		local specs = {{"Aim", "AIM"}, {"WH", "WH"}}
 		local search = new("TextBox", {
 			Size = U(1, 0, 0, 36), BackgroundColor3 = C.Input, LayoutOrder = nextOrder(),
 			Text = "", PlaceholderText = "Search teams…", TextColor3 = C.W,
@@ -961,7 +575,7 @@ return function(env)
 				for i, spec in ipairs(specs) do
 					local feature, short = spec[1], spec[2]
 					local b = new("TextButton", {
-						Size = U(1 / 3, -4, 1, 0), LayoutOrder = i,
+						Size = U(1 / 2, -4, 1, 0), LayoutOrder = i,
 						TextColor3 = C.On, FontFace = GB, TextSize = 11, AutoButtonColor = false,
 					}, controls)
 					rr(b, 8)

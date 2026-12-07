@@ -1,5 +1,5 @@
--- UNICRASE FPS — Maximum FPS & Ultra-Smooth Anti-Freeze (v2.2.1 Mobile Audited)
--- Лёгкий, 100% честный и обратимый FPS Unlocker + Анти-фриз + Оптимизатор графики + Мониторинг сети + A/B Бенчмарк для Android / iOS
+-- UNICRASE FPS — Bounded FPS cap and mobile frame-pacing tools (v2.3.0)
+-- Лимит FPS до 60, локальные графические настройки, телеметрия и A/B замер (мобильный интерфейс)
 -- Запуск: loadstring(game:HttpGet("..."))()
 
 if not game:IsLoaded() then
@@ -72,8 +72,6 @@ do
 					elseif n == "delfile" then return delfile
 					elseif n == "request" then return request
 					elseif n == "http_request" then return http_request
-					elseif n == "queue_on_teleport" then return queue_on_teleport
-					elseif n == "queueonteleport" then return queueonteleport
 					end
 					return nil
 				end)
@@ -98,11 +96,6 @@ do
 	Env.protectGui = (type(syn) == "table" and type(syn.protect_gui) == "function") and syn.protect_gui or nil
 	Env.canFile = Env.writefile ~= nil and Env.readfile ~= nil and Env.isfile ~= nil
 	Env.memRoot = g
-
-	Env.queueOnTeleport = pickFn("queue_on_teleport", "queueonteleport")
-		or (type(syn) == "table" and type(syn.queue_on_teleport) == "function" and syn.queue_on_teleport)
-		or (type(fluxus) == "table" and type(fluxus.queue_on_teleport) == "function" and fluxus.queue_on_teleport)
-		or nil
 
 	Env.httpRequest = pickFn("request", "http_request")
 		or (type(syn) == "table" and type(syn.request) == "function" and syn.request)
@@ -133,19 +126,18 @@ end
 local L = {
 	ru = {
 		title = "UNICRASE FPS",
-		subtitle = "Max FPS · Ultra Low Latency",
+		subtitle = "FPS · Стабильность кадров",
 		tabFps = "FPS",
 		tabNet = "Сеть",
 		tabBoost = "Графика",
 		tabHud = "HUD",
 
-		masterUnlock = "Разблокировка FPS",
-		masterUnlockDesc = "Снимает лимит 60 FPS через setfpscap и FFlags",
-		turboBtn = "Режим 120 FPS + Мин. задержка (1 тап)",
-		turboActive = "Применено: 120 FPS + оптимизация задержки",
-		targetTitle = "ЦЕЛЕВОЙ ЛИМИТ FPS (120 ГЦ РЕКОМЕНДОВАНО)",
-		maxLabel = "MAX",
-		statCurFps = "ТЕК. FPS",
+		masterUnlock = "Лимит FPS",
+		masterUnlockDesc = "Применяет выбранный лимит через доступный FPS-сеттер; фактическая частота зависит от устройства и игры",
+		turboBtn = "Режим 60 FPS + стабильный кадр (1 тап)",
+		turboActive = "Применён cap 60 FPS + оптимизация кадров",
+		targetTitle = "ВЫБЕРИ ЛИМИТ FPS (ДО 60)",
+				statCurFps = "ТЕК. FPS",
 		statAvgFps = "СР. FPS",
 		statLow = "1% LOW",
 		statMs = "КАДР мс",
@@ -155,15 +147,13 @@ local L = {
 		statRam = "ОЗУ МБ",
 		graphTitle = "ГРАФИК FPS (РЕАЛЬНОЕ ВРЕМЯ)",
 		autoReapply = "Авто-удержание лимита",
-		autoReapplyDesc = "Возвращает лимит после сворачивания и сбросов",
-		vsyncHeadroom = "Буфер под VSync (+6 FPS, опц.)",
-		vsyncHeadroomDesc = "Опциональный запас +6 (120→126) для теста VSync; выключено по умолчанию",
+		autoReapplyDesc = "Повторяет выбранный cap при расхождении с читаемым значением API; без getter результат не подтверждается",
 		smoothPacing = "Анти-фриз стабилизатор кадров",
-		smoothPacingDesc = "Опционально снижает лимит при >15 с сильных просадок (пол 60 FPS для 120 Гц)",
+		smoothPacingDesc = "Опционально снижает выбранный лимит при длительных просадках; не повышает его выше выбранного значения",
 		adaptiveBoost = "Адаптивный авто-буст",
 		adaptiveBoostDesc = "Усиливает оптимизацию при длительных просадках",
 		afkMode = "AFK режим (выкл. 3D рендер)",
-		afkModeDesc = "Снижает нагрев и расход батареи почти до 0",
+		afkModeDesc = "Приостанавливает локальную 3D-отрисовку в AFK режиме",
 		afkWakeTitle = "3D РЕНДЕР ОТКЛЮЧЁН",
 		afkWakeSub = "Охлаждение активно · Коснись экрана чтобы вернуться",
 		afkWakeBtn = "Вернуть 3D рендер",
@@ -175,7 +165,7 @@ local L = {
 		benchIdle = "Сделай замер A до настроек и B после в одной сцене",
 
 		netMaster = "Клиентская оптимизация задержки",
-		netMasterDesc = "Уменьшает локальную очередь пакетов и фоновый трафик",
+		netMasterDesc = "Управляет только IncomingReplicationLag, если API настроек доступен; не меняет маршрут или интернет-задержку",
 		netStatPing = "ПИНГ мс",
 		netStatJitter = "ДЖИТТЕР",
 		netStatSpikes = "СКАЧКИ",
@@ -183,10 +173,6 @@ local L = {
 		netStatOut = "ИСХ КБ/с",
 		netGraphTitle = "ГРАФИК ПИНГА (ОТДЕЛЬНО ОТ FPS)",
 		netNote = "Важно: скрипт не меняет маршрут до сервера. В списке ниже показан средний пинг игроков сервера из публичного API Roblox (НЕ твой личный пинг) — твой реальный пинг измеряется в поле ПИНГ мс после входа.",
-		netPacketDrain = "Пакетный буфер (эксперим. FFlag)",
-		netPacketDrainDesc = "Опционально, выкл. по умолч.: меняет лимиты пакетов (эффект не доказан, риск нагрузки CPU)",
-		netAntiTelem = "Отключить фоновую телеметрию Roblox",
-		netAntiTelemDesc = "Убирает фоновые HTTP-запросы телеметрии (FFlag)",
 		netZeroLag = "Нулевая искусственная задержка",
 		netZeroLagDesc = "Удерживает settings().Network.IncomingReplicationLag = 0",
 		serverFinderTitle = "ПОИСК СЕРВЕРА (API СР. ПИНГ + FPS)",
@@ -206,14 +192,14 @@ local L = {
 		serverJoin = "Войти",
 		serverJoining = "Переход: API ~%d мс · %d/%d игроков...",
 		netBannerOk = "Клиент оптимизирован · %d FFlags активно",
-		netBannerNoFlag = "Только IncomingReplicationLag (нет setfflag)",
+		netBannerNoFlag = "Сетевая настройка: IncomingReplicationLag; FFlags не меняются",
 		netBannerOff = "Клиентская сетевая оптимизация выключена",
 
 		presetsTitle = "ПРЕСЕТЫ ОПТИМИЗАЦИИ ГРАФИКИ",
 		pOff = "Выкл",
 		pBalanced = "Баланс",
 		pUltra = "Ультра",
-		pPotato = "Макс FPS",
+		pPotato = "Низкая графика",
 		frmTitle = "ДАЛЬНОСТЬ И КАЧЕСТВО РЕНДЕРА (FRM)",
 		frmAuto = "Авто",
 		rescan = "Пересканировать",
@@ -263,13 +249,13 @@ local L = {
 		unloadBtn = "Выгрузить и восстановить всё",
 		unloadConfirm = "Нажми ещё раз для выгрузки",
 
-		statusConfirmed = "Подтверждено: %d FPS (цель %s) · %s",
+		statusConfirmed = "Setter вызван для цели %s · измерено %d FPS · %s",
 		statusMeasuring = "Измеряю реальный FPS...",
 		statusChecking = "Задано %s · проверяю реальный FPS (%d)...",
 		statusStabilized = "Стаб. %d (цель %s) · реально %d FPS · %s",
 		statusPending = "Цель %s · измерено %d FPS (проверь 120 Гц / VSync)",
 		statusStock = "Лимит 60 · измерено %d FPS",
-		statusNoApi = "Нет setfpscap/setfflag (только оптимизация)",
+		statusNoApi = "FPS setter недоступен; лимит не изменён",
 		toastCap = "Целевой лимит FPS: %s",
 		toastPacing = "Анти-фриз стабилизатор: %d FPS",
 		toastPreset = "Пресет: %s",
@@ -283,12 +269,10 @@ local L = {
 		showHints = "Подсказки функций (?)",
 		showHintsDesc = "Показывает кнопку ? рядом с каждой настройкой",
 		memTitle = "ПАМЯТЬ И ПРОФИЛИ",
-		memStatusFile = "Память: файл активен · Телепорт: %s",
-		memStatusRam = "Память: только сессия (нет writefile) · Телепорт: %s",
+		memStatusFile = "Память: файл активен",
+		memStatusRam = "Память: только сессия (нет writefile)",
 		autoSave = "Автосохранение памяти",
 		autoSaveDesc = "Запоминает все настройки, вкладку, HUD и замер A",
-		autoExecHop = "Автозапуск при переходе на сервер",
-		autoExecHopDesc = "Перезапускает скрипт после «Прыгнуть в лучший» (queue_on_teleport)",
 		slotLabel = "Профиль %d",
 		slotEmpty = "пусто",
 		slotSave = "Сохр.",
@@ -307,19 +291,18 @@ local L = {
 	},
 	en = {
 		title = "UNICRASE FPS",
-		subtitle = "Max FPS · Ultra Low Latency",
+		subtitle = "FPS · Frame pacing",
 		tabFps = "FPS",
 		tabNet = "Network",
 		tabBoost = "Graphics",
 		tabHud = "HUD",
 
-		masterUnlock = "FPS Unlocker",
-		masterUnlockDesc = "Removes 60 FPS cap via setfpscap & FFlags",
-		turboBtn = "120 FPS + Low Latency Preset (1 Tap)",
-		turboActive = "Applied: 120 FPS + Low Latency",
-		targetTitle = "TARGET FPS CAP (120 HZ RECOMMENDED)",
-		maxLabel = "MAX",
-		statCurFps = "CUR FPS",
+		masterUnlock = "FPS Cap",
+		masterUnlockDesc = "Applies the selected cap through an available FPS setter; actual frame rate depends on the device and game",
+		turboBtn = "60 FPS Frame Pacing Preset (1 Tap)",
+		turboActive = "Applied 60 FPS cap + frame pacing",
+		targetTitle = "CHOOSE FPS CAP (UP TO 60)",
+				statCurFps = "CUR FPS",
 		statAvgFps = "AVG FPS",
 		statLow = "1% LOW",
 		statMs = "FRAME ms",
@@ -329,15 +312,13 @@ local L = {
 		statRam = "RAM MB",
 		graphTitle = "LIVE FPS GRAPH",
 		autoReapply = "Auto Re-Apply Cap",
-		autoReapplyDesc = "Re-applies cap after app switch or resets",
-		vsyncHeadroom = "VSync Headroom (+6 FPS, Opt-in)",
-		vsyncHeadroomDesc = "Optional +6 margin (120→126) for VSync testing; OFF by default",
+		autoReapplyDesc = "Re-applies the selected cap when a readable API reports a mismatch; without a getter the result cannot be verified",
 		smoothPacing = "Anti-Freeze Frame Pacer",
-		smoothPacingDesc = "Optional step-down after >15s severe drops (60 FPS floor for 120Hz)",
+		smoothPacingDesc = "Optionally steps down the selected cap after sustained drops; never raises above the selected cap",
 		adaptiveBoost = "Adaptive Auto-Boost",
 		adaptiveBoostDesc = "Steps up optimization during sustained drops",
 		afkMode = "AFK Mode (Disable 3D Render)",
-		afkModeDesc = "Cuts GPU heat & battery drain near zero",
+		afkModeDesc = "Pauses local 3D rendering while AFK mode is active",
 		afkWakeTitle = "3D RENDERING PAUSED",
 		afkWakeSub = "Cooling saver active · Tap anywhere to resume",
 		afkWakeBtn = "Resume 3D Render",
@@ -349,7 +330,7 @@ local L = {
 		benchIdle = "Run A before tweaks and B after in the same scene",
 
 		netMaster = "Client Latency Optimization",
-		netMasterDesc = "Reduces local packet queueing & background traffic",
+		netMasterDesc = "Controls IncomingReplicationLag only when the settings API is available; does not change routing or internet latency",
 		netStatPing = "PING ms",
 		netStatJitter = "JITTER",
 		netStatSpikes = "SPIKES",
@@ -357,10 +338,6 @@ local L = {
 		netStatOut = "OUT KB/s",
 		netGraphTitle = "LIVE PING GRAPH (SEPARATE FROM FPS)",
 		netNote = "Important: client scripts cannot alter ISP routing. Server list shows Roblox Public API server-wide average ping (NOT your personal ping) — your real ping is measured in PING ms after joining.",
-		netPacketDrain = "Packet Queue Flags (Experimental)",
-		netPacketDrainDesc = "Opt-in, OFF by default: alters packet FFlags (unverified benefit, CPU risk)",
-		netAntiTelem = "Disable Roblox Telemetry",
-		netAntiTelemDesc = "Disables background telemetry HTTP bursts (FFlag)",
 		netZeroLag = "Zero Artificial Replication Lag",
 		netZeroLagDesc = "Keeps settings().Network.IncomingReplicationLag = 0",
 		serverFinderTitle = "SERVER FINDER (API AVG PING + FPS)",
@@ -380,7 +357,7 @@ local L = {
 		serverJoin = "Join",
 		serverJoining = "Joining: API ~%d ms · %d/%d players...",
 		netBannerOk = "Client optimized · %d FFlags active",
-		netBannerNoFlag = "IncomingReplicationLag only (no setfflag)",
+		netBannerNoFlag = "Network setting: IncomingReplicationLag; FFlags are not modified",
 		netBannerOff = "Client network optimization disabled",
 
 		presetsTitle = "GRAPHICS PRESETS",
@@ -393,7 +370,7 @@ local L = {
 		rescan = "Re-Scan Map",
 		scanning = "Optimizing: %d%%",
 		scanReady = "Processed objects: %d",
-		togglesTitle = "GRANULAR TWEAKS (100% REVERSIBLE)",
+		togglesTitle = "GRANULAR TWEAKS (RESTORE WHEN AVAILABLE)",
 		noShadows = "Disable Shadows (+ FFlag)",
 		noShadowsDesc = "GlobalShadows + CastShadow + RenderShadowIntensity=0",
 		noPostFx = "Disable Post-FX (+ FFlag)",
@@ -437,13 +414,13 @@ local L = {
 		unloadBtn = "Unload & Restore Everything",
 		unloadConfirm = "Tap again to confirm unload",
 
-		statusConfirmed = "Confirmed: %d FPS (target %s) · %s",
+		statusConfirmed = "Setter called for target %s · measured %d FPS · %s",
 		statusMeasuring = "Measuring real FPS...",
 		statusChecking = "Target %s set · verifying real FPS (%d)...",
 		statusStabilized = "Paced %d (target %s) · real %d FPS · %s",
 		statusPending = "Target %s · measured %d FPS (check 120Hz / VSync)",
 		statusStock = "60 FPS Cap · measured %d FPS",
-		statusNoApi = "No setfpscap/setfflag (graphics only)",
+		statusNoApi = "FPS setter unavailable; cap was not changed",
 		toastCap = "Target FPS Cap: %s",
 		toastPacing = "Anti-Freeze Frame Pacer: %d FPS",
 		toastPreset = "Preset: %s",
@@ -457,12 +434,10 @@ local L = {
 		showHints = "Function Hints (?)",
 		showHintsDesc = "Shows a ? button next to each setting",
 		memTitle = "MEMORY & PROFILES",
-		memStatusFile = "Memory: file active · Teleport hook: %s",
-		memStatusRam = "Memory: session only (no writefile) · Teleport: %s",
+		memStatusFile = "Memory: file active",
+		memStatusRam = "Memory: session only (no writefile)",
 		autoSave = "Auto-Save Memory",
 		autoSaveDesc = "Remembers all settings, tab, HUD state & Run A",
-		autoExecHop = "Auto-Launch After Server Hop",
-		autoExecHopDesc = "Re-runs script after Hop/Rejoin (queue_on_teleport)",
 		slotLabel = "Profile %d",
 		slotEmpty = "empty",
 		slotSave = "Save",
@@ -487,12 +462,12 @@ local L = {
 local HINTS = {
 	ru = {
 		masterUnlock = {
-			title = "Разблокировка FPS",
-			body = "Снимает встроенное ограничение 60 FPS через setfpscap и FFlags (TaskSchedulerTargetFps). Работает, если твой экран поддерживает 90/120/144 Гц и не ограничен энергосбережением Android.\n\nВлияние: главный источник роста FPS и снижения задержки кадра.",
+			title = "Лимит кадров",
+			body = "Устанавливает выбранный лимит 30–60 через доступный setfpscap. Не меняет FFlags и не обещает частоту выше возможностей экрана, устройства или игры.",
 		},
 		targetTitle = {
 			title = "Целевой лимит FPS",
-			body = "Задаёт верхний предел кадров. На 120 Гц телефоне лучше ставить 120, а не MAX: экран всё равно покажет 120 кадров, но процессор не будет тратить лишнюю энергию и меньше нагреется.\n\n30 / 45 — для экономии батареи. 90 / 120 / 144 — под частоту дисплея. MAX — без лимита.",
+			body = "Выбирает ограничитель до 60 FPS через доступный setter. Скрипт не запрашивает значения выше стандартного лимита Roblox; фактическая частота зависит от игры и устройства.\n\n30 / 45 — ниже лимит. 60 — стандартный лимит.",
 		},
 		benchTitle = {
 			title = "A/B Бенчмарк (10 секунд)",
@@ -500,99 +475,87 @@ local HINTS = {
 		},
 		autoReapply = {
 			title = "Авто-удержание лимита",
-			body = "На телефонах при сворачивании Roblox, уведомлениях или смене качества графики исполнитель иногда сбрасывает лимит обратно на 60 FPS. Функция возвращает твой лимит при возврате в игру и проверяет его раз в 3 секунды.",
+			body = "Периодически проверяет cap через доступный getter и повторно отправляет выбранное значение при расхождении. Если getter отсутствует, повторное применение происходит реже и фактический cap не подтверждается.",
 		},
 		adaptiveBoost = {
 			title = "Адаптивный авто-буст",
-			body = "Следит за средним FPS. Если кадры держатся ниже 72% от цели дольше 5 секунд подряд, автоматически повышает пресет графики (Выкл → Баланс → Ультра → Макс FPS), чтобы убрать просадки.",
+			body = "Следит за локально измеренной частотой кадров. Если среднее значение остаётся ниже 72% выбранной цели более 5 секунд, переключает графический пресет вниз по качеству. Результат зависит от сцены и устройства.",
 		},
 		afkMode = {
 			title = "AFK режим (выкл. 3D рендер)",
-			body = "Полностью отключает отрисовку 3D-мира через RunService:Set3dRenderingEnabled(false) и выводит чёрный OLED-экран. Игра продолжает работать, а нагрев и расход батареи падают почти до нуля. Возврат в 1 касание.",
+			body = "Полностью отключает отрисовку 3D-мира через RunService:Set3dRenderingEnabled(false) и выводит чёрный OLED-экран. Игра остаётся подключённой, а локальная 3D-отрисовка приостанавливается. Вернуться можно касанием экрана.",
 		},
 		serverFinderTitle = {
 			title = "Поиск сервера (API ср. пинг + FPS)",
-			body = "Список берётся из публичного Roblox Games API. Поле ping в этом API — это средний пинг всех текущих игроков сервера, а НЕ твой личный пинг до сервера.\n\nСкрипт фильтрует сервера с просевшим серверным FPS (<58) и даёт возможность проверить свой реальный личный пинг в поле «ПИНГ мс» сразу после входа. Запрос идёт только по кнопке.",
+			body = "Список серверов берётся из публичного Roblox Games API. Показатели API — агрегированные значения для сервера и не являются замером твоего личного соединения.\n\nФильтр ранжирует ответы API по опубликованным полям. Они не гарантируют низкий личный ping или более плавную игру. Запрос идёт только по кнопке.",
 		},
 		netMaster = {
 			title = "Клиентская оптимизация задержки",
 			body = "Общий выключатель локальных сетевых настроек. Не меняет маршрут провайдера и не снижает физический Ping, но позволяет отключить фоновую телеметрию и удерживать IncomingReplicationLag = 0.",
 		},
-		netPacketDrain = {
-			title = "Пакетный буфер (эксперим. FFlag)",
-			body = "Выключено по умолчанию. Меняет клиентские FFlags обработки пакетов (DFIntMaxProcessPacketsSteps*, DFIntClientPacketMaxDelayMs=1).\n\nВнимание: реальная польза не подтверждена во всех сборках Roblox, флаги не снижают пинг провайдера и на загруженных серверах могут увеличивать нагрузку на CPU и частоту пакетов.",
-		},
-		netAntiTelem = {
-			title = "Отключить телеметрию Roblox",
-			body = "Отключает 7 фоновых флагов аналитики/телеметрии Roblox (DFFlagDebugDisableTelemetry*). Убирает лишние фоновые HTTP-запросы, которые могут вызывать мелкие скачки пинга и расходовать CPU.",
-		},
 		netZeroLag = {
 			title = "Нулевая искусственная задержка",
-			body = "Удерживает settings().Network.IncomingReplicationLag = 0, гарантируя, что движок не добавляет искусственную задержку при приёме обновлений от сервера.",
+			body = "Устанавливает settings().Network.IncomingReplicationLag в 0, если это свойство доступно. Это не измеряет и не меняет сетевой ping.",
 		},
 		presetsTitle = {
 			title = "Пресеты оптимизации графики",
-			body = "• Выкл — оригинальная графика игры.\n• Баланс — убирает тени, пост-эффекты, 3D-траву и волны, сохраняя красивую картинку.\n• Ультра — дополнительно убирает частицы, упрощает материалы и скрывает 3D-аксессуары других игроков.\n• Макс FPS — отключает всё тяжёлое (декали, текстуры, динамический свет) для слабых телефонов.",
+			body = "• Выкл — исходные визуальные свойства.\n• Баланс — уменьшает часть эффектов, теней и растительности.\n• Ультра — также упрощает материалы и отключает дополнительные визуальные эффекты.\n• Potato — максимально упрощённый локальный вид. Влияние на FPS зависит от опыта и устройства.",
 		},
 		frmTitle = {
 			title = "Дальность и качество рендера (FRM)",
-			body = "Управляет внутренним уровнем качества движка Roblox (DFIntDebugFRMQualityLevelOverride). L1 — минимальная дальность прорисовки и максимальный FPS на телефоне; L2–L5 — больше дальность; Авто — стандартное управление игры.",
+			body = "Выбирает уровень качества рендеринга через доступную настройку. Поведение и влияние на производительность могут различаться между клиентами.",
 		},
 		noShadows = {
 			title = "Отключить тени (+ FFlag)",
-			body = "Выключает GlobalShadows, CastShadow на деталях и ставит FIntRenderShadowIntensity=0. Один из самых сильных способов поднять FPS и снизить нагрев мобильного GPU. 100% обратимо.",
+			body = "Отключает GlobalShadows и CastShadow у деталей; дополнительный engine flag может быть недоступен или измениться. Визуальный и производительный эффект зависит от игры. Исходные читаемые значения восстанавливаются при отключении.",
 		},
 		noPostFx = {
 			title = "Убрать пост-эффекты (+ FFlag)",
-			body = "Отключает Bloom, Blur, SunRays, DepthOfField, Clouds, Atmosphere и весь проход PostFX (FFlagDisablePostFx=True). Уменьшает время кадра и задержку вывода на экран.",
+			body = "Отключает видимые пост-эффекты, если объекты доступны. Дополнительный engine flag может быть недоступен; влияние на кадры зависит от игры.",
 		},
 		lowLighting = {
 			title = "Упростить освещение (Voxel)",
-			body = "Переводит освещение на лёгкий рендер Voxel (через sethiddenproperty) и обнуляет отражения среды (EnvironmentDiffuse/Specular). Сильно ускоряет GPU в играх с Future/ShadowMap.",
+			body = "Пробует переключить Lighting.Technology на Voxel через доступный API и уменьшает отражения среды. Свойство может быть запрещено; влияние зависит от игры.",
 		},
 		noGrassWater = {
 			title = "Убрать 3D траву, ветер и волны",
-			body = "Отключает 3D-траву Terrain.Decoration, шейдер ветра (FFlagGlobalWindRendering=False) и анимацию волн воды. Даёт большой прирост на открытых картах с природой.",
+			body = "Отключает доступные локальные визуальные свойства растительности и волн; engine flags могут быть недоступны. Прирост FPS не гарантируется.",
 		},
 		noParticles = {
 			title = "Убрать частицы и трейлы",
-			body = "Выключает ParticleEmitter, Trail, Beam, Fire, Smoke и Sparkles. Убирает резкие просадки FPS во время взрывов, перестрелок и спецэффектов.",
+			body = "Отключает доступные локальные ParticleEmitter, Trail, Beam, Fire, Smoke и Sparkles. Может уменьшить визуальную нагрузку; прирост FPS зависит от сцены.",
 		},
 		simpleMaterials = {
 			title = "Простые материалы",
-			body = "Заменяет сложные материалы деталей на SmoothPlastic и обнуляет Reflectance. Снижает нагрузку на шейдеры GPU, особенно в детализированных картах. Полностью обратимо.",
+			body = "Заменяет локальные материалы на SmoothPlastic и обнуляет Reflectance. Визуальный эффект заметен; нагрузка и FPS зависят от сцены. Исходные доступные значения восстанавливаются при отключении.",
 		},
 		noTextures = {
 			title = "Убрать декали + мин. текстуры",
-			body = "Скрывает Decal и Texture и снижает уровень мипмапов движка (DFIntTextureQualityOverride=0). Сильно экономит видеопамять и ОЗУ телефона (полезно при >1200 МБ ОЗУ).",
+			body = "Скрывает доступные Decal/Texture; дополнительное снижение качества через engine flag может быть недоступно. Изменение использования RAM/VRAM не гарантируется.",
 		},
 		hideAccessories = {
 			title = "Скрыть аксессуары других игроков",
-			body = "Скрывает тяжёлые 3D-аксессуары и многослойную одежду других игроков через LocalTransparencyModifier=1 (не удаляет и не ломает модели). Помогает на серверах с 15+ игроками.",
+			body = "Локально скрывает аксессуары других персонажей через LocalTransparencyModifier, не удаляя объекты. Влияние на производительность зависит от сцены.",
 		},
 		noDynamicLights = {
 			title = "Убрать динамический свет",
-			body = "Выключает PointLight, SpotLight и SurfaceLight на карте. Ускоряет рендер на тёмных картах с десятками ламп/фонарей (выключай осторожно, если на карте слишком темно).",
+			body = "Отключает доступные PointLight, SpotLight и SurfaceLight в Workspace. Это меняет освещение; производительный эффект зависит от карты.",
 		},
 		lowQuality = {
 			title = "Мин. качество рендера",
-			body = "Устанавливает settings().Rendering.QualityLevel = Level01 (если разрешено исполнителем), снижая геометрическую сложность и дальность отрисовки.",
+			body = "Пробует установить settings().Rendering.QualityLevel в Level01, если свойство доступно. Игра может игнорировать или отклонить настройку.",
 		},
 		antiFreezeFlags = {
 			title = "Анти-фриз рендера (FFlags)",
-			body = "Применяет обратимые мобильные FFlags против микрофризов:\n• ограничивает потоки композитора текстур (DFIntTextureCompositorActiveJobs=1), чтобы загрузка скинов не вешала кадры;\n• убирает рывки смены LOD у Union (DFIntCSGLevelOfDetailSwitchingDistance=0);\n• ограничивает скачки пересчёта динамической сетки освещения (FIntRenderLocalLightUpdatesMax=1);\n• уменьшает размер атласа текстур Terrain (256px) и отключает тяжёлую компиляцию FIB3/Bloom на низком FRM.\n\n100% обратимо при отключении или выгрузке.",
-		},
-		vsyncHeadroom = {
-			title = "Буфер под VSync (+6 FPS, опц.)",
-			body = "Выключено по умолчанию: точный лимит 120 FPS приоритетен для стабильного фреймпейсинга и меньшего нагрева.\n\nВключай только для теста, если на 120 Гц экране жёсткий аппаратный VSync вызывает плавание 90–120 из-за погрешности таймера: добавляет консервативный запас +6 (90→96, 120→126, 144→150; не трогает 30/45/60). Если VSync не держит частоту экрана, может ухудшить ровность кадров.",
+			body = "Меняет несколько экспериментальных графических FFlags. Поддержка и эффект зависят от клиента и executor:\n• ограничивает потоки композитора текстур (DFIntTextureCompositorActiveJobs=1), чтобы загрузка скинов не вешала кадры;\n• убирает рывки смены LOD у Union (DFIntCSGLevelOfDetailSwitchingDistance=0);\n• ограничивает скачки пересчёта динамической сетки освещения (FIntRenderLocalLightUpdatesMax=1);\n• уменьшает размер атласа текстур Terrain (256px) и отключает тяжёлую компиляцию FIB3/Bloom на низком FRM.\n\nПри отключении исходные значения восстанавливаются только если они были доступны для чтения; неизвестные значения не подменяются.",
 		},
 		noMsaa = {
 			title = "Отключить MSAA (1.5K/2K экраны)",
-			body = "Ставит FIntDebugForceMSAASamples=1 (убирает сглаживание MSAA). На чётких 1.5K/2K экранах (как 2712×1220 на POCO X7 Pro) сглаживание почти незаметно глазу, но сильно нагружает GPU, греет чип и запускает троттлинг.\n\n100% обратимо.",
+			body = "Пробует изменить engine flag для MSAA, если executor это позволяет. Поддержка, визуальный эффект, производительность и восстановление исходного значения не гарантируются.",
 		},
 		smoothPacing = {
 			title = "Анти-фриз стабилизатор кадров",
-			body = "Выключено по умолчанию, чтобы никогда неожиданно не снижать твой целевой лимит (например 120 FPS).\n\nПри включении следит за реальным FPS, разбросом времени кадра (±мс) и фризами: понижает лимит на 1 шаг только после 15 сек сильных просадок (<72% цели), держит минимальный пол 60 FPS для целей ≥90 и использует кулдаун 30–60 сек против циклических скачков 120↔90.",
+			body = "Выключено по умолчанию, чтобы никогда неожиданно не снижать выбранный лимит.\n\nПри включении следит за реальным FPS, разбросом времени кадра (±мс) и фризами: понижает лимит на 1 шаг только после 15 сек сильных просадок (<72% цели), не повышает лимит выше выбора и использует кулдаун против частых переключений.",
 		},
 		watchNew = {
 			title = "Авто-оптимизация новых объектов",
@@ -620,15 +583,11 @@ local HINTS = {
 		},
 		memTitle = {
 			title = "Память и профили",
-			body = "Сохраняет все твои настройки, выбранный пресет, минимум игроков, вкладку, позицию HUD и базовый замер A в файл на устройстве (или в память сессии, если writefile недоступен).\n\n3 слота профилей позволяют быстро переключаться между своими сборками (например: PvP 120 FPS / Батарея 60 FPS / Макс FPS).",
+			body = "Сохраняет все твои настройки, выбранный пресет, минимум игроков, вкладку, позицию HUD и базовый замер A в файл на устройстве (или в память сессии, если writefile недоступен).\n\n3 слота профилей позволяют быстро переключаться между своими сборками (например: Качество / Сбалансированный / Батарея).",
 		},
 		autoSave = {
 			title = "Автосохранение памяти",
 			body = "Автоматически сохраняет любые изменения через 0.45 сек (с защитой от лишних записей на диск), чтобы при следующем запуске всё восстановилось само.",
-		},
-		autoExecHop = {
-			title = "Автозапуск при переходе на сервер",
-			body = "Перед телепортом («Прыгнуть в лучший» или «Перезайти») автоматически ставит скрипт в очередь запуска через queue_on_teleport — на новом сервере он откроется сам с твоими сохранёнными настройками.",
 		},
 		togglesTitle = {
 			title = "Точечная графика",
@@ -644,17 +603,17 @@ local HINTS = {
 		},
 		diagTitle = {
 			title = "Диагностика API исполнителя",
-			body = "Честно показывает поддерживаемые API: setfpscap, setfflag, getfflag (подтверждение записи и точный откат оригинальных FFlag), sethiddenproperty, HTTP, файловую память и queue_on_teleport.\n\nЕсли getfflag недоступен, скрипт НЕ подставляет выдуманные дефолты при сбросе FFlag. ВВОД→КАДР измеряет только InputBegan→RenderStepped (без логики игры, тач-контроллера и экрана). OS CPU% недоступен из Luau.",
+			body = "Показывает доступность FPS setter/getter и дополнительных API отдельно. FPS cap использует только setfpscap и ограниченный список значений. Если API чтения cap отсутствует, фактический лимит не подтверждается. ВВОД→КАДР измеряет InputBegan→RenderStepped, а не задержку игры/ОС/экрана. OS CPU% недоступен из Luau.",
 		},
 	},
 	en = {
 		masterUnlock = {
-			title = "FPS Unlocker",
-			body = "Removes Roblox's built-in 60 FPS cap using setfpscap and FFlags (TaskSchedulerTargetFps). Works when your display supports 90/120/144Hz and Android power saver isn't capping refresh rate.\n\nImpact: primary way to unlock higher FPS and lower frame time.",
+			title = "FPS Cap Utility",
+			body = "Applies a selected 30–60 FPS cap through an available setfpscap API. It does not modify FFlags or promise a rate beyond the device, display, or game limits.",
 		},
 		targetTitle = {
 			title = "Target FPS Cap",
-			body = "Sets maximum frame rate. On a 120Hz phone, capping at 120 instead of MAX gives the same smoothness while generating less heat and throttling during long sessions.\n\n30/45 = battery saver. 90/120/144 = match screen Hz. MAX = uncapped.",
+			body = "Selects a frame cap up to 60 FPS through an available setter. The script does not request values above Roblox's standard cap; actual frame rate depends on the game and device.\n\n30/45 = lower cap. 60 = standard cap.",
 		},
 		benchTitle = {
 			title = "A/B Benchmark (10 seconds)",
@@ -662,79 +621,71 @@ local HINTS = {
 		},
 		autoReapply = {
 			title = "Auto Re-Apply Cap",
-			body = "On mobile, switching apps or changing Roblox settings can reset FPS cap back to 60. This re-applies your target on WindowFocused and checks every 3 seconds.",
+			body = "Periodically checks the cap through an available getter and reapplies the selected value on mismatch. Without a getter, retries are less frequent and the actual cap cannot be verified.",
 		},
 		adaptiveBoost = {
 			title = "Adaptive Auto-Boost",
-			body = "Watches your average FPS. If FPS stays below 72% of target for 5 continuous seconds, it automatically steps up the graphics preset (Off → Balanced → Ultra → Potato).",
+			body = "Watches locally measured frame rate. If its average stays below 72% of the selected target for over 5 seconds, it steps down graphics quality. Results depend on the scene and device.",
 		},
 		afkMode = {
 			title = "AFK Mode (Disable 3D Render)",
-			body = "Turns off 3D rendering via RunService:Set3dRenderingEnabled(false) and displays a black OLED screen. Game stays connected while phone heat and battery drain drop near zero. Tap anywhere to resume.",
+			body = "Turns off 3D rendering via RunService:Set3dRenderingEnabled(false) and displays a black OLED screen. The game stays connected while local 3D rendering is paused. Tap anywhere to resume.",
 		},
 		serverFinderTitle = {
 			title = "Server Finder (API Avg Ping + FPS)",
-			body = "Server list comes from Roblox's public Games API. Its ping field is the server-wide average across currently connected players — NOT your personal ping to that server.\n\nServers with poor server FPS (<58) are penalized, and your real personal ping is measured in PING ms after joining. Requests run on-demand only.",
+			body = "Server list comes from Roblox's public Games API. API values are server-level data, not a measurement of your own connection.\n\nThe list ranks servers using published API fields; these do not guarantee low personal ping or smoother gameplay. Requests run on demand only.",
 		},
 		netMaster = {
 			title = "Client Latency Optimization",
-			body = "Master toggle for local client network settings. Does not change ISP routing or physical ping, but lets you disable background telemetry and keep IncomingReplicationLag = 0.",
-		},
-		netPacketDrain = {
-			title = "Packet Queue Flags (Experimental)",
-			body = "OFF by default. Modifies client packet-processing FFlags (DFIntMaxProcessPacketsSteps*, DFIntClientPacketMaxDelayMs=1).\n\nWarning: benefit is unverified across Roblox builds, does not reduce ISP ping, and may increase CPU load or packet frequency on crowded servers.",
-		},
-		netAntiTelem = {
-			title = "Disable Roblox Telemetry",
-			body = "Disables 7 Roblox background telemetry FFlags (DFFlagDebugDisableTelemetry*) to stop periodic background HTTP uploads and save CPU.",
+			body = "Master toggle for local client settings. It does not change routing or personal network latency; it can set IncomingReplicationLag to zero when the setting is exposed.",
 		},
 		netZeroLag = {
 			title = "Zero Artificial Replication Lag",
-			body = "Keeps settings().Network.IncomingReplicationLag = 0 so no artificial delay is added to incoming replication.",
+			body = "Sets settings().Network.IncomingReplicationLag to 0 when exposed. This does not measure or change network ping.",
 		},
 		presetsTitle = {
 			title = "Graphics Presets",
-			body = "• Off — restores original game visuals.\n• Balanced — disables shadows, post-FX, 3D grass & water waves while keeping clean visuals.\n• Ultra — also disables particles, simplifies materials & hides other players' 3D accessories.\n• Potato — maximum FPS & lowest RAM for weak phones.",
+			body = "• Off — restores original game visuals.\n• Balanced — disables shadows, post-FX, 3D grass & water waves while keeping clean visuals.\n• Ultra — also disables particles, simplifies materials & hides other players' 3D accessories.\n• Potato — most reduced visual preset; performance and memory effects vary by scene/device.",
 		},
 		frmTitle = {
 			title = "Render Distance & Quality (FRM)",
-			body = "Controls Roblox's internal FRM quality override (DFIntDebugFRMQualityLevelOverride). L1 = shortest draw distance & max mobile FPS; L2–L5 = higher detail; Auto = game default.",
+			body = "Selects a graphics-quality level through the available FRM setting API. Behavior and performance impact may vary by client version.",
 		},
 		noShadows = {
 			title = "Disable Shadows (+ FFlag)",
-			body = "Disables GlobalShadows, part CastShadow, and sets FIntRenderShadowIntensity=0. One of the biggest mobile GPU and thermal wins. 100% reversible.",
+			body = "Disables GlobalShadows, part CastShadow, and sets FIntRenderShadowIntensity=0. Visual and performance impact varies; original readable values are restored on disable.",
 		},
 		noPostFx = {
 			title = "Disable Post-FX (+ FFlag)",
-			body = "Disables Bloom, Blur, SunRays, DepthOfField, Clouds, Atmosphere, and skips the engine PostFX pass (FFlagDisablePostFx=True). Cuts frame time & render latency.",
+			body = "Disables visible post-processing effects where possible. An optional engine flag may be attempted; impact varies by game and client.",
 		},
 		lowLighting = {
 			title = "Voxel Lighting",
-			body = "Switches Lighting.Technology to fast Voxel (via sethiddenproperty) and zeroes environment diffuse/specular reflections. Big GPU win in Future/ShadowMap games.",
+			body = "Switches Lighting.Technology to fast Voxel (via sethiddenproperty) and zeroes environment diffuse/specular reflections. The effect depends on the experience and client settings.",
 		},
 		noGrassWater = {
 			title = "Disable 3D Grass, Wind & Waves",
-			body = "Disables Terrain.Decoration 3D grass, GlobalWind vertex shader, and water wave animation. Huge FPS boost on outdoor maps.",
+			body = "Disables Terrain.Decoration 3D grass, GlobalWind vertex shader, and water wave animation. May reduce some scene work on outdoor maps; no frame-rate gain is guaranteed.",
 		},
 		noParticles = {
 			title = "Disable Particles & Trails",
-			body = "Disables ParticleEmitter, Trail, Beam, Fire, Smoke, and Sparkles. Prevents FPS drops during explosions and heavy VFX.",
+			body = "Disables ParticleEmitter, Trail, Beam, Fire, Smoke, and Sparkles. May reduce local visual workload during particle-heavy scenes; no frame-rate gain is guaranteed.",
 		},
 		simpleMaterials = {
 			title = "Simple Materials",
-			body = "Sets parts to SmoothPlastic with 0 reflectance to reduce mobile fragment shader load. Completely reversible.",
+			body = "Sets parts to SmoothPlastic with 0 reflectance to reduce mobile fragment shader load. Original readable values are restored on disable.",
 		},
 		noTextures = {
 			title = "Hide Decals + Low Textures",
-			body = "Hides Decal/Texture instances and drops engine texture mipmap quality (DFIntTextureQualityOverride=0). Saves significant RAM & VRAM.",
+			body = "Hides Decal/Texture instances and drops engine texture mipmap quality (DFIntTextureQualityOverride=0). May reduce local texture workload; RAM/VRAM changes are not guaranteed.",
 		},
 		hideAccessories = {
 			title = "Hide Other Players' Accessories",
-			body = "Hides heavy 3D accessories on other characters via LocalTransparencyModifier=1 without deleting or breaking rigs. Great on crowded 15+ player servers.",
+			body = "Hides heavy 3D accessories on other characters via LocalTransparencyModifier=1 without deleting or breaking rigs. Visual and performance effects vary by scene and device.",
 		},
 		noDynamicLights = {
 			title = "Disable Dynamic Lights",
-			body = "Disables PointLight, SpotLight, and SurfaceLight in Workspace. Helps on maps with many dynamic lights (leave off if map becomes too dark).",
+			body = "Disables PointLight, SpotLight, and SurfaceLight in Workspace. Can reduce local lighting work on some maps; it may make scenes darker.",
 		},
 		lowQuality = {
 			title = "Min Render Quality",
@@ -742,19 +693,15 @@ local HINTS = {
 		},
 		antiFreezeFlags = {
 			title = "Anti-Freeze Render Flags (FFlags)",
-			body = "Applies reversible mobile FFlags that target frame-time spikes:\n• limits texture compositor worker jobs (DFIntTextureCompositorActiveJobs=1) so loading avatars doesn't stall frames;\n• removes Union CSG LOD pop-in stalls;\n• caps local light-grid CPU update spikes (FIntRenderLocalLightUpdatesMax=1);\n• reduces Terrain texture atlas size (256px) and skips heavy FIB3/low-FRM bloom spikes.\n\n100% reversible on disable or unload.",
-		},
-		vsyncHeadroom = {
-			title = "VSync Headroom (+6 FPS, Opt-in)",
-			body = "OFF by default: exact 120 FPS cap is prioritized for stable frame pacing and lower heat.\n\nEnable only to test if strict hardware 120Hz VSync causes 90–120 wobble from timer slack: adds a conservative +6 margin (90→96, 120→126, 144→150; never alters 30/45/60). May worsen frame pacing if VSync does not lock display refresh rate.",
+			body = "Changes experimental graphics FFlags. Support and effect depend on client and executor:\n• limits texture compositor worker jobs (DFIntTextureCompositorActiveJobs=1) so loading avatars doesn't stall frames;\n• removes Union CSG LOD pop-in stalls;\n• caps local light-grid CPU update spikes (FIntRenderLocalLightUpdatesMax=1);\n• reduces Terrain texture atlas size (256px) and skips heavy FIB3/low-FRM bloom spikes.\n\nOn disable, original values are restored only when readable; unknown values are not replaced with guessed defaults.",
 		},
 		noMsaa = {
 			title = "Disable MSAA (1.5K/2K Displays)",
-			body = "Sets FIntDebugForceMSAASamples=1 to turn off MSAA antialiasing. On crisp high-PPI 1.5K/2K phone screens, MSAA is barely visible yet burns major GPU bandwidth and triggers thermal throttling faster.\n\n100% reversible.",
+			body = "Sets FIntDebugForceMSAASamples=1 to turn off MSAA antialiasing. On crisp high-PPI 1.5K/2K phone screens, MSAA is barely visible yet burns major GPU bandwidth and triggers thermal throttling faster.\n\nReadable original values are restored when possible.",
 		},
 		smoothPacing = {
 			title = "Anti-Freeze Frame Pacer",
-			body = "OFF by default so your target FPS (e.g. 120 FPS) is never lowered unexpectedly.\n\nWhen enabled, it watches real FPS, frametime jitter (±ms), and stutters: steps down by 1 tier only after 15s of severe instability (<72% of goal), enforces a 60 FPS minimum floor for ≥90 targets, and uses a 30–60s anti-oscillation cooldown to prevent 120↔90 flapping.",
+			body = "OFF by default so your selected cap is never lowered unexpectedly.\n\nWhen enabled, it watches real FPS, frametime jitter (±ms), and stutters: steps down by 1 tier only after 15s of severe instability (<72% of goal), never raises the cap above your selection and uses a cooldown to prevent frequent changes.",
 		},
 		watchNew = {
 			title = "Auto-Optimize New Objects",
@@ -788,10 +735,6 @@ local HINTS = {
 			title = "Auto-Save Memory",
 			body = "Automatically saves changes after 0.45s (debounced to avoid disk stutters) so everything restores automatically next launch.",
 		},
-		autoExecHop = {
-			title = "Auto-Launch After Server Hop",
-			body = "Automatically queues this script via queue_on_teleport before hopping or rejoining so it reloads automatically with your saved settings on the new server.",
-		},
 		togglesTitle = {
 			title = "Fine-Grained Graphics",
 			body = "Lets you toggle each graphics optimization individually without being locked to presets. Tap '?' next to any switch below for details.",
@@ -806,7 +749,7 @@ local HINTS = {
 		},
 		diagTitle = {
 			title = "Executor API Diagnostics",
-			body = "Honestly reports which APIs your executor supports: setfpscap, setfflag, getfflag (write verification & exact original FFlag restore), sethiddenproperty, HTTP, file storage, and queue_on_teleport.\n\nIf getfflag is unavailable, unknown original FFlags are NOT overwritten with guessed defaults. IN→FRAME measures only InputBegan→RenderStepped (not game action processing, OS touch latency, or display scanout). OS CPU% is unavailable in Luau.",
+			body = "Reports available FPS setter/getter and other APIs separately. FPS cap uses only setfpscap and a bounded list of targets. Without a cap getter, the actual cap cannot be verified. IN→FRAME measures InputBegan→RenderStepped, not game/OS/display latency. OS CPU% is unavailable in Luau.",
 		},
 	},
 }
@@ -815,20 +758,16 @@ local HINTS = {
 -- Конфигурация и полная память (файл + резервная память сессии + 3 профиля)
 -- ============================================================================
 local CONFIG_FILE = "unicrase_fps_mobile_v21.json"
-local SCRIPT_URL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
 
 local DEFAULT_CFG = {
 	Enabled = true,
-	TargetFps = 120,
+	TargetFps = 60,
 	AutoReapply = true,
-	VsyncHeadroom = false,
-	SmoothPacing = false,
+		SmoothPacing = false,
 	AdaptiveBoost = false,
 	Preset = "off",
 
 	NetEnabled = true,
-	NetPacketDrain = false,
-	NetAntiTelemetry = true,
 	NetZeroReplicationLag = true,
 	ServerMinPlayers = 0,
 
@@ -858,14 +797,22 @@ local DEFAULT_CFG = {
 	Lang = "ru",
 
 	AutoSave = true,
-	AutoExecOnHop = true,
-	LastTab = "fps",
+		LastTab = "fps",
 	MenuOpen = true,
 }
 
+local FPS_CAPS = {30, 45, 60}
+local function normalizeFpsCap(value)
+	local n = tonumber(value)
+	for i = 1, #FPS_CAPS do
+		if n == FPS_CAPS[i] then return FPS_CAPS[i] end
+	end
+	return 60
+end
+
 local PROFILE_KEYS = {
-	"Enabled", "TargetFps", "AutoReapply", "VsyncHeadroom", "SmoothPacing", "AdaptiveBoost", "Preset",
-	"NetEnabled", "NetPacketDrain", "NetAntiTelemetry", "NetZeroReplicationLag", "ServerMinPlayers",
+	"Enabled", "TargetFps", "AutoReapply", "SmoothPacing", "AdaptiveBoost", "Preset",
+	"NetEnabled", "NetZeroReplicationLag", "ServerMinPlayers",
 	"FrmLevel", "NoShadows", "NoPostFx", "LowLighting", "NoGrassWater",
 	"NoParticles", "SimpleMaterials", "NoTextures", "HideAccessories",
 	"NoDynamicLights", "LowRenderQuality", "NoMsaa", "AntiFreezeFlags", "WatchNewObjects",
@@ -898,6 +845,7 @@ local function applyLoadedData(data)
 			CFG[k] = v
 		end
 	end
+	CFG.TargetFps = normalizeFpsCap(CFG.TargetFps)
 	if CFG.Lang ~= "ru" and CFG.Lang ~= "en" then CFG.Lang = "ru" end
 	if CFG.LastTab ~= "fps" and CFG.LastTab ~= "net" and CFG.LastTab ~= "boost" and CFG.LastTab ~= "hud" then
 		CFG.LastTab = "fps"
@@ -978,6 +926,7 @@ local function loadProfileSlot(slot)
 			CFG[k] = v
 		end
 	end
+	CFG.TargetFps = normalizeFpsCap(CFG.TargetFps)
 	saveConfigNow(false)
 	return true
 end
@@ -1007,7 +956,6 @@ local State = {
 	menuOpen = CFG.MenuOpen,
 	activeTab = CFG.LastTab,
 	afk3dOff = false,
-	workingUncapped = nil,
 	activeMethod = "none",
 	lastAppliedValue = nil,
 	capAppliedAt = 0,
@@ -1017,7 +965,6 @@ local State = {
 	pacingCooldownUntil = 0,
 	pacingLastStepUpAt = 0,
 	ignoreSpikeUntil = 0,
-	activeNetFlags = 0,
 	activeGfxFlags = 0,
 	lastBannerSig = "",
 	scanGen = 0,
@@ -1153,9 +1100,9 @@ function FFlagMgr.stats()
 end
 
 -- ============================================================================
--- Ядро FPS Unlocker (честная верификация без ложных статусов)
+-- Ядро FPS Cap Utility (честная верификация без ложных статусов)
 -- ============================================================================
-local Unlocker = {}
+local Unlocker = {originalCap = nil}
 
 function Unlocker.readCap()
 	if not Env.getfpscap then return nil end
@@ -1166,18 +1113,14 @@ end
 function Unlocker.effectiveTarget()
 	if not CFG.Enabled then return 60 end
 	if CFG.SmoothPacing and State.pacingCap ~= nil then
-		return State.pacingCap
+		return normalizeFpsCap(State.pacingCap)
 	end
-	return CFG.TargetFps
+	return normalizeFpsCap(CFG.TargetFps)
 end
 
--- Точный целевой лимит по умолчанию (120→120); опциональный консервативный +6 буфер только для 90/120/144 при явном включении
+-- Target remains the selected supported cap; no headroom or uncapped sentinel is applied.
 function Unlocker.scheduledCap()
-	local target = Unlocker.effectiveTarget()
-	if CFG.Enabled and CFG.VsyncHeadroom and (target == 90 or target == 120 or target == 144) then
-		return target + 6
-	end
-	return target
+	return Unlocker.effectiveTarget()
 end
 
 function Unlocker.resetPacing()
@@ -1190,67 +1133,30 @@ end
 
 function Unlocker.apply()
 	if not State.alive then return end
-	local target = Unlocker.scheduledCap()
-	local usedCap, usedFlag = false, false
-	local appliedNum = target
-
+	if not CFG.Enabled then
+		Unlocker.restore()
+		State.activeMethod = Env.setfpscap and "off" or "none"
+		State.lastAppliedValue = nil
+		State.capAppliedAt = os.clock()
+		return
+	end
+	local target = normalizeFpsCap(Unlocker.scheduledCap())
+	local applied = false
 	if Env.setfpscap then
-		if target == 0 then
-			if State.workingUncapped ~= nil then
-				usedCap = pcall(Env.setfpscap, State.workingUncapped)
-				appliedNum = State.workingUncapped
-			else
-				local ok0 = pcall(Env.setfpscap, 0)
-				usedCap = ok0
-				appliedNum = 0
-				local cur = Unlocker.readCap()
-				if cur ~= nil and cur > 0 and cur <= 65 then
-					local candidates = {9999, 1000, 360, 240}
-					for i = 1, #candidates do
-						pcall(Env.setfpscap, candidates[i])
-						local check = Unlocker.readCap()
-						if check == nil or check > 65 or check == 0 then
-							State.workingUncapped = candidates[i]
-							appliedNum = candidates[i]
-							break
-						end
-					end
-				elseif ok0 then
-					State.workingUncapped = 0
-				end
-			end
-		else
-			usedCap = pcall(Env.setfpscap, target)
-			appliedNum = target
+		if Unlocker.originalCap == nil then
+			Unlocker.originalCap = Unlocker.readCap()
 		end
+		applied = pcall(Env.setfpscap, target)
 	end
-
-	if Env.setfflag then
-		if target == 0 or target > 240 then
-			FFlagMgr.set("FFlagTaskSchedulerLimitTargetFpsTo2402", "False")
-		else
-			FFlagMgr.reset("FFlagTaskSchedulerLimitTargetFpsTo2402")
-		end
-		local flagVal = tostring(target == 0 and 9999 or target)
-		local ok1 = FFlagMgr.set("TaskSchedulerTargetFps", flagVal)
-		local ok2 = FFlagMgr.set("DFIntTaskSchedulerTargetFps", flagVal)
-		usedFlag = ok1 or ok2
-	end
-
-	if usedCap and usedFlag then State.activeMethod = "setfpscap + fflag"
-	elseif usedCap then State.activeMethod = "setfpscap"
-	elseif usedFlag then State.activeMethod = "setfflag"
-	else State.activeMethod = "none" end
-
-	State.lastAppliedValue = appliedNum
+	State.activeMethod = applied and "setfpscap" or "none"
+	State.lastAppliedValue = applied and target or nil
 	State.capAppliedAt = os.clock()
 end
 
 function Unlocker.restore()
-	if Env.setfpscap then pcall(Env.setfpscap, 60) end
-	FFlagMgr.reset("TaskSchedulerTargetFps")
-	FFlagMgr.reset("DFIntTaskSchedulerTargetFps")
-	FFlagMgr.reset("FFlagTaskSchedulerLimitTargetFpsTo2402")
+	if Env.setfpscap then
+		pcall(Env.setfpscap, Unlocker.originalCap or 60)
+	end
 end
 
 -- ============================================================================
@@ -1258,23 +1164,12 @@ end
 -- ============================================================================
 local NetOpt = {origReplLag = nil}
 
-local TELEMETRY_FLAGS = {
-	"DFFlagDebugDisableTelemetryEphemeralCounter",
-	"DFFlagDebugDisableTelemetryEphemeralStat",
-	"DFFlagDebugDisableTelemetryEventIngest",
-	"DFFlagDebugDisableTelemetryPoint",
-	"DFFlagDebugDisableTelemetryV2Counter",
-	"DFFlagDebugDisableTelemetryV2Event",
-	"DFFlagDebugDisableTelemetryV2Stat",
-}
 
 local function setReplLag(val)
 	Env.networkSettings.IncomingReplicationLag = val
 end
 
 function NetOpt.apply()
-	local count = 0
-
 	if Env.networkSettings then
 		if NetOpt.origReplLag == nil and type(Env.memRoot) == "table" and type(Env.memRoot.UnicraseFPS_OrigReplLag) == "number" then
 			NetOpt.origReplLag = Env.memRoot.UnicraseFPS_OrigReplLag
@@ -1295,31 +1190,6 @@ function NetOpt.apply()
 		end
 	end
 
-	-- Экспериментальные опциональные FFlags обработки пакетов (ВЫКЛ. по умолчанию; эффект не гарантирован)
-	if CFG.NetEnabled and CFG.NetPacketDrain then
-		if FFlagMgr.set("DFIntMaxProcessPacketsStepsPerCyclic", "5000") then count += 1 end
-		if FFlagMgr.set("DFIntMaxProcessPacketsStepsAccumulated", "0") then count += 1 end
-		if FFlagMgr.set("DFIntMaxProcessPacketsJobScaling", "10000") then count += 1 end
-		if FFlagMgr.set("DFIntClientPacketMaxDelayMs", "1") then count += 1 end
-	else
-		FFlagMgr.reset("DFIntMaxProcessPacketsStepsPerCyclic")
-		FFlagMgr.reset("DFIntMaxProcessPacketsStepsAccumulated")
-		FFlagMgr.reset("DFIntMaxProcessPacketsJobScaling")
-		FFlagMgr.reset("DFIntClientPacketMaxDelayMs")
-	end
-
-	-- Отключение фоновых HTTP-запросов телеметрии клиента
-	if CFG.NetEnabled and CFG.NetAntiTelemetry then
-		for i = 1, #TELEMETRY_FLAGS do
-			if FFlagMgr.set(TELEMETRY_FLAGS[i], "True") then count += 1 end
-		end
-	else
-		for i = 1, #TELEMETRY_FLAGS do
-			FFlagMgr.reset(TELEMETRY_FLAGS[i])
-		end
-	end
-
-	State.activeNetFlags = count
 end
 
 function NetOpt.restore()
@@ -1438,21 +1308,18 @@ function NetOpt.scanBestServers(onDone)
 	end)
 end
 
-local function prepareTeleportMemory()
+local function saveBeforeTeleport()
 	saveConfigNow(false)
-	if CFG.AutoExecOnHop and Env.queueOnTeleport then
-		pcall(Env.queueOnTeleport, 'loadstring(game:HttpGet("' .. SCRIPT_URL .. '"))()')
-	end
 end
 
 function NetOpt.joinServer(jobId)
 	if not jobId then return end
-	prepareTeleportMemory()
+	saveBeforeTeleport()
 	pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, jobId, LocalPlayer)
 end
 
 function NetOpt.rejoin()
-	prepareTeleportMemory()
+	saveBeforeTeleport()
 	if #Players:GetPlayers() <= 1 then
 		pcall(TeleportService.Teleport, TeleportService, game.PlaceId, LocalPlayer)
 	else
@@ -2319,7 +2186,7 @@ local function recomputeMetrics()
 		local shortDt = sShort / math.max(cShort, 1)
 		Metrics.curFps = 1 / math.max(shortDt, 1e-4)
 
-		-- Полный расчёт окна (600 кадров = ~5с при 120 FPS) запускаем только когда нужен меню/стабилизатору/бенчмарку
+		-- Полный расчёт окна запускаем только когда нужен меню/стабилизатору/бенчмарку
 		local needFull = State.menuOpen or Bench.active or CFG.SmoothPacing or CFG.AdaptiveBoost or CFG.HudExtra
 		if needFull then
 			local sumAll, sumSq = 0, 0
@@ -2640,7 +2507,7 @@ local function setTxt(lbl, text, col)
 end
 
 local function fpsColor(val)
-	local ref = (CFG.Enabled and CFG.TargetFps > 0) and CFG.TargetFps or 60
+	local ref = CFG.Enabled and CFG.TargetFps or 60
 	if val >= ref * 0.82 or val >= 55 then return C.Green
 	elseif val >= 35 then return C.Yellow end
 	return C.Red
@@ -3278,8 +3145,8 @@ end
 local function updateWindowSize()
 	local cam = workspace.CurrentCamera
 	local vp = cam and cam.ViewportSize or Vector2.new(800, 400)
-	local targetW = math.clamp(math.floor(vp.X * 0.90), 305, 430)
-	local targetH = math.clamp(math.floor(vp.Y * 0.85), 290, 520)
+	local targetW = math.clamp(math.floor(vp.X * 0.94), 200, 430)
+	local targetH = math.clamp(math.floor(vp.Y * 0.90), 180, 520)
 	UI.mainWin.Size = UDim2.new(0, targetW, 0, targetH)
 	UI.mainWin.Position = UDim2.new(0.5, 0, 0.5, 0)
 	clampHudPosition()
@@ -3530,7 +3397,7 @@ end
 local updateApiBanner, updateNetBanner, paintCapButtons, paintMinPlayerBtns, paintPresets, paintFrmButtons, paintScaleBtns, updateDiagCard, updateMemStatus, paintSlots
 
 -- ============================================================================
--- ВКЛАДКА 1: FPS UNLOCKER + ЧЕСТНЫЙ МОНИТОРИНГ + A/B БЕНЧМАРК
+-- ВКЛАДКА 1: FPS CAP + локальный мониторинг + A/B бенчмарк
 -- ============================================================================
 local function buildFpsTab()
 	local page = makePage("fps")
@@ -3561,9 +3428,9 @@ local function buildFpsTab()
 		ZIndex = 23,
 	}, apiBanner)
 
-	-- Честный статус: подтверждает >60 FPS ТОЛЬКО когда реальные измерения превысили 63 FPS!
+	-- Display measured FPS and the requested cap; do not infer that the setter changed Roblox limits.
 	updateApiBanner = function()
-		if State.activeMethod == "none" then
+		if State.activeMethod == "none" and CFG.Enabled then
 			apiDot.BackgroundColor3 = C.Red
 			setTxt(apiLbl, tr("statusNoApi"))
 			return
@@ -3574,37 +3441,23 @@ local function buildFpsTab()
 			return
 		end
 		local measured = math.floor(Metrics.avgFps + 0.5)
-		local peak = math.floor((Metrics.maxFps or Metrics.avgFps) + 0.5)
 		if not CFG.Enabled then
 			apiDot.BackgroundColor3 = C.Yellow
 			setTxt(apiLbl, string.format(tr("statusStock"), measured))
 			return
 		end
 		local eff = Unlocker.effectiveTarget()
-		local sched = Unlocker.scheduledCap()
-		local capTxt = CFG.TargetFps == 0 and tr("maxLabel")
-			or ((sched > eff) and (tostring(CFG.TargetFps) .. "→" .. tostring(sched)) or tostring(CFG.TargetFps))
+		local capTxt = tostring(CFG.TargetFps)
 		if CFG.SmoothPacing and State.pacingCap ~= nil and State.pacingCap ~= CFG.TargetFps then
 			apiDot.BackgroundColor3 = C.Accent
 			setTxt(apiLbl, string.format(tr("statusStabilized"), State.pacingCap, capTxt, measured, State.activeMethod))
 			return
 		end
-		local wantsHigh = (CFG.TargetFps == 0 or CFG.TargetFps > 60)
-		local elapsed = os.clock() - State.capAppliedAt
-		if wantsHigh and peak <= 63 then
-			apiDot.BackgroundColor3 = C.Yellow
-			if elapsed > 2.5 then
-				setTxt(apiLbl, string.format(tr("statusPending"), capTxt, measured))
-			else
-				setTxt(apiLbl, string.format(tr("statusChecking"), capTxt, measured))
-			end
-		else
-			apiDot.BackgroundColor3 = C.Green
-			setTxt(apiLbl, string.format(tr("statusConfirmed"), measured, capTxt, State.activeMethod))
-		end
+		apiDot.BackgroundColor3 = C.Accent
+		setTxt(apiLbl, string.format(tr("statusConfirmed"), capTxt, measured, State.activeMethod))
 	end
 
-	-- 1-тап пресет: 120 FPS (без перегрева выше частоты экрана) + анти-фриз + низкая задержка
+	-- One-tap preset: standard 60 FPS cap plus optional frame-pacing controls.
 	local turboBtn = mk("TextButton", {
 		Size = UDim2.new(1, 0, 0, 38),
 		BackgroundColor3 = C.Accent,
@@ -3620,12 +3473,11 @@ local function buildFpsTab()
 
 	bind(turboBtn.Activated, function()
 		CFG.Enabled = true
-		CFG.TargetFps = 120
+		CFG.TargetFps = 60
 		CFG.AutoReapply = true
 		CFG.NoMsaa = true
 		CFG.AntiFreezeFlags = true
 		CFG.NetEnabled = true
-		CFG.NetAntiTelemetry = true
 		CFG.NetZeroReplicationLag = true
 		Unlocker.resetPacing()
 		if CFG.Preset == "off" then Boost.applyPreset("balanced") else Boost.applyAll() end
@@ -3649,7 +3501,7 @@ local function buildFpsTab()
 		saveConfig()
 		Unlocker.apply()
 		updateApiBanner()
-		showToast(string.format(tr("toastCap"), val and (CFG.TargetFps == 0 and tr("maxLabel") or tostring(CFG.TargetFps)) or "60"))
+		showToast(string.format(tr("toastCap"), val and tostring(CFG.TargetFps) or "60"))
 	end)
 
 	-- Ряд 1 метрик: Текущий FPS / Средний FPS / 1% Low / Кадр мс
@@ -3764,19 +3616,19 @@ local function buildFpsTab()
 		ZIndex = 22,
 	}, page)
 	mk("UIGridLayout", {
-		CellSize = UDim2.new(0.25, -5, 0, 40),
+		CellSize = UDim2.new(1 / 3, -5, 0, 40),
 		CellPadding = UDim2.new(0, 6, 0, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, capGrid)
 
-	local FPS_OPTIONS = {30, 45, 60, 90, 120, 144, 240, 0}
+	local FPS_OPTIONS = FPS_CAPS
 	paintCapButtons = function()
 		for i = 1, #FPS_OPTIONS do
 			local val = FPS_OPTIONS[i]
 			local b = UI.capBtns[val]
 			if b then
 				local sel = (CFG.TargetFps == val)
-				b.Text = (val == 0) and tr("maxLabel") or tostring(val)
+				b.Text = tostring(val)
 				tw(b, true, {
 					BackgroundColor3 = sel and C.Accent or C.Card,
 					TextColor3 = sel and C.DarkText or C.Text,
@@ -3794,7 +3646,7 @@ local function buildFpsTab()
 			Font = FONT_BOLD,
 			TextSize = 13,
 			TextColor3 = C.Text,
-			Text = (val == 0) and tr("maxLabel") or tostring(val),
+			Text = tostring(val),
 			LayoutOrder = i,
 			ZIndex = 23,
 		}, capGrid)
@@ -3811,7 +3663,7 @@ local function buildFpsTab()
 			paintCapButtons()
 			updateApiBanner()
 			refreshAllControls()
-			showToast(string.format(tr("toastCap"), val == 0 and tr("maxLabel") or tostring(val)))
+			showToast(string.format(tr("toastCap"), tostring(val)))
 		end)
 	end
 	paintCapButtons()
@@ -3940,15 +3792,6 @@ local function buildFpsTab()
 		saveConfig()
 	end)
 
-	addToggleCard(page, "vsyncHeadroom", "vsyncHeadroomDesc", 12, function()
-		return CFG.VsyncHeadroom
-	end, function(val)
-		CFG.VsyncHeadroom = val
-		Unlocker.apply()
-		updateApiBanner()
-		saveConfig()
-	end)
-
 	addToggleCard(page, "smoothPacing", "smoothPacingDesc", 13, function()
 		return CFG.SmoothPacing
 	end, function(val)
@@ -4010,9 +3853,6 @@ local function buildNetTab()
 		if not CFG.NetEnabled then
 			netDot.BackgroundColor3 = C.Yellow
 			setTxt(netBannerLbl, tr("netBannerOff"))
-		elseif State.activeNetFlags > 0 then
-			netDot.BackgroundColor3 = C.Green
-			setTxt(netBannerLbl, string.format(tr("netBannerOk"), State.activeNetFlags))
 		else
 			netDot.BackgroundColor3 = C.Accent
 			setTxt(netBannerLbl, tr("netBannerNoFlag"))
@@ -4453,8 +4293,6 @@ local function buildNetTab()
 		end)
 	end
 
-	addNetToggle("NetPacketDrain", "netPacketDrain", "netPacketDrainDesc", 7)
-	addNetToggle("NetAntiTelemetry", "netAntiTelem", "netAntiTelemDesc", 8)
 	addNetToggle("NetZeroReplicationLag", "netZeroLag", "netZeroLagDesc", 9)
 
 	-- Честная пояснительная карточка ограничений
@@ -4846,9 +4684,8 @@ local function buildHudTab()
 	}, memStatusBar)
 
 	updateMemStatus = function()
-		local tpTxt = Env.queueOnTeleport ~= nil and tr("yes") or tr("no")
 		memDot.BackgroundColor3 = Env.canFile and C.Green or C.Yellow
-		setTxt(memStatusLbl, string.format(tr(Env.canFile and "memStatusFile" or "memStatusRam"), tpTxt))
+		setTxt(memStatusLbl, tr(Env.canFile and "memStatusFile" or "memStatusRam"))
 	end
 	updateMemStatus()
 
@@ -4857,13 +4694,6 @@ local function buildHudTab()
 	end, function(val)
 		CFG.AutoSave = val
 		saveConfigNow(true)
-	end)
-
-	addToggleCard(page, "autoExecHop", "autoExecHopDesc", 13, function()
-		return CFG.AutoExecOnHop
-	end, function(val)
-		CFG.AutoExecOnHop = val
-		saveConfig()
 	end)
 
 	local function applyAllFromConfig()
@@ -4912,7 +4742,7 @@ local function buildHudTab()
 			if lbl then
 				local snap = MemData.profiles[tostring(slot)]
 				if type(snap) == "table" then
-					local capTxt = (snap.TargetFps == 0) and tr("maxLabel") or tostring(snap.TargetFps or 120)
+					local capTxt = tostring(normalizeFpsCap(snap.TargetFps or 120))
 					local pTxt = tostring(snap.Preset or "custom")
 					setTxt(lbl, string.format("%s · %s FPS · %s", string.format(tr("slotLabel"), slot), capTxt, pTxt), C.Text)
 				else
@@ -5119,7 +4949,7 @@ local function buildHudTab()
 			"setfpscap: " .. yn(Env.setfpscap ~= nil) .. "  |  getfpscap: " .. capStr,
 			"setfflag: " .. flagInfo .. "  |  Restore: " .. restoreStr,
 			"hiddenProp: " .. yn(Env.sethiddenproperty ~= nil) .. "  |  NetAPI: " .. yn(Env.networkSettings ~= nil),
-			"HTTP: " .. yn(Env.httpRequest ~= nil) .. "  |  Memory: " .. (Env.canFile and "File" or "RAM") .. "  |  AutoHop: " .. yn(Env.queueOnTeleport ~= nil),
+			"HTTP: " .. yn(Env.httpRequest ~= nil) .. "  |  Memory: " .. (Env.canFile and "File" or "RAM"),
 			string.format("Screen: %dx%d  |  Server: %s  |  CPU%%: N/A (Luau)", math.floor(vp.X), math.floor(vp.Y), jobShort),
 		}, "\n"))
 	end
@@ -5353,7 +5183,7 @@ local function renderTelemetry()
 	if State.activeTab == "fps" then
 		local bannerSig = (avgInt or -1) .. ":" .. (Metrics.maxFps and math.floor(Metrics.maxFps + 0.5) or -1)
 			.. ":" .. (CFG.Enabled and "1" or "0") .. ":" .. tostring(CFG.TargetFps)
-			.. ":" .. tostring(State.pacingCap or 0) .. ":" .. (CFG.VsyncHeadroom and "1" or "0")
+			.. ":" .. tostring(State.pacingCap or 0)
 			.. ":" .. State.activeMethod .. ":" .. CFG.Lang .. ":" .. ((os.clock() - State.capAppliedAt) > 2.5 and "1" or "0")
 		if bannerSig ~= State.lastBannerSig then
 			State.lastBannerSig = bannerSig
@@ -5372,7 +5202,7 @@ local function renderTelemetry()
 		if CFG.ShowGraph then
 			if Metrics.minFps ~= nil and Metrics.maxFps ~= nil then
 				local eff = Unlocker.effectiveTarget()
-				local scaleTop = math.max(65, Metrics.maxFps * 1.15, (eff > 0 and eff or 120))
+				local scaleTop = math.max(65, Metrics.maxFps * 1.15, eff)
 				UI.fpsRefLine.Position = UDim2.new(0, 0, 1 - math.clamp(60 / scaleTop, 0.05, 0.95), 0)
 				setTxt(UI.fpsRangeLbl, string.format("min %d · max %d", math.floor(Metrics.minFps + 0.5), math.floor(Metrics.maxFps + 0.5)))
 
@@ -5452,7 +5282,7 @@ local function renderTelemetry()
 end
 
 task.spawn(function()
-	local PACING_TIERS = {30, 45, 60, 90, 120, 144, 240}
+	local PACING_TIERS = {30, 45, 60}
 	local elapsedWatchdog = 0
 	local elapsedNoRead = 0
 	local elapsedRepl = 0
@@ -5477,7 +5307,7 @@ task.spawn(function()
 			else
 				elapsedNoRead = 0
 				local sched = Unlocker.scheduledCap()
-				local expected = (sched == 0) and (State.workingUncapped or 0) or sched
+				local expected = sched
 				if math.abs(cur - expected) > 1.5 then Unlocker.apply() end
 			end
 		end
@@ -5492,9 +5322,9 @@ task.spawn(function()
 		if CFG.SmoothPacing and CFG.Enabled and not State.afk3dOff and not State.scanning and not Bench.active and Metrics.avgFps ~= nil and Metrics.ringFilled >= MIN_LOW1_SAMPLES then
 			local nowP = os.clock()
 			local eff = Unlocker.effectiveTarget()
-			local userMax = (CFG.TargetFps == 0) and 240 or CFG.TargetFps
-			local activeGoal = (eff == 0) and 240 or eff
-			local minFloor = (userMax >= 90) and 60 or 30
+			local userMax = CFG.TargetFps
+			local activeGoal = eff
+			local minFloor = 30
 			local severeDrop = (Metrics.avgFps < activeGoal * 0.72) or (Metrics.frameStdMs > 7.5 and Metrics.stutters >= 5)
 
 			if severeDrop then
@@ -5535,7 +5365,7 @@ task.spawn(function()
 								end
 							end
 							State.pacingLastStepUpAt = nowP
-							State.pacingCap = (nextUp >= userMax and CFG.TargetFps ~= 0) and nil or nextUp
+							State.pacingCap = (nextUp >= userMax) and nil or nextUp
 							Unlocker.apply()
 							if updateApiBanner then updateApiBanner() end
 							showToast(string.format(tr("toastPacing"), Unlocker.effectiveTarget()))
@@ -5549,7 +5379,7 @@ task.spawn(function()
 
 		if CFG.AdaptiveBoost and not State.afk3dOff and not State.scanning and Metrics.avgFps ~= nil then
 			local eff = Unlocker.effectiveTarget()
-			local goal = (CFG.Enabled and eff > 0) and math.min(eff, 120) or 60
+			local goal = CFG.Enabled and eff or 60
 			if Metrics.avgFps < goal * 0.72 then
 				State.adaptiveLowTime += step
 				if State.adaptiveLowTime >= 5.0 then

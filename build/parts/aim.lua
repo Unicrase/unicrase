@@ -22,6 +22,7 @@ return function(page, api)
 		end)
 	end
 
+
 	-- ответ сервера на выстрел (hit / miss / причина отказа) — показывается в HUD
 	local srvCode, srvT, remoteBound = "-", 0, nil
 	local function bindRemote()
@@ -134,7 +135,6 @@ return function(page, api)
 	local previewFov = false -- живой предпросмотр круга, пока открыта вкладка FOV
 	-- ЭКРАННОЕ ПРОСТРАНСТВО, общее для логики и визуала; заполняется updateSpace() в начале каждого кадра:
 	--   vp     — размер экрана в пикселях (camera.ViewportSize)
-	--   aim    — ТОЧКА НАВЕДЕНИЯ (px экрана): выбор цели, поворот камеры, triggerbot, выстрел
 	--   circle — где РИСУЕТСЯ круг (по умолчанию = aim, но его можно отвязать)
 	--   fov / lock — радиусы областей (px экрана); тот же fov использует и отрисовка круга
 	local SP = {vp = V2(1920, 1080), aim = V2(960, 540), circle = V2(960, 540), fov = 0, lock = 0}
@@ -445,122 +445,6 @@ return function(page, api)
 	local function circleN() return V2(SP.circle.X / SP.vp.X, SP.circle.Y / SP.vp.Y) end
 	local function aimN() return V2(SP.aim.X / SP.vp.X, SP.aim.Y / SP.vp.Y) end
 
-	-- ===== RCS (Recoil Control System) =====
-	-- Игра может сама двигать камеру вверх при выстреле (Tool.Attributes RecoilPitch / RecoilYaw
-	-- в градусах, периодическое дрожание — MuzzleOffset как Vector3 в градусах). RCS это гасит:
-	--   * запоминает прицел перед выстрелом и возвращает его после отдачи (плавность = RcsSmooth);
-	--   * при RcsSuppress отдача камеры не отрисовывается вовсе — ствол не задирается;
-	--   * точка выстрела считается от прицела ДО отдачи (shoot), поэтому пуля не уходит выше цели.
-	local rcsRef -- {cf = прицел до выстрела, t = когда}
-	local rcsPulses, rcsCorr = {}, CFrame.new() -- остатки отдачи (MuzzleOffset) и текущая компенсация
-	local rcsLast = nil -- поворот камеры, который мы записали в прошлом кадре (только вращение)
-	local function rcsReset()
-		rcsRef = nil
-		if #rcsPulses > 0 then table.clear(rcsPulses) end
-		rcsCorr, rcsLast = CFrame.new(), nil
-	end
-	-- необязательные крючки: игра может разрешить отдачу атрибутами Tool (иначе стрельба ведёт себя как раньше)
-	local function rcsAngles(tool)
-		if not tool then return 0, 0, 0 end
-		local function num(name) local v = tool:GetAttribute(name) return type(v) == "number" and v or 0 end
-		return num("RecoilPitch"), num("RecoilYaw"), num("RecoilRoll")
-	end
-	local RCS_PULSE_LIFE = 0.6 -- сколько живёт один импульс отдачи, с
-	local function rcsPulse(tool)
-		local now = os.clock()
-		for i = #rcsPulses, 1, -1 do
-			if now - rcsPulses[i].t > RCS_PULSE_LIFE then table.remove(rcsPulses, i) end
-		end
-		local p, y, r = rcsAngles(tool)
-		local off = tool:GetAttribute("MuzzleOffset")
-		if typeof(off) == "Vector3" then p, y, r = p + off.X, y + off.Y, r + off.Z end
-		local amp = math.max(math.abs(p), math.abs(y), math.abs(r))
-		if amp >= 0.05 then table.insert(rcsPulses, {p = math.rad(p), y = math.rad(y), r = math.rad(r), t = now}) end
-	end
-	-- шаг RCS: гасим отрисовку отдачи и мягко возвращаем камеру к прицелу
-	local function rcsStep(now, dt)
-		if not A.Rcs or A.RcsStrength <= 0 then
-			-- RCS выключен (или сила 0%): отдаём назад уже снятую отдачу, чтобы камера не прыгнула
-			if rcsRef or (A.RcsSuppress and not A.Rcs and rcsCorr ~= CFrame.new()) then
-				local cf = camera.CFrame
-				if rcsCorr ~= CFrame.new() then
-					camera.CFrame = CFrame.new(cf.Position) * rcsCorr * (cf - cf.Position)
-				end
-			end
-			if rcsRef or rcsCorr ~= CFrame.new() or rcsLast then rcsReset() end
-			return false
-		end
-		local cf = camera.CFrame
-		local changed = false
-		dt = math.clamp(dt, 0, 0.1)
-		-- Камера каждый кадр переписывается игрой: если в ней нет ровно того поворота, который
-		-- записали мы, значит наша прошлая поправка стёрта и компенсацию надо считать с нуля.
-		if rcsLast then
-			local cur = cf - cf.Position
-			if (cur.Position - rcsLast.Position).Magnitude > 1e-4
-				or cur.LookVector:Dot(rcsLast.LookVector) < 0.99999 then
-				rcsCorr = CFrame.new()
-			end
-		end
-		-- 1. подавление отрисовки дрожания: очищаем истёкшие импульсы каждый кадр (иначе последний выстрел «залипал» навсегда)
-		if #rcsPulses > 0 then
-			for i = #rcsPulses, 1, -1 do
-				if now - rcsPulses[i].t > RCS_PULSE_LIFE then table.remove(rcsPulses, i) end
-			end
-		end
-		if A.RcsSuppress and #rcsPulses > 0 then
-			local want = CFrame.new()
-			for _, q in rcsPulses do
-				want = want * CFrame.fromEulerAnglesYXZ(q.p * A.RcsStrength, q.y * A.RcsStrength, q.r * A.RcsStrength)
-			end
-			local undo = rcsCorr:Inverse() * want
-			camera.CFrame = CFrame.new(cf.Position) * undo * (cf - cf.Position)
-			rcsCorr = want
-			rcsLast = camera.CFrame - camera.CFrame.Position
-			changed = true
-		elseif #rcsPulses == 0 and rcsCorr ~= CFrame.new() then
-			rcsCorr = CFrame.new()
-		end
-		if changed then cf = camera.CFrame end -- дальше считаем от камеры, которую уже поправили
-		-- 2. возврат к прицелу после отдачи.
-		-- Возвращаем ровно столько, сколько камеру увели отдачей (rcsRef.recoil), и только пока
-		-- игрок сам не начал доворачивать: иначе RCS тянул камеру назад через всю наводку.
-		if rcsRef then
-			local toRef = cf.LookVector:Dot(rcsRef.cf.LookVector)
-			local ang = math.acos(math.clamp(toRef, -1, 1))
-			local age = now - (rcsRef.t or now)
-			-- пока отдача ещё «проявляется» (0.25 с), запоминаем её величину
-			if age <= 0.25 then
-				rcsRef.recoil = math.max(rcsRef.recoil or 0, ang)
-			else
-				rcsRef.recoil = rcsRef.recoil or 0
-			end
-			-- истёк таймаут или игрок увёл прицел намного дальше самой отдачи — отпускаем камеру
-			if age > 2.5 or ((rcsRef.recoil or 0) > 0 and ang > (rcsRef.recoil or 0) * 2 + math.rad(2)) then
-				rcsRef = nil
-			elseif toRef > 0.999999 then -- камера уже ровно на прицеле
-				rcsRef = nil
-			elseif age > 0.25 then
-				local want = math.min(ang, (rcsRef.recoil or 0) - (rcsRef.done or 0))
-				if want > math.rad(0.02) then
-					-- сила задаёт долю отдачи, которую снимаем за кадр; плавность растягивает возврат
-					local ease = A.RcsSmooth > 0.01 and math.clamp(1 - A.RcsSmooth * 0.75, 0.05, 1) or 1
-					local alpha = (1 - (1 - math.max(A.RcsStrength, 0.05)) ^ (dt * 60)) * ease
-					local step = math.min(want, ang * math.clamp(alpha, 0, 1))
-					local axis = cf.LookVector:Cross(rcsRef.cf.LookVector)
-					if axis.Magnitude > 1e-6 and step > 1e-5 then
-						camera.CFrame = CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)
-						rcsLast = camera.CFrame - camera.CFrame.Position
-						rcsRef.done = (rcsRef.done or 0) + step
-						changed = true
-					end
-				else
-					rcsRef = nil -- отдача снята, дальше камерой управляет только игрок и наводка
-				end
-			end
-		end
-		return changed
-	end
 	-- отвязать круг от области наведения, оставив его ровно там, где он сейчас (без скачка)
 	local function unlinkCircle()
 		if not A.CircleFollow then return end
@@ -683,7 +567,7 @@ return function(page, api)
 	local lockedModel, skipModel, skipUntil, switchTarget -- Target Lock
 	local function setEnabled(state)
 		A.Enabled = state
-		if not state then currentTarget = nil; lockedModel = nil; rcsReset() end
+		if not state then currentTarget = nil; lockedModel = nil end
 		refreshAll(true)
 	end
 	movable(quick, quick, function() setEnabled(not A.Enabled) end, function() clampGui(quick) end)
@@ -800,57 +684,6 @@ return function(page, api)
 	slider("Manual predict (sec)", "Prediction", 0, 0.6, 0.01, 2)
 	slider("Aim max distance", "MaxDistance", 50, 2000, 25, 0)
 
-	-- RCS живёт рядом с наводкой: это та же работа с камерой, но против отдачи.
-	-- Ползунки гаснут, пока сам RCS выключен, — видно, что они на него не влияют.
-	local rcsSlaves = {}
-	local function paintRcs()
-		local dim = A.Rcs and 0 or 0.55
-		for _, card in rcsSlaves do
-			if card.Parent then
-				for _, d in card:GetDescendants() do
-					-- гасим подпись, но не значение справа: видно, какое число выставлено
-					if d:IsA("TextLabel") and d.Name ~= "Value" then d.TextTransparency = dim end
-				end
-			end
-		end
-	end
-	section("RCS — RECOIL CONTROL")
-	local _, paintRcsMaster = toggleCard(tgt, "RCS (recoil control)", nextOrder(), function() return A.Rcs end,
-		function(v)
-			A.Rcs = v
-			if not v then rcsReset() end
-			paintRcs()
-			KB.refresh()
-		end, "Возвращает камеру в точку прицела после отдачи и гасит увод ствола")
-	table.insert(refreshers, paintRcsMaster)
-	local suppressCard, paintRcsSuppress = toggleCard(tgt, "RCS suppress (no kick)", nextOrder(), function() return A.RcsSuppress end,
-		function(v) A.RcsSuppress = v; if not v then rcsReset() end end,
-		"Камера не уходит вверх при выстреле: отдача не отрисовывается")
-	table.insert(refreshers, paintRcsSuppress)
-	-- подавление без RCS не работает, поэтому его карточка тоже считается зависимой
-	table.insert(rcsSlaves, suppressCard)
-	-- 0% = RCS полностью выключен, 100% = снимает всю отдачу
-	local strengthCard = sliderCard(tgt, "RCS strength", nextOrder(), 0, 1,
-		function() return A.RcsStrength end,
-		function(v) A.RcsStrength = math.clamp(tonumber(string.format("%.4f", v)), 0, 1) end,
-		function(v) return string.format("%.0f%%", v * 100) end, 0.05)
-	table.insert(rcsSlaves, strengthCard)
-	local smoothCard = sliderCard(tgt, "RCS smoothness", nextOrder(), 0, 1,
-		function() return A.RcsSmooth end,
-		function(v) A.RcsSmooth = math.clamp(tonumber(string.format("%.4f", v)), 0, 1) end,
-		function(v) return v < 0.01 and "instant" or string.format("%.2f", v) end, 0.05)
-	table.insert(rcsSlaves, smoothCard)
-	table.insert(refreshers, paintRcs)
-
-	do
-		local ok, err = pcall(function() TB.buildUI(tgt, nextOrder, refreshers) end)
-		if not ok then warn("[Enkaisy] Triggerbot UI error: " .. tostring(err)) end
-	end
-	do
-		local ok, err = pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)
-		if not ok then warn("[Enkaisy] Keybinds UI error: " .. tostring(err)) end
-	end
-
 	section("TARGET LOCK")
 	chips({
 		{"Target lock", "TargetLock", function(v) A.TargetLock = v; lockedModel = nil end, "Держит цель; смена — кнопкой ниже"},
@@ -895,7 +728,7 @@ return function(page, api)
 		end, "Не наводиться на друзей из Roblox"},
 	})
 	section("TEAM EXCLUSIONS")
-	note("Команды сканируются автоматически. Нажми Aim / Trigger / WH, чтобы запретить эту функцию для всей команды.", 34)
+	note("Команды сканируются автоматически. Нажми Aim / WH, чтобы исключить команду из этой функции.", 34)
 	GLB.buildTeamExclusionUI(tgt, nextOrder, function()
 		currentTarget, lockedModel = nil, nil
 		updAll()
@@ -1276,9 +1109,7 @@ return function(page, api)
 				and not o:IsDescendantOf(og) and not o:IsDescendantOf(gui) and not o:IsDescendantOf(probeGui)
 				and not (KB and KB.gui and o:IsDescendantOf(KB.gui))
 				and not (IRTERCore and ((IRTERCore.topGui and o:IsDescendantOf(IRTERCore.topGui))
-					or (IRTERCore.inGameGui and o:IsDescendantOf(IRTERCore.inGameGui))
-					or (IRTERCore.tbTopGui and o:IsDescendantOf(IRTERCore.tbTopGui))
-					or (IRTERCore.tbInGameGui and o:IsDescendantOf(IRTERCore.tbInGameGui))))
+					or (IRTERCore.inGameGui and o:IsDescendantOf(IRTERCore.inGameGui))))
 				and chainVisible(o) then
 				local n = o.Name:lower()
 				if n:find("crosshair") or n:find("reticle") or CS:HasTag(o, "Crosshair") then
@@ -1409,7 +1240,7 @@ return function(page, api)
 	local function eachTarget(fn, feature)
 		local seen = {}
 		feature = feature or "TargetAim"
-		local teamFeature = feature == "TargetTrigger" and "Trigger" or feature == "TargetWH" and "WH" or "Aim"
+		local teamFeature = feature == "TargetWH" and "WH" or "Aim"
 		for _, plr in Players:GetPlayers() do
 			if plr ~= LP and pv(plr, feature, A.TargetPlayers) and not isTeammate(plr, teamFeature)
 				and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then
@@ -1481,7 +1312,7 @@ return function(page, api)
 		end
 		return camera.CFrame.Position
 	end
-	-- (раньше пропускался случай, когда луч попадал во вложенную Model внутри персонажа — триггер считал это «не humanoid»)
+
 	local function humModel(inst)
 		return inst and RIG.fromPart(inst)
 	end
@@ -1870,15 +1701,7 @@ return function(page, api)
 	-- ===== Hitbox / Head hitbox =====
 	-- Размеры хитбоксов в студах (0 = выключено). Фактическое значение режется лимитом сервера (атрибуты ремоута).
 	local function hbPads()
-		if not A.Hitbox and not A.HeadHitbox then return 0, 0 end
-		local fr = fireRemote or ReplicatedStorage:FindFirstChild(REMOTE_NAME)
-		local capB = fr and fr:GetAttribute("HitboxMaxBody")
-		local capH = fr and fr:GetAttribute("HitboxMaxHead")
-		if type(capB) ~= "number" then capB = HB_BODY_MAX end
-		if type(capH) ~= "number" then capH = HB_HEAD_MAX end
-		local b = A.Hitbox and math.min(A.HitboxSize, capB) or 0
-		local h = A.HeadHitbox and math.min(A.HeadHitboxSize, capH) or 0
-		return math.max(b, 0), math.max(h, 0)
+		return A.Hitbox and A.HitboxSize or 0, A.HeadHitbox and A.HeadHitboxSize or 0
 	end
 
 	-- ===== Hitbox Visual (v4.0): ТОЛЬКО отрисовка =====
@@ -2117,21 +1940,21 @@ return function(page, api)
 	-- ===== Выстрел: направление и точка попаданиягается =====
 	-- встроенное оружие: Tool с атрибутом Damage
 	local hooked = setmetatable({}, {__mode = "k"})
-	local lastSent, shotsSent = setmetatable({}, {__mode = "k"}), 0 -- [Tool] = время последнего выстрела
-	local function shoot(tool, forcePart)
+	local lastSent = setmetatable({}, {__mode = "k"}) -- per-Tool cooldown for user-initiated shots
+	local function shoot(tool)
 		bindRemote()
 		if not fireRemote then return false, "no remote" end
 		local ch = LP.Character
 		local head = ch and ch:FindFirstChild("Head")
 		if not head then return false, "no head" end
-		-- единый кулдаун на клиенте: Activated и triggerbot не стреляют дважды, сервер не режет почти-одновременные выстрелы
+
 		local cd = tool:GetAttribute("Cooldown")
 		cd = type(cd) == "number" and cd or 0.15
 		local t = os.clock()
 		if t - (lastSent[tool] or 0) < cd * 1.05 then return false, "cooldown" end
 		local origin = head.Position
 		-- куда реально смотрит прицел (SP.aim), а не mouse.Hit; свой персонаж исключён через rayParams
-		-- RCS: запоминаем прицел ДО отдачи этого выстрела (она приходит уже после FireServer)
+
 		local preCf = camera.CFrame
 		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
 		local hit = Workspace:Raycast(ray.Origin, ray.Direction.Unit * 1000, rayParams)
@@ -2143,7 +1966,7 @@ return function(page, api)
 		-- цель, в которую летит пуля: переданная снаружи (система хитбоксов), либо текущая цель
 		-- наводки, если упреждённая точка уже у прицела (камера отстаёт из-за Speed/Smoothness, пуля — нет).
 		-- Silent aim убран: направление выстрела больше не подменяется в обход прицела.
-		local part = forcePart
+		local part
 		if not part and A.Enabled and currentTarget and currentTarget.Parent then
 			local sp, vis = camera:WorldToViewportPoint(getAimPoint(currentTarget))
 			if vis and (V2(sp.X, sp.Y) - SP.aim).Magnitude <= math.min(SP.vp.X, SP.vp.Y) * 3 * 0.01 then
@@ -2155,18 +1978,12 @@ return function(page, api)
 			if toTarget.Magnitude > 0.01 then shotDir = toTarget.Unit end
 		end
 		lastSent[tool] = t
-		if A.Rcs then
-			-- RCS: прицел до выстрела и остаток отдачи, который затем гасится в кадре
-			rcsRef = {cf = preCf, t = t}
-			rcsPulse(tool)
-		end
-		shotsSent += 1
 		local hbB, hbH = hbPads()
 		fireRemote:FireServer(tool, origin, shotDir, aimDir, hbB, hbH)
 		return true
 	end
 	local pickMs, pickWarned = 0, false -- время выбора цели (мс) для HUD
-	fireTool = shoot
+
 	local function hookTool(inst)
 		if hooked[inst] or not inst:IsA("Tool") then return end
 		hooked[inst] = true
@@ -2185,8 +2002,7 @@ return function(page, api)
 	connect(LP.ChildAdded, function(child) if child:IsA("Backpack") then watch(child) end end)
 
 	GLB.aimRefresh = function()
-		if not A.Enabled then currentTarget, lockedModel = nil, nil; rcsReset(); NX.resetCamCont() end
-		if not A.Rcs then rcsReset() end
+		if not A.Enabled then currentTarget, lockedModel = nil, nil; NX.resetCamCont() end
 		refreshAll(true)
 	end
 
@@ -2308,7 +2124,6 @@ return function(page, api)
 		if not updateSpace() then -- экран ещё не готов (0×0 при старте/повороте)
 			NX.resetCamCont()
 			if IRTERCore.inited then IRTERCore:UpdateState(false) IRTERCore:Render(0) end
-			if TB.pressing then pcall(TB.release, now) end
 			fov.Visible, aimMark.Visible, currentTarget = false, false, nil
 			return
 		end
@@ -2361,7 +2176,6 @@ return function(page, api)
 		if NX.camHadTarget and not currentTarget then
 			-- Цель умерла/пропала: не удерживаем накопленный camera offset, иначе после потери цели
 			-- Aim продолжает вмешиваться в штатный поворот камеры и ощущается как другая чувствительность.
-			rcsRef = nil
 			NX.resetCamCont()
 			NX.turn, NX.userYaw, NX.userPitch = 0, 0, 0
 		end
@@ -2423,11 +2237,10 @@ return function(page, api)
 				dist = (currentTarget.Position - camera.CFrame.Position).Magnitude
 			end
 			local off = aimPt and (aimPt - currentTarget.Position).Magnitude or 0
-			hud.Text = string.format("target: %s | %dm | lead %dms%s%s%s | off %.1fst | pick %.2fms | shots %d", name, math.floor(dist + 0.5),
+			hud.Text = string.format("target: %s | %dm | lead %dms%s%s%s | off %.1fst | pick %.2fms", name, math.floor(dist + 0.5),
 				math.floor(getLead() * 1000 + 0.5), A.AutoPredict and " auto" or "", A.AdvPredict and " adv" or "",
-				(A.Rcs and (" | RCS " .. math.floor(A.RcsStrength * 100 + 0.5) .. "%" .. (A.RcsSuppress and " no-kick" or "")) or "")
-				.. (lockedModel and " | LOCK" or "")
-				.. (os.clock() - srvT < 4 and (" | srv: " .. srvCode) or ""), off, pickMs, shotsSent)
+				(lockedModel and " | LOCK" or "")
+				.. "", off, pickMs)
 			if A.DynFov then hud.Text ..= string.format(" | fov %dpx", math.floor(NX.dynR + 0.5)) end
 			-- сохранение: «saved» значит файл пишется, иначе видно причину
 			if not canFile then
@@ -2442,33 +2255,11 @@ return function(page, api)
 		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
 		if not okH and not NX.warnH then NX.warnH = true warn("[Enkaisy] hitbox visual error: " .. tostring(eH)) end
 		NX.stepAimTurn(dt, now, aimPt)
-		-- Фиксируем итоговый угол камеры (anti-snapback) и сразу запускаем Triggerbot уже по актуальной камере и currentTarget!
-		NX.camPostStep(camera)
-		NX.aimPrev = camera.CFrame.LookVector
-		local okTb, eTb = pcall(TB.step, now, localChar ~= nil and localAlive)
-		if not okTb and not TB.warned then TB.warned = true warn("[Enkaisy] triggerbot error: " .. tostring(eTb)) end
-	end)
-
-	-- ===== RCS: отдельный шаг после наводки, чтобы Speed/Smoothness и возврат отдачи не спорили =====
-	pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end)
-	RS:BindToRenderStep("EnkaisyRCS", Enum.RenderPriority.Camera.Value + 2, function(dt)
-		camera = Workspace.CurrentCamera
-		if not camera then return end
-		local okR, eR = pcall(rcsStep, os.clock(), dt)
-		if not okR then
-			if not NX.warnR then NX.warnR = true warn("[Enkaisy] RCS error: " .. tostring(eR)) end
-			rcsReset()
-		end
-		-- RCS тоже поворачивает камеру. Запоминаем её состояние ПОСЛЕ него, иначе следующий кадр
-		-- наводки принял бы возврат отдачи за ручной увод и Sticker начал бы с ним бороться.
 		NX.camPostStep(camera)
 		NX.aimPrev = camera.CFrame.LookVector
 	end)
-	-- выгрузка снимает шаг вместе с остальными соединениями модуля
-	table.insert(aconns, {Disconnect = function() pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end) end})
 
-	-- Дополнительные панели (Triggerbot и Keybinds) инициализируются ПОСЛЕ привязки циклов Aim/RCS и в pcall,
-	-- чтобы любая ошибка в них не могла остановить наводку или скрыть круг FOV.
+	-- Overlay and quick-access controls are initialized after the Aim render binding.
 	do
 		local ok, err = pcall(function()
 			IRTERCore:Init({
@@ -2479,31 +2270,7 @@ return function(page, api)
 		end)
 		if not ok then warn("[Enkaisy] IRTERCore init error: " .. tostring(err)) end
 	end
-	do
-		local ok, err = pcall(function()
-			TB.init({
-				og = og, SP = SP, getTargetPart = function(model) return getTargetPart(model, "Trigger") end,
-				resolveTargetPart = function(model) return NX.resolve(model) end,
-				eachTarget = function(fn) eachTarget(fn, "TargetTrigger") end,
-				isVisible = isVisible, humModel = humModel, rayParams = rayParams,
-				playerGui = LP:WaitForChild("PlayerGui"),
-				menu = api and api.menu, isEditing = function() return editing end,
-				getAimTarget = function() return currentTarget and humModel(currentTarget) or nil end,
-				getLockedModel = function() return lockedModel end,
-				getAimLead = function(part) return getAimPoint(part) end,
-				isAllowedTarget = function(model)
-					if not (model and model:IsA("Model") and model ~= LP.Character) then return false end
-					if not (RIG.matches(model) and RIG.alive(model)) then return false end
-					local plr = RIG.playerOf(model)
-					if plr then
-						return plr ~= LP and pv(plr, "TargetTrigger", A.TargetPlayers) and not isTeammate(plr, "Trigger") and not GLB.isIgnoredFriend(plr)
-					end
-					return A.TargetNPCs == true
-				end,
-			})
-		end)
-		if not ok then warn("[Enkaisy] Triggerbot init error: " .. tostring(err)) end
-	end
+	pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)
 	do
 		local ok, err = pcall(function() KB.init(og) end)
 		if not ok then warn("[Enkaisy] Keybinds init error: " .. tostring(err)) end
@@ -2512,7 +2279,7 @@ return function(page, api)
 	return {
 		overlay = og,
 		preview = function(on) previewFov = on and true or false end,
-		cancelEdit = function() if editing then setEditing(false) end; pcall(function() TB.setMoving(false) end) end,
+		cancelEdit = function() if editing then setEditing(false) end end,
 		refresh = function()
 			currentTarget = nil
 			V4.normalizeParts(A)
@@ -2522,22 +2289,13 @@ return function(page, api)
 			refreshAll(false)
 			pcall(function() IRTERCore:SetDisplayOrder(A.FovUiOrder or 0) end)
 			pcall(function() IRTERCore:SetMode(A.FovRenderMode or "TopOverlay", true) end)
-			pcall(function() IRTERCore:SetTriggerDisplayOrder(A.TbUiOrder or 0) end)
-			pcall(function() IRTERCore:SetTriggerMode(A.TbRenderMode or "TopOverlay", true) end)
-			if not A.TbEnabled then pcall(TB.release) end
-			pcall(function() TB.drawPad() end)
-			pcall(function() TB.updateHoldBtn() end)
-			if TB.refreshUI then pcall(TB.refreshUI) end
 			pcall(function() KB.rebuildRows() end)
 			pcall(function() KB.refresh() end)
 		end,
 		destroy = function()
 			pcall(function() IRTERCore:Stop() end)
-			pcall(function() TB.stop() end)
 			pcall(function() KB.stop() end)
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
-			pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end)
-			pcall(rcsReset)
 			for _, c in aconns do pcall(function() c:Disconnect() end) end
 			table.clear(aconns)
 			pcall(clearHbVis)

@@ -10,18 +10,17 @@ TEXT = SOURCE.read_text(encoding="utf-8")
 class PlayerTargetOverrides(unittest.TestCase):
     def test_target_overrides_are_saved_and_loaded(self):
         keys = TEXT.split("local PKEYS = {", 1)[1].split("}", 1)[0]
-        for key in ("TargetAim", "TargetTrigger", "TargetWH"):
+        for key in ("TargetAim", "TargetWH"):
             self.assertIn(f'"{key}"', keys)
         self.assertIn("pset = pset", TEXT)
         self.assertIn('if t[k] == "On" or t[k] == "Off" then e[k] = t[k] end', TEXT)
 
-    def test_aim_trigger_and_wh_use_separate_player_flags(self):
+    def test_aim_and_wh_use_separate_player_flags(self):
         each = TEXT.split("local function eachTarget(fn, feature)", 1)[1].split("NX.nearest =", 1)[0]
         self.assertIn('feature = feature or "TargetAim"', each)
         self.assertIn("pv(plr, feature, A.TargetPlayers)", each)
         self.assertIn("pv(cp, feature, A.TargetPlayers)", each)
         self.assertIn('pv(plr, "TargetWH", CFG.Mode ~= "NPC")', TEXT)
-        self.assertIn('eachTarget(fn, "TargetTrigger")', TEXT)
         self.assertIn('eachTarget(function(m)', TEXT)
         self.assertIn('end, "TargetWH")', TEXT)
 

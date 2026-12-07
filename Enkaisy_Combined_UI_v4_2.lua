@@ -1,142 +1,15 @@
--- Enkaisy: ESP + Aim Assist (всё в одном скрипте) — для собственной Roblox-игры
--- v4.7.71: KEY MENU REMOVED — direct startup; full FPS utility retained; settings fallback and teardown lifecycle audited.
--- v4.7.65: FULL FPS UTILITY INTEGRATION — добавлен отдельный FPS/Network/Graphics/HUD инструмент из Unicrase FPS с плавающей кнопкой; сворачивание окна оставляет выбранные функции работающими.
--- v4.7.64: AIM CAMERA RELEASE — камера непрерывности применяется только при живой текущей цели; при потере/смерти цели Aim полностью отпускает камеру, не продолжая уводить её в фоне.
--- v4.7.63: FPS QUICK MENU — плавающая кнопка FPS открывает полную страницу Performance; сворачивание меню сохраняет настройки и не сбрасывает применённый FPS cap.
--- v4.7.62: TRIGGER RADIUS FALLBACK OPTIMIZATION — reuses the existing eachTarget policy pass and resolved-part routine, reuses one dedupe table per scan, hoists per-part closures, and compares squared screen/world distances; exact radius, part, lead and Wall Check decisions remain unchanged.
--- v4.7.61: RENDER-LOOP CPU REDUCTION — reuses the per-frame local-character alive result in Aim/Triggerbot, removes the per-frame focused-textbox closure and cached-target policy/rig rescans; full trigger eligibility remains on the 25 Hz scan and dead/shield checks stay immediate.
--- v4.7.60: Triggerbot target detection raised to 25 Hz as requested; all existing hitbox, radius, visibility and fire logic is unchanged.
--- v4.7.59: SAFE HOT-PATH ALLOCATION REDUCTION — RIG health/player/tag resolution reuses fixed key/container lists instead of allocating temporary tables; repeated GetPlayerFromCharacter calls and CollectionService lookups are eliminated without changing lookup order. Health, model and tag matching plus all render/scan behavior remain intact.
--- v4.7.58: MOBILE AIM/TRIGGER PERFORMANCE + KEYBINDS SCROLL FIX — throttles expensive Aim target selection to 20 Hz while camera motion remains frame-based; Triggerbot target detection to 15 Hz; enables touch scrolling in the floating Keybinds list and resets its scroll offset after rebuilding rows. Real-device FPS profiling is still required.
--- v4.7.57: Added searchable TeamService-based exclusions with independent Aim / Triggerbot / WH switches per team; settings are saved and re-applied on team changes.
--- v4.7.54: Исправлены ложные цели на моделях окружения: фильтрация предков Map/Walls/Props/Buildings и более строгая проверка generic-tag моделей перед Aim/ESP.
--- v4.7.53: В Players добавлены per-player флаги Aim / Triggerbot / WH (Auto/On/Off) и multi-select с массовым применением к выбранным игрокам.
--- v4.7.52: Triggerbot работает независимо от Aim; радиус не ограничивается FOV, а aim-only фильтры применяются только при включённом Aim. Сканирование целей ограничено 30 Гц для снижения лагов.
--- v4.7.51: AIM ANTI-SNAPBACK (CAMERA CONTINUITY) + INSTANT TRIGGERBOT AUTO STOP — исправлены два критических бага: (1) Aim Assist больше НЕ откидывает прицел назад в старую точку после смерти цели или её выхода из FOV в играх с кастомной камерой (Bloxstrike, Strike Force, ACS и др.): добавлен движок непрерывности камеры NX.camPreStep/camPostStep, который автоматически распознаёт перезапись camera.CFrame контроллером игры и плавно сохраняет накопленный безкреновый (yaw/pitch) сдвиг камеры без потери управления пальцем/мышью и без вмешательства в стандартный CameraModule, а также очищает rcsRef при потере цели; (2) Triggerbot (Auto) больше НЕ продолжает стрелять после смерти цели или её выхода из поля зрения: в TB.sendUiCombo и TB.sendGui при отпускании добавлено полное LIFO-завершение всех нажатых подканалов (SendMouseButtonEvent(false) -> SendTouchEvent(2) -> MouseButton1Up / InputEnded + UIS.InputEnded / UIS.TouchEnded для синтетического InputObject, чтобы игры, слушающие отпускание на UserInputService, останавливали огонь мгновенно за 0 мс!), устранён 3-сторонний конфликт одновременного ввода G+T+M (M не дублирует живой G), TB.GRACE_HOLD обнулён и TB.step освобождает огонь немедленно при target == nil во всех режимах + выполняется ПОСЛЕ обновления камеры и pickTarget, а RIG.alive теперь проверяет кастомные атрибуты здоровья/смерти/ragdoll на модели и Player даже при наличии Humanoid.
--- v4.7.50: REAL MULTI-CHANNEL MOBILE UI PRESS ENGINE (BLOXSTRIKE / STRIKE FORCE / ALL ANDROID & IOS EXECUTORS) — исправлено несрабатывание круга Triggerbot на мобильных кнопках выстрела в Bloxstrike, Strike Force и любых FPS-играх: (1) устранён фундаментальный баг одиночного канала (раньше либо firesignal, либо SendTouchEvent молча возвращал true и блокировал остальные каналы): введён TB.sendUiCombo для UI-кнопок/панелей на телефоне, который без взаимной блокировки объединяет: прямой вызов живых подключений через getconnections (conn:Fire / conn.Function) + firesignal по кнопке и её интерактивному родителю/потомку (MouseButton1Down, InputBegan с полным InputObject-прокси + одноразовые TouchTap/Activated/MouseButton1Click ТОЛЬКО при down, никогда при release), нативный SendTouchEvent(TOUCH_ID=9) строго в точку кнопки И нативный SendMouseButtonEvent(tx, ty, 0, down, game, 0) БЕЗ SendMouseMoveEvent на кнопках без прямого MouseButton1Down (на Android/iOS-экзекьюторах, где SendTouchEvent не прожимает GuiButton/ContextActionGui, именно он пробивает кнопку на уровне движка при gameProcessedEvent=true -> камера свободна!); (2) в TB.findButtonAt добавлен 4-й уровень (любой компактный видимый ImageLabel/Frame HUD-элемент 22..220 px прямо под центром круга — теперь ловятся даже безымянные UIS.TouchStarted-кнопки с Active=false); (3) защита TB.toRawPoint от увода тапа из-за бокового выреза DeviceSafeInsets (если вычисленная точка дальше радиуса круга — жмём ровно в визуальный центр круга); (4) подробная диагностика каналов (ui:G+T+M) в статусе и Test fire signal.
--- v4.7.49: MOBILE FPS BUTTON TRIGGERBOT FIX (BLOXSTRIKE / STRIKE FORCE / CONTEXTACTIONGUI / CUSTOM HUD) — исправлено несрабатывание круга Triggerbot на мобильных кнопках выстрела в Bloxstrike, Strike Force и аналогичных FPS-шутерах (при 100% сохранении свободной камеры на телефоне): (1) на UI-кнопках/сенсорных панелях на телефоне в Auto приоритет №1 переведён на нативный VirtualInputManager:SendTouchEvent(TOUCH_ID=9) строго внутрь кнопки (реальный C++ InputObject, gameProcessedEvent=true -> камера свободна, срабатывают Bloxstrike, Strike Force, ContextActionGui, InputBegan, MouseButton1Down, Activated, TouchTap, UIS.TouchStarted; раньше firesignal с фейковой таблицей возвращал true впустую и блокировал SendTouchEvent!); (2) в TB.sendTool(down, forAuto) добавлена проверка подключений tool.Activated (пустые Tool-маркеры в Bloxstrike/Strike Force больше не перехватывают выстрел!); (3) добавлена точная калибровка TB.getInsetDelta() через EnkaisyProbe (устранён двойной сдвиг GuiInset на 36–58 px мимо кнопки на Android/iOS с вырезом, плюс сохранение точной точки круга внутри кнопки в TB.toRawPoint); (4) многофакторный скоринг в TB.findButtonAt (компактная кнопка огня всегда побеждает большую зону поворота камеры, поддержка глубоко вложенных GuiButton и кастомных ImageLabel/Frame кнопок огня + геометрический fallback при нестандартных ScreenInsets); (5) полноценный InputObject-прокси в TB._makeInput (KeyCode, Delta, IsA, GetPropertyChangedSignal с сигналом End при отпускании) и усиленный мобильно-безопасный Hybrid; (6) улучшенный Auto-snap Fire btn с фильтром исключений (reload/jump/crouch/scope/ads/knife/grenade).
--- v4.7.48: DEEP MODERNIZATION (STABILITY + PERFORMANCE + SILKY UI ANIMATIONS) — комплексная модернизация всего скрипта: (1) Стабильность и исправление багов: устранён конфликт двойного UIScale в GLB.TWEEN.pulse (переиспользует PulseScale/существующий UIScale с учётом UICFG.UIScale/KbScale), все 11 UI-реестров (GLB.corners/accents/floatScales/cards/lists/grids/labels/side/strokes/fields/glass/grids) переведены из weak-таблиц в постоянные с полной очисткой GLB.clearUiRegistries() в stop() (Luau GC больше не ломает Appearance на длинных сессиях), исправлен баг AimMode=Auto на телефонах/планшетах (точка прицела не уезжает в угол последнего тапа), усилена защита findCrosshair() (исключены IRTERCore/KB), добавлена очистка Completed/пустых карт в tween(), закрытие справки по тапу на затемнение; (2) Производительность: TTL-кэш в RIG (skeletonPairs 1.0s без GetDescendants каждый кадр и без строковых аллокаций + head/body/root кэш 0.4s), ленивый TB.updateStatus (0 лишних GetGuiObjectsAtPosition/Raycast при закрытом меню), устранение лишнего JSONEncode в UIS.InputEnded во время игры, защита от двойного рендера IRTERCore в одном кадре, setp на HP-бар ESP; (3) Анимации и UX: плавный въезд/выход MainWindow с вертикальным смещением и упругим масштабом, горизонтальный слайд списка/карточки Players, плавная анимация строк и тапа в Keybinds, упругий iOS-сегмент Modes, тактильный пульс toggleCard/QuickAim, явное сохранение и toast-уведомления.
--- v4.7.47: MENU ROUNDED CORNERS RESTORED & UPGRADED — возвращено и усилено выразительное скругление углов на всех элементах меню и кнопок: (1) GLB.corners переведён из weak-таблицы в постоянный реестр с очисткой при выгрузке (Luau GC больше не выбрасывает UICorner из реестра — ползунок Corner Radius в Appearance теперь надёжно обновляет все кнопки, карточки и окна на лету); (2) усилены базовые радиусы скругления без необходимости сбрасывать сейв: окно меню и экран ключа (16 px, ClipsDescendants = true), карточки настроек/ползунков/переключателей (Skin.Radius = 13 px), кнопки действий и вкладки папок (11 px), логотип/кнопка открытия меню (12 px, cap 22), бейджи шапки ESP/AIM/TB (10 px без тесного cap), кнопки шапки Min/Max/Close и поля ввода (10 px), пилюли cycleCard (10 px), плашки значений slider (8 px), диалоги (15 px), уведомления Toast (12 px), Keybinds (14/10/8 px) и панель круга Triggerbot TB.bar (14 px) переведены на живой rr().
--- v4.7.46: MOBILE CAMERA-SAFE TRIGGERBOT FIX — устранён баг на телефонах (Android/iOS), из-за которого при срабатывании Triggerbot зависал/дёргался экран и нельзя было вращать камеру пальцем: (1) возвращён изолированный виртуальный слот TB.TOUCH_ID = 9 (вместо 1, который совпадал с реальным пальцем поворота камеры!); (2) на сенсорных устройствах (UIS.TouchEnabled) полностью отключены SendMouseMoveEvent / SendMouseButtonEvent в Auto и Hybrid (они переключали движок в режим мыши и ломали свайп камеры); (3) на пустом 3D-экране / полноэкранной зоне на телефоне приоритет №1 — бесконтактный Tool:Activate() и firesignal, а при фоллбэке на Touch используется ультра-короткий безопасный импульс (TB.touchOnWorld, <= 0.025s), чтобы Roblox CameraModule не захватывал виртуальное касание как палец камеры; (4) на UI-кнопках и сенсорных панелях приоритет №1 — бесконтактный firesignal, затем изолированный Touch(id=9) строго внутрь кнопки (gameProcessedEvent = true -> камера 100% свободна).
--- v4.7.45: UNIVERSAL TRIGGERBOT SURFACES + ALL-MODEL RIG ENGINE (AIM & ESP/WH) — (1) Круг Triggerbot на всех типах поверхностей (IgnoreGuiInset/TB.toRawPoint, 13-точечный поиск PlayerGui+CoreGui, 3-уровневый приоритет btn/panel/zone, Hybrid, диагностика 3D/SurfaceGui/UI, 12-шаговый Raycast); (2) Универсальный движок моделей RIG для Aim Assist, Triggerbot, Hitbox и ESP/WH (R6/R15/Rthro/Skinned/AnimationController/вложенные FPS-риги/боты и турели с Health/папки сущностей/17 тегов/кастомные модели игроков).
--- v4.7.44: FULL AUDIT & SILKY ANIMATION ENGINE — (1) Стабильность и аудит: движок твинов теперь отменяет конфликтующие активные твины по свойствам (нет дрожания/залипания при быстрых кликах/hover/смене вкладок) и защищён от уничтоженных объектов; исправлено деление на ноль (NaN) в drag() при нулевом размере виджета; защищён getPing() через pcall; исправлена утечка addNpc() после stop() (проверка alive в task.defer); защищены dragMoves/dragEnds и stop() от двойного вызова/ошибок/зависших ссылок; синхронизирован бейдж TB в шапке, aim.refresh(), fullReset() и updateSpace() (TB.release/updateHoldBtn/refreshUI/IRTERCore TriggerMode); защищён keyScreen от отсутствия OnScreenKeyboardPosition. (2) Новый шелковистый движок анимаций (100% уважает CFG.Anim): Quint/Back кривые (snap/ui/smooth/pop/spring/exit), живой stretch-морфинг бегунка makeSwitch, тактильный scale-отклик кнопок и пилюль cycleCard, подсветка и расширение бегунка sliderCard при перетаскивании, плавный maximize/restore и сброс размера окна, мягкое открытие/закрытие окна с пружинным pop пилюли openBtn, анимированные полоски вкладок и выезд заголовка страницы, слайд-ин тостов с таймер-полоской и мягким исчезновением, плавные модалки helpUI (справка и подтверждение), плавное сворачивание/разворачивание Keybinds и улучшенная анимация экрана ключа.
--- v4.7.43: TRIGGERBOT PRO SUITE — ПОЛНЫЙ НАБОР НОВЫХ ФУНКЦИЙ ТРИГГЕРБОТА: (1) Ритм и режимы стрельбы: добавлен режим Burst (очереди по 2–6 выстрелов с настраиваемой паузой TbBurstGap), пауза после выстрела/очереди (TbCooldown 0…1500 мс) и рандомизация задержки/удержания Humanize / Jitter (±0…120 мс); (2) Фильтры точности: фильтр зон попадания Trigger hitbox (Any / Head / HeadTorso), отдельная макс. дистанция триггера (TbMaxDist), режимы Only while Aim locked, Only on Target Lock, Only while ADS и проверка упреждения цели (Lead check); (3) Удобство круга и диагностика: живой определитель поверхности под кругом в статусе и Test fire signal + счётчик выстрелов/сек (SPS), авто-поиск и привязка к кнопке выстрела Auto-snap to Fire button, 3 сохраняемых слота позиции/размера круга (Slot 1/2/3), режим привязки круга к прицелу (Follow crosshair) и режим удержания Hold-to-trigger (клавиша E/Q/F/Alt/Shift/RMB + мобильная перетаскиваемая кнопка HOLD TB); (4) Безопасность и пресеты: авто-пауза при перезарядке/пустом магазине Tool (Pause on reload), визуальная вспышка круга при выстреле (Hit flash) и быстрые пресеты оружия (Sniper / Rifle / Shotgun / Pistol / Custom).
--- v4.7.42: ИСПРАВЛЕН НЕВИДИМЫЙ КРУГ FOV + УНИВЕРСАЛЬНАЯ РАБОТА КРУГА ТРИГГЕРБОТА НА ВСЕХ ПОВЕРХНОСТЯХ: (1) FOV круг: drawOverlay() теперь синхронизирует видимость, позицию, радиус и экран в IRTERCore:UpdateState(...) и вызывает IRTERCore:Render(dt) без задержки кадра, а при неготовом экране (not updateSpace()) скрывает состояние в IRTERCore — круг FOV снова гарантированно виден во всех 3 режимах (TopOverlay / InGameUI / InWorld3D); (2) Триггербот на всех поверхностях: добавлен точный расчёт центра круга TB.getPadCenter() (по реальному AbsolutePosition/AbsoluteSize), 9-точечный поиск целей под кругом с проверкой с/без GuiInset, поддержкой не только GuiButton, но и активных Frame/ImageLabel сенсорных панелей и отсечением полноэкранных прозрачных перекрытий; TB.sendGui() поддерживает MouseButton1Down/Up и InputBegan/InputEnded без двойного срабатывания и корректно проваливается к VirtualInputManager (Touch/Mouse по найденной точке поверхности) и Tool; TB.detectTarget() расширен до 8 шагов, пропускает полупрозрачные неколлизионные поверхности/аксессуары/трупы и учитывает выключенный WallCheck; в InWorld3D круги FOV и триггера с якорем Character смещаются чуть перед персонажем к камере, чтобы не перекрываться собственным торсом.
--- v4.7.41: КАЧЕСТВО МЕНЮ И КНОПОК + ПОЛНЫЙ АУДИТ СТАБИЛЬНОСТИ: (1) Кнопки и интерфейс: исправлен критический баг button() с неопределёнными TWEEN/spring/isPulsing (теперь объявлены в GLB.TWEEN / GLB.spring / GLB.isPulsing — пружинный отклик работает без ошибок на каждой кнопке), исправлен баг hoverable (уважает пользовательскую прозрачность контура btnStrokeT), обычные и danger-кнопки получили полноценный hover/press фон и подсветку, primary-кнопки и шапка — мягкий световой градиент и верхнюю акцентную линию, Skin.iconButton (Min/Max/Close) — фоновый ховер (красный для Close) и пружинный отклик, Skin.field — акцентную обводку при фокусе, makeSwitch — тонкий контур дорожки, toggleCard — левый индикатор активности ON, Keybinds — точные бейджи TOP/UI/3D для режимов круга; (2) Стабильность и функциональность: исправлен баг fullReset() (сохраняется маркер AIMCFG.Rpx = true и сбрасываются TB/IRTERCore/KB/UIPlus), TB.findButtonAt() исключает все 4 ScreenGui из IRTERCore, панель настройки круга TB.bar поднимается поверх круга в режиме перетаскивания, TB.testSignal() защищён проверкой alive и показывает канал в UIPlus.toast, добавлены nil-проверки Team.TeamColor.
--- v4.7.40: IRTERCore ДЛЯ КРУГА ТРИГГЕРБОТА (TopOverlay / InGameUI / InWorld3D): контроллер IRTERCore теперь управляет не только FOV-кругом, но и кругом выстрела триггербота (TB.pad) в одном цикле RunService.RenderStepped без дубликатов и наложений. Добавлены методы IRTERCore:SetTriggerMode(mode), IRTERCore:GetTriggerMode(), IRTERCore:CycleTriggerMode(), IRTERCore:SetTriggerDisplayOrder(order), IRTERCore:SetTriggerWorldAnchor(anchor), IRTERCore:SetTriggerWorldPoint(pos), IRTERCore:SetAllModes(mode), а в Aim → TRIGGERBOT — FIRE CIRCLE вынесены настройки: Trigger display mode (TopOverlay / InGameUI / InWorld3D), Trigger UI order (-100…200), Trigger 3D anchor (Character / Camera / WorldPoint), Trigger 3D dist (st), Trigger 3D scale, кнопка Pin trigger 3D circle и строка статуса слоя; в Keybinds добавлен быстрый переключатель Trigger Mode.
--- v4.7.39: УЛУЧШЕНИЕ ИНТЕРФЕЙСА (UIPlus): (1) интерактивные бейджи быстрого переключения ESP / AIM / TB прямо в шапке окна (включение в одно касание с зелёным индикатором C.On и подсветкой рамки, без наложения даже при минимальной ширине 440 px); (2) система плавных всплывающих уведомлений UIPlus.toast (показывает смену режима IRTERCore, быстрые переключения из шапки и панели KEYBINDS, не перехватывая клики); (3) кнопка мгновенной очистки «×» внутри строки поиска (удобно на телефоне); (4) боковая панель с акцентной левой полосой активной вкладки и зелёными индикаторами активных разделов (ESP / Aim / FOV / Hitbox); (5) живая статусная точка на свёрнутой кнопке-логотипе, разделитель и сводка активных модулей в шапке страницы; (6) тактильный отклик ползунков (подсвечиваемая пилюля значения + увеличение бегунка при перетаскивании) и тонкие контуры у пилюль cycleCard.
--- v4.7.38: КОМПЛЕКСНОЕ УЛУЧШЕНИЕ СТАБИЛЬНОСТИ И ФУНКЦИОНАЛЬНОСТИ ВСЕХ МОДУЛЕЙ: (1) ESP: исправлен расчёт высоты маркера далёкой цели (раньше b.Y - a.Y уходил в минус и рамка сжималась до 3 px), убрана утечка слотов Highlight при выходе/респавне игрока (полная зачистка esp в untrack и авто-очистка покинувших Workspace моделей в frame), самовосстановление o.root/o.hum, O(1)-раскраска нового персонажа в dohl и повторная проверка друзей через 20 с при сетевом сбое IsFriendsWith; (2) Aim Assist: 3-шаговый пробивной WallCheck (NX.rayVisible + IgnoreWater = true — пропускает невидимые неколлизионные барьеры, аксессуары и трупы, не пробивает стены), сброс цели при смерти игрока, защита камеры от NaN/Inf и очистка rayParams на CharacterRemoving; (3) RCS: истечение импульсов rcsPulses прямо в rcsStep и авто-сброс rcsCorr/rcsRef — отдача больше не «залипает» после последнего выстрела; (4) Hitbox ESP: мгновенное затухание при смерти цели; (5) Keybinds + IRTERCore: добавлена 13-я функция «Circle Mode» для смены режима круга (TopOverlay / InGameUI / InWorld3D) в одно касание или клавишей, плюс чистая выгрузка _G.IRTERCore и отмена отложенного сохранения после stop().
--- v4.7.37: IRTERCore — РЕЖИМЫ ОТОБРАЖЕНИЯ КРУГА: добавлен модульный контроллер IRTERCore (и _G.IRTERCore) с методом IRTERCore:SetMode(mode) и циклом RunService.RenderStepped для чистого переключения круга без наложений и дубликатов между 3 режимами: (1) TopOverlay — поверх всех интерфейсов (ScreenGui с DisplayOrder = 2147483647 и IgnoreGuiInset = true); (2) InGameUI — внутри игрового интерфейса с управляемым DisplayOrder (-100…200, над или под игровыми кнопками); (3) InWorld3D — в 3D-пространстве Workspace (Part + двусторонний SurfaceGui с AlwaysOnTop = false, перекрывается стенами и объектами игры, привязка к Character / Camera / WorldPoint). Настройки вынесены в вкладку FOV → DISPLAY MODE (IRTERCORE).
--- v4.7.36: МАКСИМАЛЬНАЯ СТАБИЛЬНОСТЬ ТРИГГЕРБОТА: (1) многопроходный Raycast (до 4 шагов, пропускает прозрачные невидимые части, аксессуары и трупы, не стреляет сквозь стены) + проверка всех основных частей тела (Head/UpperTorso/LowerTorso/Torso/HumanoidRootPart) в допуске TbRadius; (2) умный поиск кнопки под кругом (проверка всей цепочки Visible/ScreenGui.Enabled, поиск родительского GuiButton у вложенных иконок, 5 точек внутри круга, проверка getconnections чтобы Auto не «проваливался» в пустой сигнал, плюс фоллбэк mouse1press/mouse1release); (3) защита от залипания выстрела (мгновенное отпускание при смерти/исчезновении цели, респавне, фокусе текстового поля/чата, потере окна и таймауте) + анти-дребезг 45 мс только по живой цели; (4) переключатели Require weapon (Tool) и Skip ForceField, кнопка «Test fire signal», индикатор LOCK на круге и строка статуса.
--- v4.7.35: ИЗМЕНЕНИЕ РАЗМЕРА МЕНЮ KEYBINDS: добавлена возможность менять размер плавающей панели KEYBINDS двумя способами — (1) перетаскиванием угловой ручки в правом нижнем углу самой панели (меняет ширину 130…340 px и высоту 60…460 px в реальном времени; двойное касание ручки возвращает размер по умолчанию и автовысоту); (2) ползунками в Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП: Keybinds scale (65…160%), Keybinds width (130…340 px) и Keybinds height (Auto / 60…460 px), плюс сброс позиции и размера. Все размеры сохраняются в настройках.
--- v4.7.34: ЗАЩИТА ИНИЦИАЛИЗАЦИИ AIM + FOV И ИСПРАВЛЕНИЕ ЦВЕТОВ TRIGGERBOT: (1) исправлены оставшиеся несуществующие ключи палитры C.Bg/C.Bdr в панели настройки триггербота TB.init (теперь C.Win/C.Line); (2) циклы Aim (EnkaisyAimAssist) и RCS (EnkaisyRCS) привязываются ДО инициализации дополнительных панелей Triggerbot и Keybinds; (3) TB.buildUI, KB.buildUI, TB.init, KB.init и их перерисовка/выгрузка изолированы в pcall с предупреждением в консоль — любая ошибка в Triggerbot или Keybinds больше никогда не сможет остановить Aim или скрыть круг FOV.
--- v4.7.33: KEYBINDS: НАСТРАИВАЕМЫЙ СПИСОК ФУНКЦИЙ + ИСПРАВЛЕНО НАЖАТИЕ: (1) исправлен баг с несуществующими ключами палитры C.Bg/C.Bdr (теперь C.Win/C.Line), из-за которого панель KEYBINDS падала при отрисовке и нажатии; (2) панель вынесена в отдельный верхний ScreenGui (DisplayOrder = 101) и использует надёжный обработчик касаний/кликов (InputBegan/InputEnded + Activated с защитой от двойного срабатывания), поэтому каждая функция в панели включается/выключается одним нажатием; (3) теперь можно добавлять и убирать любые из 12 функций (Aim, Trigger, ESP, RCS, Instant Aim, Target Lock, FOV Circle, Hitbox, Head Hitbox, Hitbox ESP, Tracers, Skeleton) как прямо на плавающей панели (кнопка «+» в шапке), так и в Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП, с сохранением списка и клавиш.
--- v4.7.32: ИСПРАВЛЕН TRIGGERBOT (не стреляет по мёртвым/пропавшим целям) + KEYBINDS МЕНЮ: (1) в RIG.alive добавлена проверка Workspace, состояния HumanoidStateType.Dead, NaN и атрибутов Dead/IsDead; TB.release отпускает ровно тот же канал, что и нажимал (activeChannel), больше не шлёт лишний Click/Activated при отпускании и мгновенно прекращает стрельбу, если цель убита, пропала или умер сам игрок; (2) добавлена плавающая перетаскиваемая панель KEYBINDS (Aim → KEYBINDS — БЫСТРЫЙ ДОСТУП) для быстрого включения Aim, Trigger, ESP и RCS одним касанием или горячей клавишей на клавиатуре.
--- v4.7.31: TRIGGERBOT (КРУГ ВЫСТРЕЛА): новый триггербот в Aim → TRIGGERBOT — FIRE CIRCLE. Создаёт настраиваемый круг на экране (перемещение пальцем/мышью поверх кнопки выстрела и изменение размера 24…220 px прямо на экране или ползунком). Когда цель попадает в прицел (прямой луч + допуск в пикселях, с учётом Team check / Wall check / Ignore friends), триггербот посылает сигнал нажатия в этот круг (Auto: кнопка под кругом / Touch / Mouse / Tool; режимы Hold и Tap, задержка и удержание в мс).
--- v4.7.30: ESP FRIENDS + AIM FRIENDS: прямо в ESP → Friends добавлен выбор цвета друзей (6 быстрых пресетов + палитра HSV/HEX, синхронизировано с Color → PALETTE → Friend, цвет друзей не перебивается радугой/HP), а в Targets → WHO TO TARGET добавлен переключатель Ignore friends (Aim) — наводка, Target Lock и Hitbox ESP игнорируют друзей из Roblox (проверка друзей работает даже при ESP Friends = Off).
--- v4.7.29: КОМПАКТНЫЕ КНОПКИ В ПАПКАХ: карточки-строки стали ниже — 46 px вместо 56 (текст занимал 45 px, остальное было воздухом), подпись и пояснение подтянуты друг к другу, зазор 4 px, переключатель 40×22 → 36×20, «пилюля» значения 24 → 22. По замеру: страница Aim короче на 16 % (1296 → 1086 px), при этом ни одна строка не выходит за карточку, зона касания ползунка осталась 24 px. Плотность Compact / Normal / Airy в Appearance работает как раньше.
--- v4.7.28: ПАМЯТЬ НАСТРОЕК: файл сохранялся, но при разборе отбрасывался почти весь сейв — таблица «какие ключи читать» хранила true вместо значений по умолчанию, поэтому сравнение типов (number против boolean) не совпадало никогда, а проверка «if aimed[k]» выбрасывала всё, что по умолчанию выключено (Aim, Hitbox, RCS). Теперь настройки наводки и вид (Appearance) читаются полностью; старые сейвы радиусов в процентах переводятся по отметке формата. Запись идёт по действию (общая точка на отпускание пальца, конец перетаскивания ползунка), а не только при сворачивании окна; запись в кадровом цикле убрана; если файл не пишется, в HUD видно причину.
--- v4.7.29: КОМПАКТНЫЕ КНОПКИ В ПАПКАХ. Карточка-строка была 56 px, из них текст занимал 45,
---          а остальное — воздух: подпись стояла на 8 px, пояснение на 29 px. Теперь высота 46 px,
---          подпись на 5 px (кегль 12), пояснение на 23 px (кегль 11), зазор 4 px, переключатель
---          36×20, «пилюля» значения 22 px. Страница Aim стала короче на 16 % (1296 → 1086 px),
---          строки не обрезаются; плотность Compact / Normal / Airy в Appearance по-прежнему работает.
--- v4.7.28: ПАМЯТЬ НАСТРОЕК. Файл сохранялся, но при разборе отбрасывались почти все значения:
---          таблица «какие ключи читать» хранила true вместо значений по умолчанию, поэтому
---          сравнение типов (number против boolean) никогда не совпадало, а проверка «if aimed[k]»
---          дополнительно выбрасывала всё, что по умолчанию выключено (Aim, Hitbox, RCS). Теперь
---          значения наводки и вид (Appearance) читаются полностью; проценты старых сейвов радиусов
---          переводятся по отметке формата (нет отметки или Rpx = false). Сохранение в кадре убрано:
---          пишем при изменении, сворачивании, «Выгрузить» и stop(), и сообщаем, если запись не удалась.
--- v4.7.27: БОЛЬШЕ НАСТРОЕК APPEARANCE (без поломок): размер подписей (0.85-1.25x), плотность списков (Compact/Normal/Airy), яркость панели папок, приглушение неактивных папок, позиция и цвет строки диагностики (HUD: Auto/Accent/Custom). Все настройки применяются к уже созданным элементам через одну перерисовку; ни одно значение не пишется полем на объекте Roblox. Эмулятор стал честнее: настоящий Color3:Lerp, правильные typeof(Color3) и fromHSV — раньше такие ошибки прятались
--- v4.7.26: ОТКАТ К 4.7.18 по просьбе игрока: возвращена сборка до настроек оформления. Папки Aim / Targets / FOV снова полные (эмулятор: Targets 11, Aim 1, FOV 34, Hitbox 32 карточек), сохранение пишется и читается внутри сессии. Тесты, которые стерегли настройки 4.7.19-4.7.25, пропускаются с явной причиной, а инварианты раскладки продолжают проверяться
--- v4.7.18: ИСПРАВЛЕНО сохранение: при каждом запуске ESP принудительно включался, Aim выключался, и сохранённые настройки затирались. Запись теперь не зависит от ESP, есть статус save в HUD
--- v4.7.17: FOV теперь в пикселях, а не в процентах экрана: радиус круга и область выбора цели 5–360 px, то же для радиуса удержания и Dynamic FOV. Старые сейвы переводятся автоматически
--- v4.7.16: FPS unlock снимает лимит клиента по-настоящему: сеттер частоты + FFlag планировщика + настройки игры, «Max» как большое число, честный статус («нет доступа» вместо ложного «включено»), возврат лимита при выгрузке. Убран мёртвый код: CIRCLE_COLORS
--- v4.7.15: Instant aim: угол мгновенного доворота теперь выбирается ползунком (1–180°, по умолчанию 30°). Дальше угла — обычный плавный доворот, камера не щёлкает через пол-экрана
--- v4.7.14: Instant aim — цель в FOV, прицел сразу на ней: без плавного доворота и без перелёта; Скорость и плавность гаснут, Sticker держит.
--- v4.7.13: наводка разделена на три независимых параметра, старые Smoothness и Sticky переезжают сами.
---         Speed — базовая скорость доворота (градусы/с); Smoothness — мягкость кривой, скорость
---         доворота плавно догоняет нужную (нет рывков); Sticker — сила удержания цели: мёртвая зона,
---         сопротивление ручному уводу и порог смены цели. Порядок в меню: Aim speed → Aim smoothness → Sticker.
--- v4.7.12: аудит всех функций. RCS: выстрел уходил по ПРОШЛОМУ прицелу (луч брался из rcsRef),
---         «без отдачи» держалось один кадр (поправка считалась накопительно), импульсы отдачи
---         копились с каждым выстрелом, возврат мог тянуть камеру назад через всю наводку —
---         теперь возвращается ровно снятая отдача и только пока игрок не доворачивает сам.
---         Анимация цели больше не гаснет при RCS strength = 0%. ESP: при респавне снимается
---         подсветка старого персонажа (она висела на трупе и занимала слот Highlight).
---         Color: выключатели Friendly / Enemy / NPC Color теперь реально работают (были мёртвыми).
---         Убраны мёртвые настройки и код: CircleColor, hitboxTarget (от удалённого триггербота).
---         Сохранение настроек на сборках, где writefile ждёт полный путь.
--- v4.7.11: база 4.2 + RCS (4.3) + поиск (4.7.1) + палитра HEX/RGB (4.7.1).
---         Наводка — ровно формула 4.2: упреждение скорость × задержка (до 50 студов, без множителя
---         и без ограничения долей дистанции), доворот angle × alpha, предел 900°/с, мёртвая зона 0.08°.
---         Убраны целиком: Silent aim (и Select radius), триггербот (Trigger delay / Trigger tolerance)
---         и проверки CHECKS в Targets (Invuln / Flash / Smoke). Папки Trigger больше нет: Multipoint
---         с его частями тела переехал в папку Aim. Наводка, ESP, RCS, Hitbox, FOV, цвета и поиск — как были.
---         ИСПРАВЛЕНО «подсвечивает не всех»: у Roblox лимит 31 Highlight на клиенте, и выключенный
---         (Enabled = false) тоже занимает слот. Теперь экземпляр живёт только у видимой цели и
---         удаляется, когда цель скрыта (Limit nearest / MaxDist / HideDead / Hl OFF). Highlight
---         создаётся сразу с нужными цветом и прозрачностью, а не «пустым» кадром.
---         На ДАЛЬНИХ дистанциях подсветка и хитбоксы физически занимают пиксели и пропадают:
---         добавлен маркер далёкой цели (ESP → Far marker / Marker from) и минимальный размер
---         рамок хитбокса на экране, толщина линий больше не схлопывается в ноль.
---
--- УСТАНОВКА: один обычный Script в ServerScriptService (RunContext не трогать).
--- Скрипт создаёт клиентскую копию в PlayerScripts каждого игрока.
---
--- ОРУЖИЕ: любой Tool с атрибутом Damage (number). Необязательно: Range (500), Cooldown (0.15).
--- NPC для Aim: любые модели с Humanoid (их находит ESP) или с тегом AimTarget.
---
--- Интерфейс: только Android / сенсорное управление. Вид (тема, акцент, прозрачность, масштаб) — папка Appearance.
--- Окно: − свернуть в логотип, □ развернуть / вернуть размер, × открыть подтверждение выгрузки.
--- Оформление как на референсе: Appearance → Reset appearance (игровые настройки не сбрасываются).
--- Полный сброс: Appearance → RESET → «Полный сброс — выключить всё». Сначала окно подтверждения,
--- после подтверждения ВСЕ настройки выключаются (все переключатели OFF), цвета и оформление — заводские.
--- Управление: меню Enkaisy (кнопка-логотип), папка Aim, плавающая кнопка AIM, папка FOV для круга.
--- Multipoint и его части тела: папка Aim; модели целей и фильтр NPC: папка Targets; Hitbox: папка Hitbox.
--- Атрибуты Tool: BulletSpeed, BulletGravity.
---
--- ПАПКИ (порядок = порядок настройки): ESP → Targets → Aim → FOV → Hitbox → Color → Players → Performance → Appearance.
--- Правило раскладки: одна папка = одна задача, похожие настройки стоят рядом (Speed + Smoothness + Sticker, Multipoint + части тела,
--- Hitbox + размеры и Hitbox ESP, Dynamic FOV + размер круга). Пояснения — серым текстом прямо под разделом.
+-- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
+-- v4.8.0: legacy automatic actions removed; Aim, ESP, manual activation, and responsive UI retained.
+-- FPS cap controls use executor setters only, offer bounded targets, and distinguish requested from verified caps.
+-- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
--- Target Lock: раздел TARGET LOCK в Aim, кнопка Switch locked target = сменить цель. Лишних разделов у Aim больше нет:гла — на сервере, SILENT_MAX_ANGLE).
--- Aim-координаты: ТОЧКА НАВЕДЕНИЯ (логика, раздел AIM POINT) и КРУГ FOV (визуал, папка FOV) — независимые значения в долях экрана; радиусы — % короткой стороны экрана.
--- Aim: "Edit aim point" (точка наведения), FOV: "Edit circle position" (круг), "Check coordinates" (проверка на устройстве, раздел DIAGNOSTICS).
-
-
--- v4.3: Ключ доступа снова проверяется в клиенте по хешу (KEY_HASH), серверной авторизации нет.
---       Кулдаун выстрела — на каждое оружие отдельно (смена пушки больше не съедает выстрел).
---       Head hitbox: размер головы берётся из Head hitbox size (0 = как тело), раньше всегда был max(тело, голова).
---       ESP update rate теперь реально ограничивает частоту (в т.ч. 60 Гц на 120-Гц экране).
---       RCS (Recoil Control System) в папке Aim: возврат камеры к прицелу после отдачи, сила 0–100%,
---       плавность и режим «без отдачи» (отдача не отрисовывается). Пуля летит по прицелу ДО отдачи.
---       Настройки видны всегда, но гаснут, пока RCS выключен.
---       Поиск: запрос ищется по словам (порядок не важен), папки без совпадений скрываются;
---       клик по папке прокручивает страницу к ближайшей настройке, дальше — стрелки ▲▼ справа от страницы.
--- v4.2: Aim: исправлен Sticky (раньше не работал — цель обнулялась перед выбором), сглаживание упреждения (меньше дрожи), мёртвая зона и лимит скорости поворота камеры.
--- v4.0: Dynamic FOV (вкладка FOV): радиус круга и выбора цели зависит от дистанции (Linear / Smooth, мин/макс, дистанции, плавность, текущий радиус).
---       Target Animation (вкладка FOV): индикатор цели - появление, переключение, захват, потеря; стили Ring / Square / Dot, скорость, Preview.
---       Hitbox Visual (вкладка Aim, раздел HITBOX VISUAL): Hitbox ESP, цвета тела / головы / обводки / захваченной цели, прозрачность, заливка, толщина обводки,
---       показ головы / тела, только цель / все цели, лимит дистанции, пресеты Minimal / Clean / Neon / Filled / Outline Only. ТОЛЬКО ВИД: размеры хитбоксов и попадания не затрагиваются.
---       Body Part Priority (вкладка Aim): 8 частей тела, очередь, вкл/выкл, основная часть, автопереход к следующей доступной и возврат к основной.
---       Старая настройка Target part теперь = первая включённая часть очереди (TargetPart синхронизируется сам).
--- v3.4: (триггербот из этой версии удалён в 4.7.9)
---       Hitbox и Head hitbox (вкладка Aim): включение и размер в студах, показ боксов; сервер ограничивает размер (HITBOX_MAX_BODY / HITBOX_MAX_HEAD).
---       Фон-картинка из Appearance теперь применяется и к окну ключа.
--- v3.3: триггер (стреляет и при движущейся цели + наводке), Adv predict (без ложного упреждения на время полёта), стекло карточек над фоном-картинкой.
--- v3.2: переписан предикт (скорость по позиции, трекер ускорения), триггер (допуск, Activate-режим, статусы), фон-картинка в Appearance.
--- v3.1: окно меню растягивается за правый нижний угол (значок из точек). Двойное касание угла — вернуть размер.
--- Размер, положение окна и последняя вкладка сохраняются; карточки переходят во вторую колонку только в широком окне.
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.7.71" -- версия сборки: показывается в шапке меню
+GLB.BUILD = "4.8.0" -- версия сборки: показывается в шапке меню
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
-
 -- ===== Виртуальные хитбоксы (Hitbox / Head hitbox): общий код клиента и сервера =====
 -- Хитбокс = каждая часть тела цели, раздутая на N студов во все стороны (у головы — свой размер).
 -- Настоящие парты не меняются: расширенные боксы проверяются математически (луч против повёрнутого бокса).
@@ -206,6 +79,7 @@ local function humanoidModel(inst)
 	end
 	return nil
 end
+
 
 -- Hash helper for collision-resistant local background image cache names.
 local function hashKey(s)
@@ -487,10 +361,10 @@ local CFG = {
 	-- Маркер — рамка вокруг силуэта в экранных координатах: видна на любой дистанции.
 	Marker = true, MarkerFrom = 120,
 	FriendMode = "Off", NpcFilter = "Off", NpcText = "", ModelNames = "", HideNative = true,
-	TeamExclusions = {}, -- [Team.Name] = {Aim=true, Trigger=true, WH=true}
+	TeamExclusions = {}, -- [Team.Name] = {Aim=true, WH=true}
 	AllModels = true, CustomPlayers = true,
 	TeamColors = true, DistScale = true, Anim = true, ShowStats = true,
-	FpsUnlock = false, FpsCap = 0, EspHz = 60,
+	FpsUnlock = false, FpsCap = 60, EspHz = 60,
 	-- v4.1 Team Colors: включатели сторон, "всё цветом Team", трассы / скелет, имена пресетов
 	TcFriend = false, TcEnemy = false, TcNPC = false, TcAll = false, Tracers = false, Skeleton = false,
 	TcFP = "Blue", TcEP = "Red", TcPair = "Blue / Red",
@@ -546,23 +420,6 @@ Speed = 0.16, Smoothness = 0.5, Sticker = 0.7, Prediction = 0.1, MaxDistance = 5
 -- InstantAimMax — предел мгновенного доворота в градусах: дальше этой ошибки доворот идёт
 -- обычным плавным путём (сильная отдача/разворот не «щёлкают» камерой через пол-экрана).
 InstantAim = false, InstantAimMax = 30,
--- RCS (Recoil Control System): возвращает камеру к точке прицела после отдачи и (по желанию) гасит её
-Rcs = false, RcsStrength = 1, RcsSmooth = 0.35, RcsSuppress = false,
--- v4.7.31-43 Triggerbot Pro (круг выстрела): цель в прицеле -> сигнал нажатия в настраиваемый круг на экране
-TbEnabled = false, TbShowPad = true, TbPadX = 0.86, TbPadY = 0.72, TbPadSize = 76,
-TbDelay = 0.04, TbHold = 0.08, TbRadius = 14, TbMode = "Hold", TbSignal = "Auto",
-TbNeedTool = false, TbSkipShield = true,
--- v4.7.43 Triggerbot Pro: Burst, Cooldown, Humanize/Jitter, фильтры зон/дистанции/ADS/Lock/Lead, слоты, Hold-gate, Reload pause, Hit flash, пресеты
-TbBurstCount = 3, TbBurstGap = 0.06, TbCooldown = 0, TbJitter = 0,
-TbHitbox = "Any", TbMaxDist = 0, TbOnlyAim = false, TbOnlyLocked = false, TbOnlyAds = false,
-TbLeadCheck = false, TbPauseReload = true, TbHoldGate = false, TbHoldKey = "E",
-TbHoldBtnX = 0.14, TbHoldBtnY = 0.68, TbHitFlash = true, TbFollowAim = false,
-	TbPreset = "Custom", TbSlot = 1,
-	TbSlot1X = 0.86, TbSlot1Y = 0.72, TbSlot1S = 76,
-	TbSlot2X = 0.82, TbSlot2Y = 0.60, TbSlot2S = 84,
-	TbSlot3X = 0.50, TbSlot3Y = 0.50, TbSlot3S = 64,
--- v4.7.40 IRTERCore для круга триггербота: режим отображения (TopOverlay / InGameUI / InWorld3D) и параметры слоёв/3D
-TbRenderMode = "TopOverlay", TbUiOrder = 0, TbWorldAnchor = "Character", TbWorldDist = 12, TbWorldScale = 1,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
 TargetLock = false,
 -- Радиусы областей — в ПИКСЕЛЯХ экрана: FovR — радиус круга (область выбора цели),
@@ -737,8 +594,8 @@ local UICFG = {
 	-- v4.7.32-35 Keybinds: плавающая панель быстрого включения (настраиваемый список, размер, масштаб и клавиши)
 	KbShow = false, KbCollapsed = false, KbX = 0.025, KbY = 0.16,
 	KbW = 176, KbH = 0, KbScale = 1,
-	KbItems = {"Aim", "Trigger", "ESP", "RCS"}, KbKeys = {},
-	KbAimKey = "", KbTrigKey = "", KbEspKey = "", KbRcsKey = "",
+	KbItems = {"Aim", "ESP"}, KbKeys = {},
+	KbAimKey = "", KbEspKey = "",
 }
 local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
 
@@ -823,19 +680,12 @@ local OUT = {Idle = 0.95, Hover = 0.84, Active = 0.74, Soft = 0.96, Window = 0.8
 -- статусы FPS / пинга: белый = хорошо, приглушённые жёлтый и красный = хуже
 
 -- ===== FPS unlocker =====
--- Roblox держит три разных ограничителя, и снять надо все три, иначе «unlock» ничего не даёт:
---   1) vsync/кадровый лимит клиента — сеттер executesetfpscap (setfpscap в старых сборках);
---   2) потолок, который клиент держит в FFlag (DFIntTaskSchedulerTargetFps и родственные) —
---      пишем напрямую, это переживает смену сеттера;
---   3) собственный лимит игры — GameSettings/UserGameSettings ограничивают частоту в меню Roblox.
--- Ничего из этого не гарантировано: в обычном клиенте без executor'а нет ни того, ни другого,
--- поэтому статус показывается честно («нет доступа к сеттеру»), а не «включено».
-local FPS_STEPS = {0, 30, 60, 90, 120, 144, 165, 240, 360}
+-- Use only executor FPS-cap setters; do not write undocumented FFlags or claim control over game/display limits.
+-- Targets are bounded to common display rates. If the setter is unavailable, or no getter can verify
+-- the applied cap, the UI reports that limitation instead of claiming an unlock succeeded.
+local FPS_STEPS = {30, 45, 60}
 local fpsSetter, fpsGetter, fpsSetterName
 do
-	-- порядок важен: сначала родной метод у RunService, затем глобальные функции executor'ов
-	local okRS, s1 = pcall(function() return RS.GetPropertyChangedSignal and RS.setfpscap end)
-	if okRS and type(s1) == "function" then fpsSetter, fpsSetterName = s1, "RunService" end
 	local names = {"executesetfpscap", "setfpscap", "set_fps_cap", "setfpcap"}
 	for _, n in names do
 		local okF, fn = pcall(function() return getfenv()[n] end)
@@ -849,41 +699,19 @@ do
 	end
 end
 local canFps = fpsSetter ~= nil
--- FFlag, которым клиент ограничивает частоту кадров. Пишем через доступные API executor'а.
-local FPS_FFLAGS = {"DFIntTaskSchedulerTargetFps", "DFIntRenderingFpsCap", "FFlagTaskSchedulerBlockingWait"}
-local function fpsFflagSet(value)
-	local tried = false
-	local hasFFlag = pcall(function() return setfflag ~= nil end) and type(setfflag) == "function"
-	local hasSettings = pcall(function() return settings ~= nil end) and type(settings) == "function"
-	for _, name in FPS_FFLAGS do
-		if hasFFlag then
-			local ok1 = pcall(setfflag, name, value)
-			tried = ok1 or tried
-		end
-		if hasSettings then
-			local ok2 = pcall(function() settings()[name] = value end)
-			tried = ok2 or tried
-		end
-	end
-	return tried
-end
 local function applyFps()
-	-- 0 в настройке = «без лимита». Сеттеру и FFlag отдаём 9999: ноль часть клиентов понимает
-	-- как «считать нечего», а большое число снимает потолок на любой сборке.
-	local want = CFG.FpsUnlock and CFG.FpsCap or 60
-	local value = want == 0 and 9999 or want
-	local okSet = false
-	if canFps then okSet = pcall(fpsSetter, value) end
-	local okFlag = false
-	if CFG.FpsUnlock then okFlag = fpsFflagSet(value) end
-	-- как есть на самом деле: чем сняли лимит (или не сняли вовсе)
-	GLB.FpsApplied, GLB.FpsMethod = want, (CFG.FpsUnlock and ((okSet or okFlag) and (fpsSetterName or "FFlag") or "none") or "off")
-	local nowCap = 60
+	local target = CFG.FpsUnlock and CFG.FpsCap or 60
+	local accepted = false
+	if canFps then accepted = pcall(fpsSetter, target) end
+	GLB.FpsApplied = accepted and target or nil
+	GLB.FpsMethod = not CFG.FpsUnlock and "off" or accepted and (fpsSetterName or "setfpscap") or "none"
+	local actualCap
 	if fpsGetter then
 		local okG, got = pcall(fpsGetter)
-		if okG and type(got) == "number" then nowCap = got end
+		if okG and type(got) == "number" and got > 0 then actualCap = got end
 	end
-	GLB.FpsCapNow = nowCap
+	GLB.FpsCapNow = actualCap
+	GLB.FpsCapVerified = actualCap ~= nil and math.abs(actualCap - target) < 1
 end
 local fast = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local slow = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -892,7 +720,7 @@ local npcs, npcConn = {}, {}
 local counterLbl, statsFps, statsPing, statsCard, plrHook, statusFn
 local marks = {} -- [UserId] = "Mark" | "Hide" (только на время сессии)
 local pset = {}  -- настройки внешнего вида и индивидуальные target flags по UserId
-local PKEYS = {"Name", "Hl", "Fill", "Outline", "HP", "Dist", "TargetAim", "TargetTrigger", "TargetWH"}
+local PKEYS = {"Name", "Hl", "Fill", "Outline", "HP", "Dist", "TargetAim", "TargetWH"}
 local PCOLS = {"Fill", "Outline", "Name"}
 local fps, lastT, lastStat = 60, os.clock(), 0
 local alive = true
@@ -1042,7 +870,7 @@ if canFile then
 		-- маркер Rpx, который мог быть сохранён как false — и только потом миграция.
 		for k, v in d.AIM or {} do
 			-- наличие, а НЕ истинность: у выключенных по умолчанию настроек (Enabled, Hitbox,
-			-- Rcs…) значение по умолчанию false, и проверка «if aimed[k]» их молча отбрасывала.
+
 			local dflt = aimed[k]
 			if dflt ~= nil and type(v) == type(dflt) then AIMCFG[k] = v end
 		end
@@ -1071,7 +899,7 @@ do
 	for teamName, flags in CFG.TeamExclusions do
 		if type(teamName) == "string" and teamName ~= "" and type(flags) == "table" then
 			local entry = {}
-			for _, feature in {"Aim", "Trigger", "WH"} do
+			for _, feature in {"Aim", "WH"} do
 				if flags[feature] == true then entry[feature] = true end
 			end
 			if next(entry) then clean[teamName] = entry end
@@ -1114,8 +942,6 @@ AIMCFG.InstantAimMax = math.clamp(tonumber(AIMCFG.InstantAimMax) or 30, 1, 180)
 AIMCFG.Prediction = math.clamp(AIMCFG.Prediction, 0, 0.6)
 AIMCFG.LeadBias = math.clamp(AIMCFG.LeadBias, 0, 300)
 AIMCFG.MaxDistance = math.clamp(AIMCFG.MaxDistance, 50, 2000)
-AIMCFG.RcsStrength = math.clamp(tonumber(AIMCFG.RcsStrength) or 1, 0, 1)
-AIMCFG.RcsSmooth = math.clamp(tonumber(AIMCFG.RcsSmooth) or 0.35, 0, 1)
 AIMCFG.LockR = radiusPx(AIMCFG.LockR, 5, 360) or 160
 AIMCFG.HitboxSize = math.clamp(AIMCFG.HitboxSize, 0, HB_BODY_MAX)
 AIMCFG.HeadHitboxSize = math.clamp(AIMCFG.HeadHitboxSize, 0, HB_HEAD_MAX)
@@ -1133,53 +959,6 @@ if not table.find({"Ring", "Square", "Dot"}, AIMCFG.AnimStyle) then AIMCFG.AnimS
 if not table.find(MODES, CFG.Mode) then CFG.Mode = "Players" end
 if not table.find({"Off", "Color", "Hide"}, CFG.FriendMode) then CFG.FriendMode = "Off" end
 if type(AIMCFG.IgnoreFriends) ~= "boolean" then AIMCFG.IgnoreFriends = false end
-if type(AIMCFG.TbEnabled) ~= "boolean" then AIMCFG.TbEnabled = false end
-if type(AIMCFG.TbShowPad) ~= "boolean" then AIMCFG.TbShowPad = true end
-AIMCFG.TbPadX = math.clamp(tonumber(AIMCFG.TbPadX) or 0.86, 0.03, 0.97)
-AIMCFG.TbPadY = math.clamp(tonumber(AIMCFG.TbPadY) or 0.72, 0.03, 0.97)
-AIMCFG.TbPadSize = math.clamp(math.floor((tonumber(AIMCFG.TbPadSize) or 76) + 0.5), 24, 220)
-AIMCFG.TbDelay = math.clamp(tonumber(AIMCFG.TbDelay) or 0.04, 0, 0.5)
-AIMCFG.TbHold = math.clamp(tonumber(AIMCFG.TbHold) or 0.08, 0.02, 0.4)
-AIMCFG.TbRadius = math.clamp(math.floor((tonumber(AIMCFG.TbRadius) or 14) + 0.5), 0, 120)
-if not table.find({"Hold", "Tap", "Burst"}, AIMCFG.TbMode) then AIMCFG.TbMode = "Hold" end
-if not table.find({"Auto", "Hybrid", "Touch", "Mouse", "Gui", "Tool"}, AIMCFG.TbSignal) then AIMCFG.TbSignal = "Auto" end
-if type(CFG.AllModels) ~= "boolean" then CFG.AllModels = true end
-if type(CFG.CustomPlayers) ~= "boolean" then CFG.CustomPlayers = true end
-if type(AIMCFG.TbNeedTool) ~= "boolean" then AIMCFG.TbNeedTool = false end
-if type(AIMCFG.TbSkipShield) ~= "boolean" then AIMCFG.TbSkipShield = true end
-AIMCFG.TbBurstCount = math.clamp(math.floor((tonumber(AIMCFG.TbBurstCount) or 3) + 0.5), 2, 6)
-AIMCFG.TbBurstGap = math.clamp(tonumber(AIMCFG.TbBurstGap) or 0.06, 0.02, 0.25)
-AIMCFG.TbCooldown = math.clamp(tonumber(AIMCFG.TbCooldown) or 0, 0, 1.5)
-AIMCFG.TbJitter = math.clamp(tonumber(AIMCFG.TbJitter) or 0, 0, 0.12)
-if not table.find({"Any", "Head", "HeadTorso"}, AIMCFG.TbHitbox) then AIMCFG.TbHitbox = "Any" end
-AIMCFG.TbMaxDist = math.clamp(math.floor((tonumber(AIMCFG.TbMaxDist) or 0) + 0.5), 0, 2000)
-if type(AIMCFG.TbOnlyAim) ~= "boolean" then AIMCFG.TbOnlyAim = false end
-if type(AIMCFG.TbOnlyLocked) ~= "boolean" then AIMCFG.TbOnlyLocked = false end
-if type(AIMCFG.TbOnlyAds) ~= "boolean" then AIMCFG.TbOnlyAds = false end
-if type(AIMCFG.TbLeadCheck) ~= "boolean" then AIMCFG.TbLeadCheck = false end
-if type(AIMCFG.TbPauseReload) ~= "boolean" then AIMCFG.TbPauseReload = true end
-if type(AIMCFG.TbHoldGate) ~= "boolean" then AIMCFG.TbHoldGate = false end
-if not table.find({"E", "Q", "F", "LeftAlt", "LeftShift", "MouseButton2"}, AIMCFG.TbHoldKey) then AIMCFG.TbHoldKey = "E" end
-AIMCFG.TbHoldBtnX = math.clamp(tonumber(AIMCFG.TbHoldBtnX) or 0.14, 0.04, 0.96)
-AIMCFG.TbHoldBtnY = math.clamp(tonumber(AIMCFG.TbHoldBtnY) or 0.68, 0.06, 0.94)
-if type(AIMCFG.TbHitFlash) ~= "boolean" then AIMCFG.TbHitFlash = true end
-if type(AIMCFG.TbFollowAim) ~= "boolean" then AIMCFG.TbFollowAim = false end
-if not table.find({"Custom", "Sniper", "Rifle", "Shotgun", "Pistol"}, AIMCFG.TbPreset) then AIMCFG.TbPreset = "Custom" end
-AIMCFG.TbSlot = math.clamp(math.floor((tonumber(AIMCFG.TbSlot) or 1) + 0.5), 1, 3)
-do
-	local defSlots = {{0.86, 0.72, 76}, {0.82, 0.60, 84}, {0.50, 0.50, 64}}
-	for i = 1, 3 do
-		local kx, ky, ks = "TbSlot" .. i .. "X", "TbSlot" .. i .. "Y", "TbSlot" .. i .. "S"
-		AIMCFG[kx] = math.clamp(tonumber(AIMCFG[kx]) or defSlots[i][1], 0.03, 0.97)
-		AIMCFG[ky] = math.clamp(tonumber(AIMCFG[ky]) or defSlots[i][2], 0.03, 0.97)
-		AIMCFG[ks] = math.clamp(math.floor((tonumber(AIMCFG[ks]) or defSlots[i][3]) + 0.5), 24, 220)
-	end
-end
-if not table.find({"TopOverlay", "InGameUI", "InWorld3D"}, AIMCFG.TbRenderMode) then AIMCFG.TbRenderMode = "TopOverlay" end
-AIMCFG.TbUiOrder = math.clamp(math.floor((tonumber(AIMCFG.TbUiOrder) or 0) + 0.5), -100, 200)
-if not table.find({"Character", "Camera", "WorldPoint"}, AIMCFG.TbWorldAnchor) then AIMCFG.TbWorldAnchor = "Character" end
-AIMCFG.TbWorldDist = math.clamp(tonumber(AIMCFG.TbWorldDist) or 12, 2, 80)
-AIMCFG.TbWorldScale = math.clamp(tonumber(AIMCFG.TbWorldScale) or 1, 0.2, 3)
 if not table.find({"TopOverlay", "InGameUI", "InWorld3D"}, AIMCFG.FovRenderMode) then AIMCFG.FovRenderMode = "TopOverlay" end
 AIMCFG.FovUiOrder = math.clamp(math.floor((tonumber(AIMCFG.FovUiOrder) or 0) + 0.5), -100, 200)
 if not table.find({"Character", "Camera", "WorldPoint"}, AIMCFG.FovWorldAnchor) then AIMCFG.FovWorldAnchor = "Character" end
@@ -1195,7 +974,7 @@ CFG.NameSize = math.clamp(CFG.NameSize, 10, 30)
 CFG.NameLen = math.clamp(CFG.NameLen, 3, 20)
 CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
-if not table.find(FPS_STEPS, CFG.FpsCap) then CFG.FpsCap = 0 end
+if not table.find(FPS_STEPS, CFG.FpsCap) then CFG.FpsCap = 60 end
 if not table.find({60, 30, 20, 10}, CFG.EspHz) then CFG.EspHz = 60 end
 -- HoldToAim оставлен только как внутренний флаг для ПК-окружений: на сенсоре он всегда выключен,
 -- а в меню его нет — иначе это была бы настройка, которая ничего не делает.
@@ -1245,18 +1024,18 @@ do
 	UICFG.KbH = kh >= 60 and math.clamp(math.floor(kh + 0.5), 60, 460) or 0
 end
 UICFG.KbScale = math.clamp(tonumber(UICFG.KbScale) or 1, 0.65, 1.6)
-for _, k in {"KbAimKey", "KbTrigKey", "KbEspKey", "KbRcsKey"} do
+for _, k in {"KbAimKey", "KbEspKey"} do
 	if type(UICFG[k]) ~= "string" or #UICFG[k] > 20 then UICFG[k] = "" end
 end
 do
 	local validKb = {
-		Aim = true, Trigger = true, ESP = true, RCS = true,
+		Aim = true, ESP = true,
 		InstantAim = true, TargetLock = true, FOV = true, CircleMode = true,
 		Hitbox = true, HeadHB = true, HitboxESP = true,
 		Tracers = true, Skeleton = true,
 	}
 	if type(UICFG.KbItems) ~= "table" then
-		UICFG.KbItems = {"Aim", "Trigger", "ESP", "RCS"}
+		UICFG.KbItems = {"Aim", "ESP"}
 	else
 		local clean, seen = {}, {}
 		for _, id in ipairs(UICFG.KbItems) do
@@ -1275,7 +1054,7 @@ do
 			end
 		end
 	end
-	local legacy = {Aim = "KbAimKey", Trigger = "KbTrigKey", ESP = "KbEspKey", RCS = "KbRcsKey"}
+	local legacy = {Aim = "KbAimKey", ESP = "KbEspKey"}
 	for id, fk in pairs(legacy) do
 		if (not keys[id] or keys[id] == "") and UICFG[fk] ~= "" then
 			keys[id] = UICFG[fk]
@@ -2134,7 +1913,6 @@ Skin.glyphs = {
 	Main = {paths = {{8,1, 14,3.5, 13.5,9.5, 11.5,12.5, 8,15, 4.5,12.5, 2.5,9.5, 2,3.5, 8,1}}}, -- щит
 	Aim = {rings = {{8,8,14}, {8,8,9}, {8,8,3}}}, -- концентрическая мишень
 	Targets = {rings = {{8,8,11}, {8,8,2}}, paths = {{8,1, 8,4}, {8,12, 8,15}, {1,8, 4,8}, {12,8, 15,8}}}, -- прицел с точкой
-	Trigger = {paths = {{9,1, 4,9, 8,9, 6,15, 12,7, 8,7, 9,1}}}, -- молния
 	Hitbox = {paths = {{3,3, 13,3, 13,13, 3,13, 3,3}}, rings = {{8,8,2.5}}}, -- рамка хитбокса
 	FOV = {rings = {{8,8,12}}, paths = {{8,0.5, 8,4}, {8,12, 8,15.5}, {0.5,8, 4,8}, {12,8, 15.5,8}}},
 	Color = {paths = {{2,11, 9,4, 12,7, 5,14, 1.5,14.5, 2,11}, {8,3, 13,8}, {10,4, 13,1, 15,3, 12,6}}}, -- пипетка
@@ -2270,8 +2048,6 @@ end
 UIPlus = {
 	toastHost = nil,
 	toasts = {},
-	tbDot = nil,
-	tbStroke = nil,
 	espStroke = nil,
 	aimStroke = nil,
 	openDot = nil,
@@ -2415,28 +2191,20 @@ function UIPlus.enhanceOpenBtn(openBtn)
 end
 
 function UIPlus.paintStatus()
-	local espOn, aimOn, tbOn = CFG.On == true, AIMCFG.Enabled == true, AIMCFG.TbEnabled == true
+	local espOn, aimOn = CFG.On == true, AIMCFG.Enabled == true
 	if UIPlus.espStroke then
 		tween(UIPlus.espStroke, GLB.TWEEN.ui, {Color = espOn and C.On or C.Line, Transparency = espOn and 0.32 or OUT.Soft})
 	end
 	if UIPlus.aimStroke then
 		tween(UIPlus.aimStroke, GLB.TWEEN.ui, {Color = aimOn and C.On or C.Line, Transparency = aimOn and 0.32 or OUT.Soft})
 	end
-	if UIPlus.tbDot then
-		tween(UIPlus.tbDot, GLB.TWEEN.ui, {BackgroundColor3 = tbOn and C.On or C.Mut})
-	end
-	if UIPlus.tbStroke then
-		tween(UIPlus.tbStroke, GLB.TWEEN.ui, {Color = tbOn and C.On or C.Line, Transparency = tbOn and 0.32 or OUT.Soft})
-	end
 	if UIPlus.openDot then
-		tween(UIPlus.openDot, GLB.TWEEN.ui, {BackgroundColor3 = (espOn or aimOn or tbOn) and C.On or C.Mut})
+		tween(UIPlus.openDot, GLB.TWEEN.ui, {BackgroundColor3 = (espOn or aimOn) and C.On or C.Mut})
 	end
 	if UIPlus.pageSummary and UIPlus.pageSummary.Parent then
 		local active = {}
 		if espOn then table.insert(active, "ESP") end
 		if aimOn then table.insert(active, "AIM") end
-		if tbOn then table.insert(active, "TB") end
-		if AIMCFG.Rcs then table.insert(active, "RCS") end
 		if #active > 0 then
 			UIPlus.pageSummary.Text = "● " .. table.concat(active, " · ")
 			UIPlus.pageSummary.TextColor3 = C.On
@@ -2456,7 +2224,7 @@ function UIPlus.stop()
 		UIPlus.toastHost:Destroy()
 	end
 	UIPlus.toastHost = nil
-	UIPlus.tbDot, UIPlus.tbStroke, UIPlus.espStroke, UIPlus.aimStroke = nil, nil, nil, nil
+	UIPlus.espStroke, UIPlus.aimStroke = nil, nil
 	UIPlus.openDot, UIPlus.pageSummary = nil, nil
 end
 
@@ -2675,7 +2443,6 @@ function GLB.matchNpc(name)
 end
 
 -- ===== v4.7.45 Универсальный движок моделей (RIG) =====
--- Поддерживает ВСЕ типы моделей игроков и NPC для Aim Assist, Triggerbot, Hitbox и ESP/WH:
 -- R6, R15, Rthro, Skinned Mesh, AnimationController NPC, вложенные риги (Body/Rig/Hitboxes/Character/Mesh —
 -- Bad Business / Frontlines / Phantom Forces), боты/боссы/зомби/монстры/животные/дроны/турели/мехи/манекены
 -- с Health/HP Value или атрибутами, модели в папках сущностей, теги CollectionService и кастомные модели игроков.
@@ -3596,11 +3363,9 @@ local function frame()
 		local capTxt = ""
 		if CFG.FpsUnlock then
 			if GLB.FpsMethod == "none" then
-				capTxt = " (нет доступа)" -- ни сеттера, ни FFlag: остаётся лимит клиента
-			elseif (GLB.FpsApplied or 0) == 0 then
-				capTxt = " (unlock)"
+				capTxt = " (нет доступа)" -- подходящий FPS-cap setter unavailable
 			else
-				capTxt = " /" .. GLB.FpsApplied
+				capTxt = " / цель " .. tostring(GLB.FpsApplied) .. (GLB.FpsCapVerified and "" or " (не подтверждён)")
 			end
 		end
 		statsFps.Text = fr .. " FPS" .. capTxt
@@ -3776,7 +3541,6 @@ helpUI.info = {
  ["HP %"] = {"Показывает здоровье в процентах.", "Shows health as a percentage."},
  ["Team check"] = {"Исключает игроков своей команды.", "Excludes players on your team."},
  ["AIM"] = {"Если выключить для команды, Aim не выбирает игроков этой команды.", "When off for a team, Aim will not target that team's players."},
- ["TRIG"] = {"Если выключить для команды, Triggerbot не реагирует на игроков этой команды.", "When off for a team, Triggerbot ignores that team's players."},
  ["WH"] = {"Если выключить для команды, WH/ESP скрывает игроков этой команды.", "When off for a team, WH/ESP hides that team's players."},
  ["Hide dead"] = {"Скрывает погибшие цели.", "Hides dead targets."},
  ["Rainbow"] = {"Меняет цвет подсветки по радуге.", "Cycles highlight colors through the rainbow."},
@@ -3818,44 +3582,8 @@ helpUI.info = {
  ["Auto fallback"] = {"Переходит к следующей доступной части тела.", "Falls back to the next available body part."},
  ["Return to main"] = {"Возвращается к основной части, когда она доступна.", "Returns to the main body part when available."},
  ["Debug HUD"] = {"Показывает диагностическую информацию.", "Shows diagnostic information."},
- ["RCS (recoil control)"] = {"Возвращает камеру в точку прицела после отдачи и гасит увод ствола.", "Pulls the camera back to the aim point after recoil and cancels the muzzle climb."},
- ["RCS strength"] = {"Насколько сильно RCS гасит отдачу: 100% — полностью, 50% — половину, 0% — RCS выключен.", "How much recoil RCS removes: 100% — all of it, 50% — half, 0% — RCS off."},
- ["RCS smoothness"] = {"Скорость выравнивания: 0 — мгновенно, выше — плавнее и мягче.", "How fast recoil is levelled out: 0 — instantly, higher — smoother."},
- ["RCS suppress (no kick)"] = {"Не даёт камере уходить вверх при выстреле: отдача не отрисовывается, ствол не задран.", "Stops the camera from kicking up while shooting: recoil is not shown and the barrel never climbs."},
- ["Triggerbot"] = {"Когда цель попадает в прицел, посылает сигнал нажатия в круг выстрела на экране.", "When a target enters the crosshair, sends a fire signal to the on-screen fire circle."},
- ["Show fire circle"] = {"Показывает на экране круг выстрела, в который триггербот отправляет нажатие.", "Shows the on-screen fire circle where the triggerbot sends its tap/click signal."},
- ["Fire circle size (px)"] = {"Диаметр круга выстрела в пикселях (24…220 px), чтобы точно накрыть кнопку стрельбы.", "Diameter of the fire circle in pixels (24–220 px) to match the game's shoot button."},
- ["Trigger delay (ms)"] = {"Задержка перед выстрелом в миллисекундах после того, как цель попала в прицел.", "Reaction delay in milliseconds before firing once a target enters the crosshair."},
- ["Fire hold time (ms)"] = {"Сколько миллисекунд удерживать нажатие в круге выстрела (в Tap — длительность каждого нажатия).", "How many milliseconds to hold the press on the fire circle (in Tap mode, each pulse length)."},
- ["Trigger radius (px)"] = {"Допуск вокруг прицела в пикселях: 0 — стрелять только при точном попадании луча, больше — запас вокруг точки прицела.", "Tolerance around the crosshair in pixels: 0 fires on direct raycast only, higher adds margin around the aim point."},
- ["Trigger mode"] = {"Hold — держит круг нажатым, пока цель в прицеле; Tap — одиночные импульсы; Burst — очереди по 2–6 выстрелов.", "Hold keeps the fire circle pressed while on target; Tap pulses discrete shots; Burst fires 2–6 round bursts."},
-	["Signal method"] = {"Как посылать сигнал в круг: Auto сам подбирает лучший канал для любой поверхности (UI/3D/сенсор), Hybrid шлёт Touch + Mouse одновременно, Touch/Mouse кликают по координатам круга, Gui нажимает кнопку, Tool активирует оружие.", "How to send the fire signal: Auto picks the best channel for any surface (UI/3D/touch), Hybrid sends Touch + Mouse together, Touch/Mouse click the circle coordinates, Gui fires the button, Tool activates the equipped weapon."},
 	["All model types (R6/R15/Custom/NPC)"] = {"Автопоиск всех видов моделей для Aim и ESP: R6, R15, Rthro, Skinned Mesh, AnimationController NPC, вложенные риги (Body/Rig/Hitboxes), боты/дроны/турели/боссы с Health и модели из папок врагов/NPC.", "Auto-detect all model types for Aim & ESP: R6, R15, Rthro, Skinned Mesh, AnimationController NPCs, nested rigs (Body/Rig/Hitboxes), bots/drones/turrets/bosses with Health, and models in enemy/NPC folders."},
 	["Custom player rigs"] = {"Распознавать кастомные модели игроков в Workspace (по имени, папке Players/Characters/Teams или атрибутам Player/Owner/UserId), даже если Player.Character не используется игрой.", "Detect custom player models in Workspace (by name, Players/Characters/Teams folder, or Player/Owner/UserId attributes) even when the game does not use Player.Character."},
- ["Require weapon (Tool)"] = {"Стрелять только когда в руках персонажа экипирован Tool (оружие). Убирает случайные клики в лобби и без оружия.", "Fire only when a Tool (weapon) is equipped in your character. Prevents accidental clicks in lobbies or unarmed."},
- ["Skip ForceField"] = {"Игнорировать цели под защитным щитом ForceField (не тратит патроны на неуязвимых при спавне).", "Ignore targets protected by a ForceField shield so triggerbot does not waste ammo on spawn-protected players."},
- ["Weapon preset"] = {"Быстрый профиль параметров триггербота под тип оружия: Sniper (голова, пауза), Rifle (очереди Burst), Shotgun (ближняя дистанция), Pistol (быстрый Tap) или Custom.", "Quick triggerbot profile per weapon class: Sniper (head + cooldown), Rifle (Burst), Shotgun (close range), Pistol (fast Tap), or Custom."},
- ["Fire circle slot"] = {"Переключение между 3 сохранёнными позициями и размерами круга выстрела (удобно для разных игр или оружия).", "Switch between 3 saved fire-circle position and size slots for different games or weapons."},
- ["Burst shots"] = {"Сколько выстрелов делать в одной очереди в режиме Trigger mode = Burst (2…6).", "Number of rounds fired per burst when Trigger mode is set to Burst (2–6)."},
- ["Burst gap (ms)"] = {"Пауза в миллисекундах между выстрелами внутри одной очереди Burst.", "Pause in milliseconds between consecutive shots inside a single Burst."},
- ["Post-shot cooldown (ms)"] = {"Пауза после выстрела (Tap) или после завершённой очереди (Burst) — удобно для снайперок и дробовиков.", "Cooldown after a Tap shot or completed Burst — ideal for snipers and shotguns."},
- ["Humanize jitter (±ms)"] = {"Случайный разброс задержки и удержания (±мс), чтобы клики шли в естественном ритме вместо ровного таймера.", "Random timing variation (±ms) on trigger delay and fire hold for a natural, non-robotic rhythm."},
- ["Trigger hitbox"] = {"Фильтр зон попадания для триггербота: Any — любая часть тела, Head — только голова, HeadTorso — голова и торс.", "Body-part filter for triggerbot: Any hits any part, Head fires on head only, HeadTorso fires on head and torso."},
- ["Trigger max dist (st)"] = {"Своя максимальная дистанция срабатывания триггербота в студах (0 = брать Max distance из Aim).", "Independent maximum triggerbot range in studs (0 uses Aim Max distance)."},
- ["Only while Aim locked"] = {"Стрелять только когда Aim Assist активно держит цель — убирает случайные выстрелы при обзоре.", "Fire only when Aim Assist currently has a target locked, preventing stray shots while looking around."},
- ["Only on Target Lock"] = {"Стрелять только по цели, зафиксированной через Target Lock, не отвлекаясь на пробегающих мимо игроков.", "Fire only at the Target Lock model, ignoring other players crossing your crosshair."},
- ["Only while ADS"] = {"Стрелять только во время прицеливания (зажата ПКМ или зум камеры ниже обычного FOV).", "Fire only while aiming down sights (holding RMB or zoomed camera FOV)."},
- ["Lead prediction check"] = {"Проверять в допуске не только текущую позицию части тела, но и точку с учётом скорости цели (упреждение).", "Also test the velocity-predicted lead point in screen tolerance for fast-moving targets."},
- ["Pause on reload"] = {"Автоматически ставит триггербот на паузу, если экипированный Tool перезаряжается или у него 0 патронов.", "Automatically pauses triggerbot when the equipped Tool reports reloading or zero ammo."},
- ["Hold-to-trigger"] = {"Триггербот стреляет только пока ты удерживаешь клавишу Hold trigger key (или плавающую кнопку HOLD TB на экране телефона).", "Triggerbot fires only while holding the Hold trigger key (or the on-screen mobile HOLD TB button)."},
- ["Hold trigger key"] = {"Клавиша или кнопка мыши для режима Hold-to-trigger (E, Q, F, LeftAlt, LeftShift, MouseButton2).", "Keyboard or mouse button used to activate Hold-to-trigger (E, Q, F, LeftAlt, LeftShift, MouseButton2)."},
- ["Circle follows crosshair"] = {"Привязывает координаты круга выстрела прямо к точке прицела (удобно для FPS на ПК без отдельной кнопки огня).", "Links the fire circle position directly to your aim/crosshair point (useful for desktop FPS click-to-shoot)."},
- ["Fire hit flash"] = {"Короткая яркая вспышка и пульсация круга при каждом выстреле + отображение выстрелов/сек (SPS) в статусе.", "Brief bright ring flash on each trigger shot plus live shots-per-second (SPS) readout in status."},
- ["Trigger display mode"] = {"Режим отображения круга триггербота (IRTERCore): TopOverlay — поверх всех меню (максимальный DisplayOrder), InGameUI — внутри HUD игры с управляемым DisplayOrder, InWorld3D — в 3D-пространстве Workspace (перекрывается стенами).", "Triggerbot fire circle display mode (IRTERCore): TopOverlay renders above all menus (max DisplayOrder), InGameUI renders inside game HUD with controllable DisplayOrder, InWorld3D renders in 3D Workspace occluded by walls."},
- ["Trigger UI order"] = {"Порядок слоя DisplayOrder для круга триггербота в режиме InGameUI (-100…200): отрицательные значения — под кнопками игры, положительные — над ними.", "DisplayOrder layer for the triggerbot circle in InGameUI mode (-100 to 200): negative values sit under game buttons, positive values above them."},
- ["Trigger 3D anchor"] = {"К чему привязывается 3D-круг триггербота в режиме InWorld3D: Character — к персонажу, Camera — перед камерой по направлению круга, WorldPoint — к зафиксированной точке в мире.", "Where the 3D triggerbot circle anchors in InWorld3D mode: Character follows your character, Camera sits in front of the camera, WorldPoint stays pinned at a world position."},
- ["Trigger 3D dist (st)"] = {"Дистанция до 3D-круга триггербота перед камерой в студах (режим InWorld3D).", "Distance to the 3D triggerbot circle in front of the camera in studs (InWorld3D mode)."},
- ["Trigger 3D scale"] = {"Масштаб 3D-круга триггербота в пространстве Workspace (0.2×…3.0×).", "Scale multiplier of the 3D triggerbot circle in Workspace (0.2x–3.0x)."},
  ["Keybinds menu"] = {"Показывает компактную перетаскиваемую панель поверх игры: можно добавлять и убирать любые функции и включать их одним нажатием прямо на панели.", "Shows a compact draggable floating panel on screen: add or remove any features and tap them to toggle on or off."},
  ["Keybinds scale"] = {"Общий масштаб плавающей панели KEYBINDS вместе со шрифтом и кнопками (65…160%).", "Overall scale of the floating KEYBINDS panel including text and buttons (65–160%)."},
  ["Keybinds width (px)"] = {"Ширина плавающей панели KEYBINDS в пикселях (130…340 px). Также меняется перетаскиванием правого нижнего угла панели.", "Width of the floating KEYBINDS panel in pixels (130–340 px). Can also be adjusted by dragging the panel's bottom-right corner."},
@@ -3926,7 +3654,7 @@ helpUI.info = {
  ["Size by dist"] = {"Меняет размер меток в зависимости от расстояния.", "Changes label size with distance."},
  ["Animations"] = {"Включает анимации интерфейса.", "Enables interface animations."},
  ["FPS / ping"] = {"Показывает частоту кадров и задержку в боковой панели.", "Shows frame rate and ping in the sidebar."},
- ["FPS unlock"] = {"Снимает лимит кадров клиента: пробует сеттер частоты (executesetfpscap / setfpscap), FFlag планировщика и настройки игры. Если окружение не даёт ни одного способа, в меню будет «нет доступа» — останется лимит 60. Дальше всё упирается только в частоту экрана.", "Lifts the client frame limit: tries the fps setter (executesetfpscap / setfpscap), the scheduler FFlag and the game settings. When none of them is exposed the menu says no access and the 60 fps limit stays; beyond that only the screen refresh rate matters."},
+ ["FPS cap"] = {"Применяет выбранный ограничитель через доступный executor-сеттер (30–60 FPS). Без сеттера настройка не применяется; если API чтения лимита нет, результат помечается как неподтверждённый. Фактическая частота также зависит от устройства, игры и частоты экрана.", "Applies the selected cap through an available executor setter (30–60 FPS). Without a setter, no change is applied; without a getter, the result is marked unverified. Actual frame rate also depends on the device, game, and display refresh rate."},
  ["Menu Scale (zoom)"] = {"Масштабирует главное окно с учётом размера экрана.", "Scales the main window while fitting it to the screen."},
  ["Text size (labels)"] = {"Размер подписей настроек и заголовков разделов: крупнее — легче читать на телефоне.", "Size of setting labels and section titles: bigger is easier to read on a phone."},
  ["Row spacing (list density)"] = {"Плотность списков: Compact — больше настроек на экране, Normal — как обычно, Airy — просторнее и удобнее для пальца.", "List density: Compact fits more settings on screen, Airy is roomier and easier to tap."},
@@ -4215,1802 +3943,7 @@ local function makePicker(parent, order, getC, onEdit, extra)
 	return card, refresh
 end
 
--- ===== v4.7.31-36 Triggerbot (круг выстрела на экране — максимальная стабильность) =====
--- Вынесен в таблицу TB, чтобы не тратить локальные переменные внутри buildAim (там лимит 200).
 local IRTERCore
-TB = {
-	moving = false, pressing = false, seenAt = nil, lostAt = nil,
-	pressedAt = 0, releasedAt = 0, lastHitAt = 0, lastStatusT = 0, lastSurfT = 0,
-	pressedPos = nil, heldBtn = nil, heldGuiMode = nil, heldInput = nil, activeChannel = nil, mouseSub = nil, hybridSub = nil, uiComboSub = nil,
-	touchOnWorld = false, touchDownPos = nil,
-	lastTarget = nil, locked = false, shots = 0, lastMode = "idle", lastSurface = "—", warned = false,
-	vimTried = false, vim = nil, conns = {}, rayParams = nil,
-	detectNextAt = 0, detectCached = nil,
-	-- v4.7.43 Triggerbot Pro runtime state
-	burstLeft = 0, burstNextAt = 0, cooldownUntil = 0,
-	curDelay = 0.04, curHold = 0.08, flashUntil = 0, shotTimes = {},
-	baseFov = 70, holdDown = false, pausedReason = nil,
-	holdBtn = nil, holdStroke = nil, holdLbl = nil, holdDragMove = nil, holdDragEnd = nil,
-	GRACE_HOLD = 0, GRACE_DELAY = 0.02, TOUCH_ID = 9,
-	BODY_PARTS = {
-		"Head", "UpperTorso", "LowerTorso", "Torso", "HumanoidRootPart",
-		"Chest", "Body", "Hitbox", "Core", "Root", "RootPart", "Pelvis", "Spine",
-		"Skull", "HeadHitbox", "Hull", "Chassis", "Turret", "Cockpit", "Main",
-	},
-	HOLD_KEYS = {"E", "Q", "F", "LeftAlt", "LeftShift", "MouseButton2"},
-	HITBOX_MODES = {"Any", "Head", "HeadTorso"},
-	PRESET_ORDER = {"Custom", "Sniper", "Rifle", "Shotgun", "Pistol"},
-	PRESETS = {
-		Sniper = {TbMode = "Tap", TbHitbox = "Head", TbDelay = 0.02, TbHold = 0.06, TbCooldown = 0.45, TbRadius = 8, TbMaxDist = 0, TbJitter = 0.01, TbLeadCheck = true},
-		Rifle = {TbMode = "Burst", TbBurstCount = 3, TbBurstGap = 0.05, TbHitbox = "HeadTorso", TbDelay = 0.03, TbHold = 0.06, TbCooldown = 0.14, TbRadius = 14, TbMaxDist = 0, TbJitter = 0.015, TbLeadCheck = false},
-		Shotgun = {TbMode = "Tap", TbHitbox = "Any", TbDelay = 0.01, TbHold = 0.07, TbCooldown = 0.35, TbRadius = 24, TbMaxDist = 65, TbJitter = 0.01, TbLeadCheck = false},
-		Pistol = {TbMode = "Tap", TbHitbox = "HeadTorso", TbDelay = 0.02, TbHold = 0.05, TbCooldown = 0.09, TbRadius = 14, TbMaxDist = 180, TbJitter = 0.015, TbLeadCheck = false},
-	},
-	SNAP_WORDS = {"fire", "shoot", "attack", "trigger", "gun", "shot", "weapon", "action", "primary", "bullet", "огонь", "выстрел", "стрел"},
-	SNAP_EXCLUDE = {"reload", "jump", "crouch", "prone", "scope", "aim", "ads", "knife", "melee", "grenade", "flash", "smoke", "bomb", "defuse", "drop", "shop", "buy", "chat", "menu", "close", "exit", "back", "settings", "inspect", "emote", "sprint", "run", "walk", "swap", "switch", "equip", "scoreboard", "map"},
-}
-GLB.TB = TB
-
-function TB.getVim()
-	if not TB.vimTried then
-		TB.vimTried = true
-		local ok, svc = pcall(function() return game:GetService("VirtualInputManager") end)
-		if ok then TB.vim = svc end
-	end
-	return TB.vim
-end
-
--- Проверяем полную цепочку видимости до ScreenGui: иначе можно нажать скрытую кнопку меню под кругом
-function TB.isGuiVisible(obj)
-	local cur = obj
-	while cur do
-		if cur:IsA("GuiObject") then
-			if not cur.Visible then return false end
-		elseif cur:IsA("ScreenGui") then
-			return cur.Enabled == true
-		end
-		cur = cur.Parent
-	end
-	return false
-end
-
--- Точный экранный центр визуального круга триггербота (учитывает реальный AbsolutePosition/AbsoluteSize)
-function TB.getPadCenter()
-	local ctx = TB.ctx
-	if AIMCFG.TbFollowAim and not TB.moving and ctx and ctx.SP and ctx.SP.aim then
-		return math.floor(ctx.SP.aim.X + 0.5), math.floor(ctx.SP.aim.Y + 0.5)
-	end
-	local pad = TB.pad
-	if pad and pad.Parent and pad.Visible then
-		local sz = pad.AbsoluteSize
-		if sz and sz.X >= 2 and sz.Y >= 2 then
-			local pos = pad.AbsolutePosition
-			if pos then
-				return math.floor(pos.X + sz.X * 0.5 + 0.5), math.floor(pos.Y + sz.Y * 0.5 + 0.5)
-			end
-		end
-	end
-	local parentGui = (pad and pad.Parent and pad.Parent:IsA("ScreenGui")) and pad.Parent or nil
-	local vp = (parentGui and parentGui.AbsoluteSize and parentGui.AbsoluteSize.X >= 2 and parentGui.AbsoluteSize)
-		or (ctx and ctx.SP and ctx.SP.vp)
-		or V2(1280, 720)
-	return math.floor(vp.X * AIMCFG.TbPadX + 0.5), math.floor(vp.Y * AIMCFG.TbPadY + 0.5)
-end
-
-function TB._hasConn(sig)
-	if type(getconnections) ~= "function" or not sig then return nil end
-	local okC, list = pcall(getconnections, sig)
-	if okC and type(list) == "table" then return #list > 0 end
-	return nil
-end
-
--- Надёжный вызов RBXScriptSignal: пробуем напрямую каждый живой conn через getconnections (Fire / Function),
--- а при отсутствии/неудаче — через firesignal. Работает даже на экзекьюторах, где firesignal багует!
-function TB._fireSig(sig, ...)
-	if not sig then return false end
-	local fired = false
-	if type(getconnections) == "function" then
-		local okC, list = pcall(getconnections, sig)
-		if okC and type(list) == "table" and #list > 0 then
-			for _, conn in ipairs(list) do
-				local okF = false
-				if type(conn) == "table" or type(conn) == "userdata" then
-					local okM, fireM = pcall(function() return conn.Fire end)
-					if okM and type(fireM) == "function" then
-						okF = pcall(fireM, conn, ...)
-					else
-						local okFn, fn = pcall(function() return conn.Function end)
-						if okFn and type(fn) == "function" then
-							okF = pcall(fn, ...)
-						end
-					end
-				end
-				if okF then fired = true end
-			end
-			if fired then return true end
-		end
-	end
-	if type(firesignal) == "function" then
-		if pcall(firesignal, sig, ...) then return true end
-	end
-	return false
-end
-
--- Уведомляет глобальные UIS.InputEnded / UIS.TouchEnded строго для НАШЕГО синтетического InputObject:
--- мобильные FPS (Bloxstrike / Strike Force / ACS) часто стартуют огонь по btn.InputBegan, а останавливают по UIS.InputEnded!
--- Поскольку это наш синтетический объект, реальные физические пальцы игрока/камеры не затрагиваются.
-function TB._notifyGlobalEnd(inp, fireTouch)
-	if not inp then return end
-	local okE, sigE = pcall(function() return UIS.InputEnded end)
-	if okE and sigE then
-		TB._fireSig(sigE, inp, false)
-	end
-	if fireTouch and UIS.TouchEnabled then
-		local okT, sigT = pcall(function() return UIS.TouchEnded end)
-		if okT and sigT then
-			TB._fireSig(sigT, inp, false)
-		end
-	end
-end
-
--- Одноразовые тап/клик сигналы (вызываются ТОЛЬКО на down, когда у кнопки нет MouseButton1Down и InputBegan;
--- НИКОГДА не вызываются при отпускании release, чтобы не было лишнего выстрела после смерти цели!)
-function TB._fireTapOnce(obj, fx, fy)
-	if not (obj and obj:IsA("GuiObject")) then return false end
-	local fired = false
-	local okT, tapSig = pcall(function() return obj.TouchTap end)
-	if okT and tapSig and TB._hasConn(tapSig) == true then
-		if TB._fireSig(tapSig, {V2(fx or 0, fy or 0)}, 1) then fired = true end
-	end
-	if not fired and obj:IsA("GuiButton") then
-		local okA, actSig = pcall(function() return obj.Activated end)
-		if okA and actSig and TB._hasConn(actSig) == true then
-			if TB._fireSig(actSig, TB._makeInput(Enum.UserInputState.End, fx, fy), 0) then fired = true end
-		end
-		if not fired then
-			local okC, clkSig = pcall(function() return obj.MouseButton1Click end)
-			if okC and clkSig and TB._hasConn(clkSig) == true then
-				if TB._fireSig(clkSig) then fired = true end
-			end
-		end
-	end
-	return fired
-end
-
-function TB._isVisibleGraphic(obj)
-	if not (obj and obj:IsA("GuiObject")) then return false end
-	if obj.BackgroundTransparency ~= nil and obj.BackgroundTransparency < 0.96 then return true end
-	if obj:IsA("ImageLabel") or obj:IsA("ImageButton") then
-		local okI, img, tr = pcall(function() return obj.Image, obj.ImageTransparency end)
-		if okI and type(img) == "string" and img ~= "" and (tr or 0) < 0.96 then return true end
-	end
-	if obj:IsA("TextLabel") or obj:IsA("TextButton") then
-		local okT, txt = pcall(function() return obj.Text end)
-		if okT and type(txt) == "string" and txt ~= "" then return true end
-	end
-	if obj:FindFirstChildOfClass("UIStroke") ~= nil then return true end
-	return false
-end
-
-function TB._makeInput(stateEnum, cx, cy)
-	local listeners = {}
-	local inp
-	inp = {
-		UserInputType = UIS.TouchEnabled and Enum.UserInputType.Touch or Enum.UserInputType.MouseButton1,
-		UserInputState = stateEnum,
-		KeyCode = Enum.KeyCode.None,
-		Position = Vector3.new(cx or 0, cy or 0, 0),
-		Delta = Vector3.new(0, 0, 0),
-		IsA = function(_, cls) return cls == "InputObject" or cls == "Instance" end,
-		GetPropertyChangedSignal = function(_, prop)
-			listeners[prop] = listeners[prop] or {}
-			return {
-				Connect = function(_, fn)
-					local rec = {fn = fn, alive = true}
-					table.insert(listeners[prop], rec)
-					return {Disconnect = function() rec.alive = false end}
-				end,
-				Once = function(_, fn)
-					local rec = {fn = fn, alive = true, once = true}
-					table.insert(listeners[prop], rec)
-					return {Disconnect = function() rec.alive = false end}
-				end,
-			}
-		end,
-		_setState = function(st)
-			inp.UserInputState = st
-			local list = listeners.UserInputState
-			if list then
-				for _, rec in ipairs(list) do
-					if rec.alive then
-						if rec.once then rec.alive = false end
-						pcall(rec.fn)
-					end
-				end
-			end
-		end,
-	}
-	return inp
-end
-
-function TB._isFireLike(obj)
-	if not obj then return false end
-	local hay = string.lower(tostring(obj.Name or ""))
-	local okT, txt = pcall(function() return obj.Text end)
-	if okT and type(txt) == "string" and txt ~= "" then hay ..= " " .. string.lower(txt) end
-	if obj.Parent then hay ..= " " .. string.lower(tostring(obj.Parent.Name or "")) end
-	for _, ex in ipairs(TB.SNAP_EXCLUDE) do
-		if string.find(hay, ex, 1, true) then return false end
-	end
-	for _, kw in ipairs(TB.SNAP_WORDS) do
-		if string.find(hay, kw, 1, true) then return true end
-	end
-	return false
-end
-
-function TB.getViewport()
-	local cam = Workspace.CurrentCamera
-	local camVp = cam and cam.ViewportSize
-	if camVp and camVp.X > 1 and camVp.Y > 1 then return camVp end
-	local spVp = TB.ctx and TB.ctx.SP and TB.ctx.SP.vp
-	if spVp and spVp.X > 1 and spVp.Y > 1 then return spVp end
-	return V2(1280, 720)
-end
-
--- Точная калибровка реального сдвига AbsolutePosition для ScreenGui с IgnoreGuiInset = false.
--- На части телефонов/экзекьюторов AbsolutePosition УЖЕ включает GuiInset (36–58 px),
--- и слепое прибавление ix/iy уводит VirtualInputManager:SendTouchEvent мимо кнопки стрельбы!
-function TB.getInsetDelta(ix, iy)
-	local dx, dy = ix or 0, iy or 0
-	if dx == 0 and dy == 0 then return 0, 0 end
-	local pg = LP:FindFirstChildOfClass("PlayerGui")
-	local probeSg = pg and pg:FindFirstChild("EnkaisyProbe")
-	local probeFr = probeSg and probeSg:FindFirstChildOfClass("Frame")
-	if probeFr and probeFr.AbsolutePosition then
-		local p = probeFr.AbsolutePosition
-		dx = math.clamp(dx - p.X, 0, math.max(0, dx))
-		dy = math.clamp(dy - p.Y, 0, math.max(0, dy))
-	end
-	return dx, dy
-end
-
--- Переводит координаты найденного GuiObject в сырые координаты окна (для VirtualInputManager),
--- учитывая откалиброванный IgnoreGuiInset родительского ScreenGui.
--- Если центр круга (cx, cy) УЖЕ лежит внутри кнопки — жмём ровно в точку круга, не уводя тап в сторону!
-function TB.toRawPoint(obj, cx, cy, ix, iy)
-	if not (obj and obj:IsA("GuiObject")) then return cx, cy end
-	local pos, sz = obj.AbsolutePosition, obj.AbsoluteSize
-	if not (pos and sz and sz.X >= 2 and sz.Y >= 2) then return cx, cy end
-	local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
-	local dx, dy = TB.getInsetDelta(ix, iy)
-	local addX = (sg and not sg.IgnoreGuiInset) and dx or 0
-	local addY = (sg and not sg.IgnoreGuiInset) and dy or 0
-	local left, top = pos.X + addX, pos.Y + addY
-	local right, bottom = left + sz.X, top + sz.Y
-	local padX = math.min(4, sz.X * 0.25)
-	local padY = math.min(4, sz.Y * 0.25)
-	if cx and cy and cx >= left + padX and cx <= right - padX and cy >= top + padY and cy <= bottom - padY then
-		return math.floor(cx + 0.5), math.floor(cy + 0.5)
-	end
-	local vp = TB.getViewport()
-	local isLarge = vp.X > 1 and vp.Y > 1 and (sz.X >= vp.X * 0.45 or sz.Y >= vp.Y * 0.45)
-	local rx, ry
-	if isLarge then
-		rx = math.floor(math.clamp(cx, left + padX, right - padX) + 0.5)
-		ry = math.floor(math.clamp(cy, top + padY, bottom - padY) + 0.5)
-	else
-		rx = math.floor(left + sz.X * 0.5 + 0.5)
-		ry = math.floor(top + sz.Y * 0.5 + 0.5)
-	end
-	-- Защита от бокового выреза (DeviceSafeInsets) на Android/iOS: если расчётная точка уехала далеко от
-	-- визуального центра круга (куда игрок сам навёл круг на кнопку), бьём ровно в визуальный центр круга!
-	if cx and cy then
-		local maxShift = math.max(28, math.floor((tonumber(AIMCFG.TbPadSize) or 76) * 0.65))
-		if math.abs(rx - cx) > maxShift or math.abs(ry - cy) > maxShift then
-			return math.floor(cx + 0.5), math.floor(cy + 0.5)
-		end
-	end
-	return rx, ry
-end
-
-function TB.findButtonAt(cx, cy)
-	local pg = LP:FindFirstChildOfClass("PlayerGui")
-	local cg = nil
-	pcall(function() cg = game:GetService("CoreGui") end)
-	if not pg and not cg then return nil end
-	local okI, inset = pcall(function() return game:GetService("GuiService"):GetGuiInset() end)
-	local ix = (okI and typeof(inset) == "Vector2") and inset.X or 0
-	local iy = (okI and typeof(inset) == "Vector2") and inset.Y or 0
-	local dx, dy = TB.getInsetDelta(ix, iy)
-	local vp = TB.getViewport()
-	local d = math.clamp(tonumber(AIMCFG.TbPadSize) or 76, 24, 220)
-	local r1 = math.max(4, math.floor(d * 0.20 + 0.5))
-	local r2 = math.max(6, math.floor(d * 0.34 + 0.5))
-	local r3 = math.max(8, math.floor(d * 0.46 + 0.5))
-	local function isOwn(obj)
-		local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
-		if not sg then return false end
-		local ownIrter = IRTERCore and (sg == IRTERCore.topGui or sg == IRTERCore.inGameGui or sg == IRTERCore.tbTopGui or sg == IRTERCore.tbInGameGui)
-		return sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or (KB and sg == KB.gui) or ownIrter or sg.Name == "EnkaisyProbe"
-	end
-	local function hasInputListener(obj)
-		local okS, sig = pcall(function() return obj.InputBegan end)
-		return okS and TB._hasConn(sig) == true
-	end
-	local function pointInObj(obj, px, py, pad)
-		local pos, sz = obj.AbsolutePosition, obj.AbsoluteSize
-		if not (pos and sz and sz.X >= 2 and sz.Y >= 2) then return false end
-		local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
-		local ax = (sg and not sg.IgnoreGuiInset) and dx or 0
-		local ay = (sg and not sg.IgnoreGuiInset) and dy or 0
-		local m = pad or 0
-		return px >= (pos.X + ax - m) and px <= (pos.X + ax + sz.X + m)
-			and py >= (pos.Y + ay - m) and py <= (pos.Y + ay + sz.Y + m)
-	end
-	-- 13 точек по всей площади круга: центр, внутренний крест, диагонали и внешний край
-	local pts = {
-		{0, 0},
-		{r1, 0}, {-r1, 0}, {0, r1}, {0, -r1},
-		{r2, r2}, {-r2, r2}, {r2, -r2}, {-r2, -r2},
-		{r3, 0}, {-r3, 0}, {0, r3}, {0, -r3},
-	}
-	-- Проверяем оба пространства координат: с вычетом GuiInset (стандарт PlayerGui) и без него (IgnoreGuiInset / мобильные оверлеи)
-	local bases = (ix ~= 0 or iy ~= 0) and {{cx - ix, cy - iy}, {cx, cy}} or {{cx, cy}}
-	local roots = {}
-	if pg then table.insert(roots, pg) end
-	if cg then table.insert(roots, cg) end
-	local bestBtn, bestBtnX, bestBtnY, bestBtnScore = nil, nil, nil, -1e9
-	local panelObj, panelX, panelY, bestPanelScore = nil, nil, nil, -1e9
-	local zoneObj, zoneX, zoneY = nil, nil, nil
-	local function considerBtn(btn, ox, oy)
-		local sz = btn.AbsoluteSize
-		if not (sz and sz.X >= 6 and sz.Y >= 6) then return end
-		local fullScreen = vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
-		local rx, ry = TB.toRawPoint(btn, cx + ox, cy + oy, ix, iy)
-		if fullScreen then
-			if not zoneObj then zoneObj, zoneX, zoneY = btn, rx, ry end
-			return
-		end
-		local sc = 100
-		if ox == 0 and oy == 0 then sc += 25 end
-		if pointInObj(btn, cx, cy, 2) then sc += 20 end
-		if sz.X <= 220 and sz.Y <= 220 then sc += 25 end
-		if vp.X > 1 and vp.Y > 1 and (sz.X >= vp.X * 0.40 or sz.Y >= vp.Y * 0.40) then sc -= 40 end
-		if TB._isFireLike(btn) then sc += 35 end
-		if TB._hasConn(btn.MouseButton1Down) == true or hasInputListener(btn) then sc += 15 end
-		if sc > bestBtnScore then
-			bestBtn, bestBtnX, bestBtnY, bestBtnScore = btn, rx, ry, sc
-		end
-	end
-	local function considerPanel(obj, ox, oy)
-		local sz = obj.AbsoluteSize
-		if not (sz and sz.X >= 8 and sz.Y >= 8) then return end
-		local fullScreen = vp.X > 1 and vp.Y > 1 and sz.X >= vp.X * 0.78 and sz.Y >= vp.Y * 0.78
-		local fireLike = TB._isFireLike(obj)
-		local hasLst = hasInputListener(obj)
-		local compactHud = not fullScreen and sz.X >= 22 and sz.Y >= 22 and sz.X <= 220 and sz.Y <= 220
-			and pointInObj(obj, cx, cy, 4) and TB._isVisibleGraphic(obj)
-		local interactive = hasLst or obj.Active == true or fireLike or compactHud
-		if not interactive then return end
-		local rx, ry = TB.toRawPoint(obj, cx + ox, cy + oy, ix, iy)
-		if fullScreen then
-			if not zoneObj then zoneObj, zoneX, zoneY = obj, rx, ry end
-			return
-		end
-		local sc = (hasLst or obj.Active == true or fireLike) and 50 or 25
-		if ox == 0 and oy == 0 then sc += 20 end
-		if pointInObj(obj, cx, cy, 2) then sc += 15 end
-		if sz.X <= 220 and sz.Y <= 220 then sc += 25 end
-		if vp.X > 1 and vp.Y > 1 and (sz.X >= vp.X * 0.40 or sz.Y >= vp.Y * 0.40) then sc -= 30 end
-		if hasLst then sc += 20 end
-		if fireLike then sc += 35 end
-		if sc > bestPanelScore then
-			panelObj, panelX, panelY, bestPanelScore = obj, rx, ry, sc
-		end
-	end
-	for _, rootGui in ipairs(roots) do
-		for _, base in ipairs(bases) do
-			for _, off in ipairs(pts) do
-				local qx, qy = base[1] + off[1], base[2] + off[2]
-				local ok, list = pcall(function() return rootGui:GetGuiObjectsAtPosition(qx, qy) end)
-				if ok and type(list) == "table" then
-					for _, obj in list do
-						if obj:IsA("GuiObject") and TB.isGuiVisible(obj) and not isOwn(obj) then
-							local btn = obj:IsA("GuiButton") and obj or obj:FindFirstAncestorWhichIsA("GuiButton")
-							if not btn then
-								local childBtn = obj:FindFirstChildWhichIsA("GuiButton")
-								if not childBtn then
-									local deepBtn = obj:FindFirstChildWhichIsA("GuiButton", true)
-									if deepBtn and pointInObj(deepBtn, cx, cy, r2) then childBtn = deepBtn end
-								end
-								if childBtn and TB.isGuiVisible(childBtn) and not isOwn(childBtn) then btn = childBtn end
-							end
-							if btn and TB.isGuiVisible(btn) and not isOwn(btn) then
-								considerBtn(btn, off[1], off[2])
-							else
-								-- Поддержка сенсорных Frame / ImageLabel / TextLabel / CanvasGroup / ViewportFrame панелей
-								-- и кастомных UIS.TouchStarted-кнопок огня (Bloxstrike / Strike Force)
-								considerPanel(obj, off[1], off[2])
-							end
-						end
-					end
-				end
-			end
-		end
-	end
-	-- Геометрический fallback: если GetGuiObjectsAtPosition промахнулся из-за нестандартных ScreenInsets / выреза экрана
-	-- (Bloxstrike / Strike Force / ContextActionGui на Android/iOS), проверяем реальные экранные границы кнопок!
-	if not bestBtn and not panelObj and pg then
-		for _, obj in ipairs(pg:GetDescendants()) do
-			if obj:IsA("GuiObject") and TB.isGuiVisible(obj) and not isOwn(obj) and pointInObj(obj, cx, cy, r2) then
-				if obj:IsA("GuiButton") then
-					considerBtn(obj, 0, 0)
-				else
-					considerPanel(obj, 0, 0)
-				end
-			end
-		end
-	end
-	if bestBtn then
-		local btn, rx, ry = bestBtn, bestBtnX, bestBtnY
-		return btn, rx, ry, "btn"
-	end
-	if panelObj then return panelObj, panelX, panelY, "panel" end
-	if zoneObj then return zoneObj, zoneX, zoneY, "zone" end
-	return nil
-end
-
-function TB.sendGui(down, cx, cy, forAuto)
-	local hasSignalApi = (type(firesignal) == "function") or (type(getconnections) == "function")
-	if not hasSignalApi then return false end
-	local btn, hx, hy
-	if down then
-		btn, hx, hy = TB.findButtonAt(cx, cy)
-	else
-		btn = (TB.heldBtn and TB.heldBtn.Parent) and TB.heldBtn or TB.findButtonAt(cx, cy)
-	end
-	if not btn then
-		if not down then TB.heldBtn, TB.heldGuiMode, TB.heldInput = nil, nil, nil end
-		return false
-	end
-	local fx, fy = hx or cx, hy or cy
-	if down then
-		local isBtn = btn:IsA("GuiButton")
-		local hasGC = type(getconnections) == "function"
-		if hasGC then
-			local m1Down = isBtn and (TB._hasConn(btn.MouseButton1Down) == true) or false
-			local inpBegan = false
-			do
-				local okS, sig = pcall(function() return btn.InputBegan end)
-				if okS and TB._hasConn(sig) == true then inpBegan = true end
-			end
-			-- Если кнопка слушает только Click/Activated или глобальный Touch — возвращаем false,
-			-- чтобы Auto передал нативное касание/клик через VirtualInputManager (он срабатывает на всех поверхностях).
-			if not (m1Down or inpBegan) then
-				return false
-			end
-			local fired = false
-			local mode = {m1 = false, inp = false}
-			if m1Down then
-				if TB._fireSig(btn.MouseButton1Down, fx, fy) then fired, mode.m1 = true, true end
-			end
-			if inpBegan then
-				local okS, sig = pcall(function() return btn.InputBegan end)
-				if okS and sig then
-					local fakeInp = TB._makeInput(Enum.UserInputState.Begin, fx, fy)
-					if TB._fireSig(sig, fakeInp) then
-						fired, mode.inp = true, true
-						TB.heldInput = fakeInp
-					end
-				end
-			end
-			if fired then
-				TB.heldBtn = btn
-				TB.heldGuiMode = mode
-				return true
-			end
-			return false
-		else
-			-- Без getconnections в режиме Auto отдаём приоритет VirtualInputManager (он нажимает любые UI/3D поверхности),
-			-- а в ручном режиме Gui (или при отсутствии VIM) пробуем firesignal напрямую.
-			if forAuto and TB.getVim() ~= nil then
-				return false
-			end
-			if isBtn then
-				TB.heldBtn = btn
-				TB.heldGuiMode = {m1 = true, inp = false}
-				local ok = TB._fireSig(btn.MouseButton1Down, fx, fy)
-				if not ok then TB.heldBtn, TB.heldGuiMode = nil, nil end
-				return ok
-			else
-				local okS, sig = pcall(function() return btn.InputBegan end)
-				if okS and sig then
-					local fakeInp = TB._makeInput(Enum.UserInputState.Begin, fx, fy)
-					TB.heldBtn = btn
-					TB.heldGuiMode = {m1 = false, inp = true}
-					TB.heldInput = fakeInp
-					local ok = TB._fireSig(sig, fakeInp)
-					if not ok then TB.heldBtn, TB.heldGuiMode, TB.heldInput = nil, nil, nil end
-					return ok
-				end
-				return false
-			end
-		end
-	else
-		-- При отпускании шлём ТОЛЬКО парный сигнал завершения (MouseButton1Up / InputEnded + UserInputState.End):
-		-- лишний клик вызывает дополнительный выстрел уже после смерти цели.
-		local mode = TB.heldGuiMode
-		local prevInp = TB.heldInput
-		TB.heldBtn, TB.heldGuiMode, TB.heldInput = nil, nil, nil
-		if prevInp and prevInp._setState then
-			pcall(prevInp._setState, Enum.UserInputState.End)
-		end
-		if mode then
-			local okAny = false
-			if mode.m1 then
-				if TB._fireSig(btn.MouseButton1Up, fx, fy) then okAny = true end
-			end
-			if mode.inp then
-				local endInp = prevInp or TB._makeInput(Enum.UserInputState.End, fx, fy)
-				local okS, sig = pcall(function() return btn.InputEnded end)
-				if okS and sig then
-					if TB._fireSig(sig, endInp) then okAny = true end
-				end
-				TB._notifyGlobalEnd(endInp, true)
-			end
-			return okAny
-		end
-		if btn:IsA("GuiButton") then
-			return TB._fireSig(btn.MouseButton1Up, fx, fy)
-		else
-			local endInp = prevInp or TB._makeInput(Enum.UserInputState.End, fx, fy)
-			local okS, sig = pcall(function() return btn.InputEnded end)
-			local okE = (okS and sig) and TB._fireSig(sig, endInp) or false
-			TB._notifyGlobalEnd(endInp, true)
-			return okE
-		end
-	end
-end
-
-function TB.sendTouch(down, cx, cy)
-	local v = TB.getVim()
-	if not v then return false end
-	local tx, ty
-	if down then
-		tx = math.floor((cx or 0) + 0.5)
-		ty = math.floor((cy or 0) + 0.5)
-		TB.touchDownPos = V2(tx, ty)
-	else
-		local p = TB.touchDownPos
-		TB.touchDownPos = nil
-		tx = p and p.X or math.floor((cx or 0) + 0.5)
-		ty = p and p.Y or math.floor((cy or 0) + 0.5)
-	end
-	local ok = pcall(function() v:SendTouchEvent(TB.TOUCH_ID, down and 0 or 2, tx, ty) end)
-	if not ok and down then TB.touchDownPos = nil end
-	return ok
-end
-
-function TB.sendMouse(down, cx, cy)
-	if not down and TB.mouseSub == "m1" then
-		TB.mouseSub = nil
-		if type(mouse1release) == "function" then
-			local ok = pcall(mouse1release)
-			return ok
-		end
-		return false
-	end
-	local v = TB.getVim()
-	if v then
-		-- На телефонах (TouchEnabled) SendMouseMoveEvent переключает ввод в режим мыши и ломает вращение камеры пальцем!
-		if not UIS.TouchEnabled then
-			pcall(function() v:SendMouseMoveEvent(cx, cy, game) end)
-		end
-		local ok = pcall(function() v:SendMouseButtonEvent(cx, cy, 0, down, game, 0) end)
-		if ok then
-			TB.mouseSub = down and "vim" or nil
-			return true
-		end
-	end
-	if down and type(mouse1press) == "function" then
-		local ok = pcall(mouse1press)
-		if ok then
-			TB.mouseSub = "m1"
-			return true
-		end
-	elseif not down and type(mouse1release) == "function" then
-		TB.mouseSub = nil
-		local ok = pcall(mouse1release)
-		return ok
-	end
-	return false
-end
-
-function TB.sendTool(down, forAuto)
-	local ch = LP.Character
-	local tool = ch and ch:FindFirstChildOfClass("Tool")
-	if not tool then return false end
-	-- В Bloxstrike / Strike Force / современных FPS оружие в Character бывает пустым Tool-маркером без Tool.Activated!
-	-- В авторежиме пропускаем такой Tool, чтобы не блокировать реальное нажатие мобильной кнопки огня.
-	if down and forAuto and TB._hasConn(tool.Activated) == false then
-		return false
-	end
-	local ok = pcall(function()
-		if down then tool:Activate() else tool:Deactivate() end
-	end)
-	return ok
-end
-
-function TB.sendHybrid(down, cx, cy, surfKind)
-	if down then
-		-- На телефонах на UI-кнопках/панелях используем полную многоканальную связку TB.sendUiCombo
-		-- (getconnections/firesignal + SendTouchEvent(TOUCH_ID=9) + VIM-клик в кнопку без SendMouseMoveEvent)
-		-- плюс бесконтактный Tool (если tool.Activated подключён). Камера 100% свободна!
-		if UIS.TouchEnabled then
-			local onUi = (surfKind == "btn" or surfKind == "panel")
-			local okTool = TB.sendTool(true, true)
-			if onUi then
-				local foundObj = TB.findButtonAt(cx, cy)
-				local okUi = TB.sendUiCombo(true, cx, cy, foundObj, surfKind)
-				if okUi or okTool then
-					TB.hybridSub = {ui = okUi, g = false, tl = okTool, t = false, m = false}
-					return true
-				end
-				TB.hybridSub = nil
-				return false
-			else
-				local okG = TB.sendGui(true, cx, cy, true)
-				local okT = false
-				if not okTool and not okG then
-					TB.touchOnWorld = true
-					okT = TB.sendTouch(true, cx, cy)
-				end
-				if okG or okTool or okT then
-					TB.hybridSub = {ui = false, g = okG, tl = okTool, t = okT, m = false}
-					return true
-				end
-				TB.hybridSub = nil
-				return false
-			end
-		end
-		local okT = TB.sendTouch(true, cx, cy)
-		local okM = TB.sendMouse(true, cx, cy)
-		if okT or okM then
-			TB.hybridSub = {ui = false, g = false, tl = false, t = okT, m = okM}
-			return true
-		end
-		TB.hybridSub = nil
-		return false
-	else
-		local sub = TB.hybridSub
-		TB.hybridSub = nil
-		local okAny = false
-		if sub and sub.ui then
-			if TB.sendUiCombo(false, cx, cy) then okAny = true end
-		end
-		if sub and sub.g then
-			if TB.sendGui(false, cx, cy) then okAny = true end
-		end
-		if sub and sub.tl then
-			if TB.sendTool(false) then okAny = true end
-		end
-		if (sub and sub.t) or (not sub) then
-			if TB.sendTouch(false, cx, cy) then okAny = true end
-		end
-		if (sub and sub.m) or (not sub and not UIS.TouchEnabled) then
-			if TB.sendMouse(false, cx, cy) then okAny = true end
-		end
-		return okAny
-	end
-end
-
--- Многоканальная безопасная доставка нажатия на мобильную UI-кнопку/панель (Bloxstrike / Strike Force / ContextActionGui):
--- Ни один канал не глушит другие, если его pcall молча вернул true!
---   G: прямые Lua-подключения через getconnections (Fire/Function) + firesignal по кнопке и её обёртке
---   T: нативный SendTouchEvent(TOUCH_ID=9) строго в (tx, ty)
---   M: нативный SendMouseButtonEvent(tx, ty, 0, down, game, 0) БЕЗ SendMouseMoveEvent (только внутри UI-кнопки -> gameProcessedEvent=true, камера свободна!)
-function TB.sendUiCombo(down, cx, cy, foundObj, surfKind)
-	if not down then
-		local sub = TB.uiComboSub
-		TB.uiComboSub = nil
-		if not sub then return false end
-		local okAny = false
-		-- Отпускаем строго в обратном порядке (LIFO: M -> T -> G + UIS.InputEnded/TouchEnded),
-		-- чтобы последний принятый игрой InputObject освобождался первым и не залипал.
-		if sub.m then
-			local v = TB.getVim()
-			if v and pcall(function() v:SendMouseButtonEvent(sub.tx, sub.ty, 0, false, game, 0) end) then
-				okAny = true
-			end
-		end
-		if sub.t then
-			if TB.sendTouch(false, sub.tx, sub.ty) then okAny = true end
-		end
-		if sub.guiEntries then
-			for i = #sub.guiEntries, 1, -1 do
-				local e = sub.guiEntries[i]
-				if e.inp and e.inp._setState then
-					pcall(e.inp._setState, Enum.UserInputState.End)
-				end
-				if e.obj and e.obj.Parent then
-					if e.kind == "m1" then
-						if TB._fireSig(e.obj.MouseButton1Up, sub.tx, sub.ty) then okAny = true end
-					elseif e.kind == "inp" then
-						local endInp = e.inp or TB._makeInput(Enum.UserInputState.End, sub.tx, sub.ty)
-						local okS, sig = pcall(function() return e.obj.InputEnded end)
-						if okS and sig and TB._fireSig(sig, endInp) then
-							okAny = true
-						end
-						TB._notifyGlobalEnd(endInp, true)
-					end
-				elseif e.kind == "inp" and e.inp then
-					TB._notifyGlobalEnd(e.inp, true)
-				end
-			end
-		end
-		return okAny
-	end
-
-	local tx = math.floor((cx or 0) + 0.5)
-	local ty = math.floor((cy or 0) + 0.5)
-	local guiEntries = {}
-	local firedGui = false
-	local firedM1 = false
-	local firedInp = false
-
-	-- 1) Канал G: проверяем сам найденный UI-элемент, его дочернюю кнопку и ближайший компактный родительский контейнер
-	if foundObj and foundObj:IsA("GuiObject") then
-		local targets, seen = {}, {}
-		local function addTarget(o)
-			if o and o:IsA("GuiObject") and not seen[o] then
-				seen[o] = true
-				table.insert(targets, o)
-			end
-		end
-		addTarget(foundObj)
-		if not foundObj:IsA("GuiButton") then
-			local cb = foundObj:FindFirstChildWhichIsA("GuiButton", true)
-			if cb and TB.isGuiVisible(cb) then addTarget(cb) end
-		end
-		local par = foundObj.Parent
-		if par and par:IsA("GuiObject") then
-			local vp = TB.getViewport()
-			local psz = par.AbsoluteSize
-			local notHuge = not (vp.X > 1 and vp.Y > 1 and psz and psz.X >= vp.X * 0.78 and psz.Y >= vp.Y * 0.78)
-			if notHuge then addTarget(par) end
-		end
-
-		for _, obj in ipairs(targets) do
-			local objFired = false
-			if obj:IsA("GuiButton") and TB._hasConn(obj.MouseButton1Down) == true then
-				if TB._fireSig(obj.MouseButton1Down, tx, ty) then
-					firedGui, firedM1, objFired = true, true, true
-					table.insert(guiEntries, {obj = obj, kind = "m1"})
-				end
-			end
-			local okS, sig = pcall(function() return obj.InputBegan end)
-			if okS and sig and TB._hasConn(sig) == true then
-				local fakeInp = TB._makeInput(Enum.UserInputState.Begin, tx, ty)
-				if TB._fireSig(sig, fakeInp) then
-					firedGui, firedInp, objFired = true, true, true
-					table.insert(guiEntries, {obj = obj, kind = "inp", inp = fakeInp})
-				end
-			end
-			if not objFired then
-				if TB._fireTapOnce(obj, tx, ty) then
-					firedGui = true
-				end
-			end
-		end
-	end
-
-	-- 2) Канал T: нативный SendTouchEvent(TOUCH_ID=9) строго в точку кнопки (UIS.TouchStarted / ContextActionGui)
-	local okT = TB.sendTouch(true, tx, ty)
-
-	-- 3) Канал M: нативный SendMouseButtonEvent без Move — только когда getconnections не нашёл живых
-	-- MouseButton1Down / InputBegan (иначе двойной C++-инпут перетирает activeInput игры и вызывает залипание огня!).
-	local okM = false
-	if not firedM1 and not firedInp and (surfKind == "btn" or surfKind == "panel") then
-		local v = TB.getVim()
-		if v then
-			okM = pcall(function() v:SendMouseButtonEvent(tx, ty, 0, true, game, 0) end)
-		end
-	end
-
-	if firedGui or okT or okM then
-		TB.uiComboSub = {tx = tx, ty = ty, guiEntries = guiEntries, t = okT, m = okM}
-		local parts = {}
-		if firedGui then table.insert(parts, "G") end
-		if okT then table.insert(parts, "T") end
-		if okM then table.insert(parts, "M") end
-		TB.lastMode = "ui:" .. table.concat(parts, "+")
-		return true
-	end
-	TB.uiComboSub = nil
-	return false
-end
-
-function TB.sendChannel(ch, down, cx, cy)
-	if ch == "uicombo" then return TB.sendUiCombo(down, cx, cy)
-	elseif ch == "gui" then return TB.sendGui(down, cx, cy)
-	elseif ch == "hybrid" then return TB.sendHybrid(down, cx, cy)
-	elseif ch == "touch" then return TB.sendTouch(down, cx, cy)
-	elseif ch == "mouse" then return TB.sendMouse(down, cx, cy)
-	elseif ch == "tool" then return TB.sendTool(down) end
-	return false
-end
-
-function TB.sendSignal(down, cx, cy)
-	-- На отпускании всегда отпускаем РОВНО тот канал, который нажимали,
-	-- иначе кнопка стрельбы «залипает» зажатой после смерти или исчезновения цели.
-	if not down then
-		TB.touchOnWorld = false
-		local ch = TB.activeChannel
-		TB.activeChannel = nil
-		if ch then
-			TB.sendChannel(ch, false, cx, cy)
-			return true
-		end
-		if TB.uiComboSub then TB.sendUiCombo(false, cx, cy) end
-		if TB.heldBtn then TB.sendGui(false, cx, cy) end
-		if TB.hybridSub then TB.sendHybrid(false, cx, cy) end
-		return false
-	end
-	TB.touchOnWorld = false
-	local m = AIMCFG.TbSignal
-	if m == "Hybrid" then
-		local _, hx, hy, surfKind = TB.findButtonAt(cx, cy)
-		local tx, ty = hx or cx, hy or cy
-		if hx and hy then TB.pressedPos = V2(tx, ty) end
-		if TB.sendHybrid(true, tx, ty, surfKind) then TB.activeChannel, TB.lastMode = "hybrid", "hybrid" return true end
-		if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
-		return false
-	elseif m == "Touch" then
-		local foundObj, hx, hy, surfKind = TB.findButtonAt(cx, cy)
-		local tx, ty = hx or cx, hy or cy
-		if hx and hy then TB.pressedPos = V2(tx, ty) end
-		TB.touchOnWorld = UIS.TouchEnabled and (not foundObj or surfKind == "zone")
-		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
-		TB.touchOnWorld = false
-		return false
-	elseif m == "Mouse" then
-		local _, hx, hy = TB.findButtonAt(cx, cy)
-		local tx, ty = hx or cx, hy or cy
-		if hx and hy then TB.pressedPos = V2(tx, ty) end
-		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
-		return false
-	elseif m == "Gui" then
-		if TB.sendGui(true, cx, cy, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-		return false
-	elseif m == "Tool" then
-		if TB.sendTool(true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
-		return false
-	end
-	-- Auto (многоканальная доставка на ВСЕ мобильные кнопки и поверхности с защитой сенсорной камеры):
-	-- НА ТЕЛЕФОНАХ (UIS.TouchEnabled):
-	--   * Никогда не шлём SendMouseMoveEvent (он ломает свайп камеры!).
-	--   * Если под кругом кнопка/сенсорная панель (btn/panel): запускаем TB.sendUiCombo(true, tx, ty, foundObj, surfKind) —
-	--     одновременно без взаимной блокировки: прямые подключения getconnections/firesignal (G) + нативный SendTouchEvent(TOUCH_ID=9) (T)
-	--     + точечный SendMouseButtonEvent строго внутри кнопки БЕЗ Move (M, gameProcessedEvent=true -> камера свободна!).
-	--     Если VIM и сигналы недоступны -> fallback на Gui/Tool.
-	--   * Если под кругом пустой 3D-экран или полноэкранная зона: сначала бесконтактный Tool (только если tool.Activated подключён)
-	--     и firesignal, а при фоллбэке на Touch ставим TB.touchOnWorld=true (короткий импульс <= 0.025s, камера не блокируется!).
-	-- НА ПК (мышь): firesignal -> Mouse (с SendMouseMoveEvent) -> Touch -> Tool.
-	local foundObj, hx, hy, surfKind = TB.findButtonAt(cx, cy)
-	local tx, ty = hx or cx, hy or cy
-	if hx and hy then TB.pressedPos = V2(tx, ty) end
-	if UIS.TouchEnabled then
-		local onUiSurface = (foundObj ~= nil) and (surfKind == "btn" or surfKind == "panel")
-		if onUiSurface then
-			if TB.sendUiCombo(true, tx, ty, foundObj, surfKind) then TB.activeChannel = "uicombo" return true end
-			if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
-			if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-			if TB.sendGui(true, tx, ty, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-			if TB.sendTool(true, true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
-		else
-			-- Пустой 3D-экран или полноэкранная зона: сначала 100% бесконтактные каналы (не трогают камеру!)
-			if TB.sendTool(true, true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
-			if foundObj and TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-			TB.touchOnWorld = true
-			if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
-			TB.touchOnWorld = false
-		end
-	else
-		if TB.sendGui(true, cx, cy, true) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-		if TB.sendMouse(true, tx, ty) then TB.activeChannel, TB.lastMode = "mouse", "mouse" return true end
-		if TB.sendTouch(true, tx, ty) then TB.activeChannel, TB.lastMode = "touch", "touch" return true end
-		if TB.sendGui(true, tx, cy, false) then TB.activeChannel, TB.lastMode = "gui", "gui" return true end
-		if TB.sendTool(true, true) then TB.activeChannel, TB.lastMode = "tool", "tool" return true end
-	end
-	TB.activeChannel, TB.lastMode = nil, "visual"
-	return false
-end
-
-function TB.press(cx, cy, now)
-	local t = now or os.clock()
-	local j = AIMCFG.TbJitter or 0
-	local hold = AIMCFG.TbHold + (j > 0 and ((math.random() * 2 - 1) * j) or 0)
-	TB.curHold = math.clamp(hold, 0.02, 0.5)
-	TB.pressing = true
-	TB.pressedAt = t
-	TB.lastHitAt = t
-	TB.pressedPos = V2(cx, cy)
-	TB.shots += 1
-	if AIMCFG.TbHitFlash then TB.flashUntil = t + 0.11 end
-	table.insert(TB.shotTimes, t)
-	while #TB.shotTimes > 0 and (t - TB.shotTimes[1]) > 2.0 do
-		table.remove(TB.shotTimes, 1)
-	end
-	TB.sendSignal(true, cx, cy)
-end
-
-function TB.release(now)
-	if not TB.pressing and not TB.activeChannel and not TB.heldBtn then return end
-	local pos = TB.pressedPos or V2(0, 0)
-	TB.pressing = false
-	TB.releasedAt = now or os.clock()
-	TB.sendSignal(false, pos.X, pos.Y)
-end
-
-function TB.testSignal()
-	local cx, cy = TB.getPadCenter()
-	TB.lastSurface = TB.inspectSurface(cx, cy)
-	TB.release()
-	TB.press(cx, cy, os.clock())
-	TB.drawPad()
-	TB.updateStatus(true)
-	local ch = tostring(TB.lastMode or "idle")
-	local pp = TB.pressedPos
-	local pt = pp and (" @" .. tostring(math.floor(pp.X + 0.5)) .. "," .. tostring(math.floor(pp.Y + 0.5))) or ""
-	UIPlus.toast("Test fire signal", "Канал: " .. ch .. pt .. " · " .. tostring(TB.lastSurface), TB.activeChannel and "on" or "off")
-	task.delay(0.06, function()
-		if not alive then return end
-		TB.release(os.clock())
-		TB.drawPad()
-		TB.updateStatus(true)
-	end)
-end
-
-function TB.updateStatus(force)
-	local lbl = TB.statusLbl
-	if not (lbl and lbl.Parent) then return end
-	if not force and not GLB.menuOpen and not TB.moving then return end
-	local now = os.clock()
-	if not force and (now - (TB.lastStatusT or 0)) < 0.25 then return end
-	TB.lastStatusT = now
-	if force or (now - (TB.lastSurfT or 0)) >= 0.45 then
-		TB.lastSurfT = now
-		local cx, cy = TB.getPadCenter()
-		TB.lastSurface = TB.inspectSurface(cx, cy)
-	end
-	local state
-	if not AIMCFG.TbEnabled then
-		state = "выкл"
-	elseif TB.moving then
-		state = "настройка круга"
-	elseif TB.pausedReason then
-		state = TB.pausedReason
-	elseif TB.pressing then
-		state = "ОГОНЬ"
-	elseif TB.locked then
-		state = "цель в прицеле"
-	else
-		state = "готов"
-	end
-	local sps = TB.getSps(now)
-	setp(lbl, "Text", string.format("Статус: %s · %s · %.1f/s (%d) · %s",
-		state, TB.lastMode or "idle", sps, TB.shots or 0, TB.lastSurface or "—"))
-end
-
--- ===== v4.7.43 Triggerbot Pro helpers =====
-function TB.getSps(now)
-	local t = now or os.clock()
-	local list = TB.shotTimes
-	while #list > 0 and (t - list[1]) > 2.0 do
-		table.remove(list, 1)
-	end
-	return #list * 0.5
-end
-
-function TB.saveCurrentSlot()
-	local idx = math.clamp(math.floor((tonumber(AIMCFG.TbSlot) or 1) + 0.5), 1, 3)
-	AIMCFG["TbSlot" .. idx .. "X"] = math.clamp(tonumber(AIMCFG.TbPadX) or 0.86, 0.03, 0.97)
-	AIMCFG["TbSlot" .. idx .. "Y"] = math.clamp(tonumber(AIMCFG.TbPadY) or 0.72, 0.03, 0.97)
-	AIMCFG["TbSlot" .. idx .. "S"] = math.clamp(math.floor((tonumber(AIMCFG.TbPadSize) or 76) + 0.5), 24, 220)
-end
-
-function TB.selectSlot(n)
-	local idx = math.clamp(math.floor((tonumber(n) or 1) + 0.5), 1, 3)
-	TB.saveCurrentSlot()
-	AIMCFG.TbSlot = idx
-	local kx, ky, ks = "TbSlot" .. idx .. "X", "TbSlot" .. idx .. "Y", "TbSlot" .. idx .. "S"
-	AIMCFG.TbPadX = math.clamp(tonumber(AIMCFG[kx]) or 0.86, 0.03, 0.97)
-	AIMCFG.TbPadY = math.clamp(tonumber(AIMCFG[ky]) or 0.72, 0.03, 0.97)
-	AIMCFG.TbPadSize = math.clamp(math.floor((tonumber(AIMCFG[ks]) or 76) + 0.5), 24, 220)
-	TB.drawPad()
-	TB.updateStatus(true)
-	if TB.refreshUI then pcall(TB.refreshUI) end
-	saveSoon()
-end
-
-function TB.applyPreset(name)
-	if not table.find(TB.PRESET_ORDER, name) then return false end
-	AIMCFG.TbPreset = name
-	local p = TB.PRESETS[name]
-	if type(p) == "table" then
-		for k, v in pairs(p) do
-			if AIMCFG[k] ~= nil then AIMCFG[k] = v end
-		end
-	end
-	TB.burstLeft = 0
-	TB.release()
-	if TB.refreshUI then pcall(TB.refreshUI) end
-	UIPlus.toast("Trigger preset", name, "accent")
-	saveSoon()
-	return true
-end
-
-function TB.partAllowed(part)
-	if not part then return false end
-	local mode = AIMCFG.TbHitbox or "Any"
-	if mode == "Any" then return true end
-	local nm = part.Name
-	if mode == "Head" then
-		return nm == "Head" or table.find(RIG.HEAD_NAMES, nm) ~= nil
-	end
-	-- HeadTorso: стандартные и кастомные названия головы и торса/ядра
-	return nm == "Head" or nm == "UpperTorso" or nm == "LowerTorso" or nm == "Torso" or nm == "HumanoidRootPart"
-		or table.find(RIG.HEAD_NAMES, nm) ~= nil or table.find(RIG.BODY_NAMES, nm) ~= nil or table.find(RIG.ROOT_NAMES, nm) ~= nil
-end
-
-function TB.isReloading()
-	if not AIMCFG.TbPauseReload then return false end
-	local ch = LP.Character
-	local tool = ch and ch:FindFirstChildOfClass("Tool")
-	if not tool then return false end
-	for _, k in ipairs({"Reloading", "IsReloading"}) do
-		local av = tool:GetAttribute(k)
-		if av == true then return true end
-		local child = tool:FindFirstChild(k, true)
-		if child and child:IsA("BoolValue") and child.Value == true then return true end
-	end
-	for _, k in ipairs({"Ammo", "CurrentAmmo", "Mag", "Clip"}) do
-		local av = tool:GetAttribute(k)
-		if type(av) == "number" and av <= 0 then return true end
-		local child = tool:FindFirstChild(k, true)
-		if child and (child:IsA("IntValue") or child:IsA("NumberValue")) and child.Value <= 0 then return true end
-	end
-	return false
-end
-
-function TB.isAdsActive()
-	local rmb = false
-	do
-		local okM, pressed = pcall(function() return UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end)
-		if okM and pressed then rmb = true end
-	end
-	if rmb then return true end
-	local cam = Workspace.CurrentCamera
-	if cam then
-		local fovNow = tonumber(cam.FieldOfView) or 70
-		if fovNow <= ((TB.baseFov or 70) - 5) then return true end
-	end
-	return false
-end
-
-function TB.isHoldActive()
-	if not AIMCFG.TbHoldGate then return true end
-	if TB.holdDown then return true end
-	local k = AIMCFG.TbHoldKey or "E"
-	if k == "MouseButton2" then
-		local okM, pressed = pcall(function() return UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) end)
-		return okM and pressed == true
-	end
-	local kc = Enum.KeyCode[k]
-	if kc then
-		local okK, down = pcall(function() return UIS:IsKeyDown(kc) end)
-		return okK and down == true
-	end
-	return false
-end
-
-function TB.findWorldSurfaceAt(cx, cy)
-	local cam = Workspace.CurrentCamera
-	if not cam then return nil end
-	local okR, ray = pcall(function() return cam:ViewportPointToRay(cx, cy) end)
-	if not okR or not ray then return nil end
-	local rp = RaycastParams.new()
-	rp.FilterType = Enum.RaycastFilterType.Exclude
-	rp.IgnoreWater = true
-	local ign = LP.Character and {LP.Character} or {}
-	if IRTERCore and IRTERCore.worldPart then table.insert(ign, IRTERCore.worldPart) end
-	if IRTERCore and IRTERCore.tbWorldPart then table.insert(ign, IRTERCore.tbWorldPart) end
-	rp.FilterDescendantsInstances = ign
-	local okH, hit = pcall(function() return Workspace:Raycast(ray.Origin, ray.Direction * 400, rp) end)
-	if okH and hit and hit.Instance then
-		local inst = hit.Instance
-		local sg = inst:FindFirstChildOfClass("SurfaceGui")
-		local cd = inst:FindFirstChildOfClass("ClickDetector") or (inst.Parent and inst.Parent:FindFirstChildOfClass("ClickDetector"))
-		if sg then return "SurfaceGui:" .. inst.Name end
-		if cd then return "Click3D:" .. inst.Name end
-		return "3D:" .. inst.Name
-	end
-	return nil
-end
-
-function TB.inspectSurface(cx, cy)
-	local btn, _, _, surfKind = TB.findButtonAt(cx, cy)
-	if not btn then
-		local w = TB.findWorldSurfaceAt(cx, cy)
-		return (w and (w:sub(1, 20) .. " [Hybrid]") or "3D/экран [Hybrid]")
-	end
-	local sg = btn:FindFirstAncestorWhichIsA("ScreenGui")
-	local prefix = (sg and sg.Name ~= "" and (sg.Name .. ".") or "") .. (btn.Name or btn.ClassName)
-	if #prefix > 24 then prefix = prefix:sub(1, 22) .. ".." end
-	local tags = {}
-	if btn:IsA("GuiButton") and TB._hasConn(btn.MouseButton1Down) == true then table.insert(tags, "M1") end
-	local okS, sig = pcall(function() return btn.InputBegan end)
-	if okS and TB._hasConn(sig) == true then table.insert(tags, "Inp") end
-	local kindTag = surfKind == "zone" and "Zone" or surfKind == "panel" and "Pad" or "Btn"
-	local tagStr = #tags > 0 and table.concat(tags, "+") or ("VIM/" .. kindTag)
-	return prefix .. " [" .. tagStr .. "]"
-end
-
-function TB.autoSnap()
-	local pg = LP:FindFirstChildOfClass("PlayerGui")
-	if not pg then
-		UIPlus.toast("Auto-snap", "PlayerGui недоступен", "off")
-		return nil
-	end
-	local parentGui = (TB.pad and TB.pad.Parent and TB.pad.Parent:IsA("ScreenGui")) and TB.pad.Parent or (TB.ctx and TB.ctx.og)
-	local cam = Workspace.CurrentCamera
-	local camVp = cam and cam.ViewportSize
-	local vp = (camVp and camVp.X >= 2 and camVp.Y >= 2 and camVp)
-		or (parentGui and parentGui.AbsoluteSize and parentGui.AbsoluteSize.X >= 2 and parentGui.AbsoluteSize)
-		or (TB.ctx and TB.ctx.SP and TB.ctx.SP.vp)
-		or V2(1280, 720)
-	local okI, inset = pcall(function() return game:GetService("GuiService"):GetGuiInset() end)
-	local ix = (okI and typeof(inset) == "Vector2") and inset.X or 0
-	local iy = (okI and typeof(inset) == "Vector2") and inset.Y or 0
-	local dx, dy = TB.getInsetDelta(ix, iy)
-	local function isOwnSg(sg)
-		if not sg then return false end
-		local ownIrter = IRTERCore and (sg == IRTERCore.topGui or sg == IRTERCore.inGameGui or sg == IRTERCore.tbTopGui or sg == IRTERCore.tbInGameGui)
-		return sg == gui or (TB.ctx and sg == TB.ctx.og) or sg == TC.gui or (KB and sg == KB.gui) or ownIrter or sg.Name == "EnkaisyProbe"
-	end
-	local bestObj, bestScore, bestCx, bestCy, bestSize = nil, 0, nil, nil, nil
-	for _, obj in ipairs(pg:GetDescendants()) do
-		if obj:IsA("GuiObject") and TB.isGuiVisible(obj) and (obj:IsA("GuiButton") or obj.Active == true or TB._isFireLike(obj)) then
-			local sg = obj:FindFirstAncestorWhichIsA("ScreenGui")
-			if sg and not isOwnSg(sg) then
-				local sz = obj.AbsoluteSize
-				local pos = obj.AbsolutePosition
-				if sz and pos and sz.X >= 20 and sz.Y >= 20 and not (sz.X >= vp.X * 0.72 and sz.Y >= vp.Y * 0.72) then
-					local hay = string.lower(tostring(obj.Name or ""))
-					local okT, txt = pcall(function() return obj.Text end)
-					if okT and type(txt) == "string" and txt ~= "" then hay ..= " " .. string.lower(txt) end
-					if obj.Parent then hay ..= " " .. string.lower(tostring(obj.Parent.Name or "")) end
-					local excluded = false
-					for _, ex in ipairs(TB.SNAP_EXCLUDE) do
-						if string.find(hay, ex, 1, true) then excluded = true break end
-					end
-					local score = 0
-					if not excluded then
-						for _, kw in ipairs(TB.SNAP_WORDS) do
-							if string.find(hay, kw, 1, true) then
-								score += 10
-								if string.lower(tostring(obj.Name or "")) == kw then score += 6 end
-							end
-						end
-					end
-					if score > 0 then
-						if obj:IsA("GuiButton") then score += 6 end
-						if sz.X >= 32 and sz.X <= 180 and sz.Y >= 32 and sz.Y <= 180 then score += 4 end
-						local cx = pos.X + sz.X * 0.5 + (sg.IgnoreGuiInset and 0 or dx)
-						local cy = pos.Y + sz.Y * 0.5 + (sg.IgnoreGuiInset and 0 or dy)
-						if cx >= vp.X * 0.45 then score += 2 end
-						if score > bestScore then
-							bestScore, bestObj = score, obj
-							bestCx, bestCy = cx, cy
-							bestSize = math.clamp(math.floor(math.max(sz.X, sz.Y) * 0.92 + 0.5), 28, 200)
-						end
-					end
-				end
-			end
-		end
-	end
-	if not bestObj then
-		UIPlus.toast("Auto-snap", "Кнопка выстрела не найдена — поставь круг вручную", "off")
-		return nil
-	end
-	AIMCFG.TbFollowAim = false
-	AIMCFG.TbPadX = math.clamp(bestCx / math.max(1, vp.X), 0.03, 0.97)
-	AIMCFG.TbPadY = math.clamp(bestCy / math.max(1, vp.Y), 0.03, 0.97)
-	AIMCFG.TbPadSize = bestSize
-	TB.saveCurrentSlot()
-	TB.drawPad()
-	TB.updateStatus(true)
-	if TB.refreshUI then pcall(TB.refreshUI) end
-	saveSoon()
-	UIPlus.toast("Auto-snap", "Привязано: " .. tostring(bestObj.Name), "on")
-	return bestObj
-end
-
-function TB.ensureHoldBtn()
-	if TB.holdBtn and TB.holdBtn.Parent then return TB.holdBtn end
-	local host = TB.ctx and TB.ctx.og
-	if not host then return nil end
-	local hb = new("TextButton", {
-		Name = "EnkaisyTriggerHoldBtn",
-		Size = O(82, 36), AnchorPoint = V2(0.5, 0.5),
-		Position = S(AIMCFG.TbHoldBtnX, AIMCFG.TbHoldBtnY),
-		BackgroundColor3 = C.Win, BackgroundTransparency = 0.14,
-		Text = "", AutoButtonColor = false, Visible = false, ZIndex = 12,
-	}, host)
-	new("UICorner", {CornerRadius = UDim.new(1, 0)}, hb)
-	TB.holdStroke = stroke(hb, C.Acc, 0.2, 1.5)
-	TB.holdLbl = new("TextLabel", {
-		Size = S(1, 1), BackgroundTransparency = 1, Text = "HOLD TB",
-		TextColor3 = C.W, FontFace = GB, TextSize = 11, Active = false,
-	}, hb)
-	local dragAct, startPos, startX, startY, moved = nil, nil, 0, 0, false
-	table.insert(TB.conns, hb.InputBegan:Connect(function(i)
-		if not press(i) then return end
-		TB.holdDown = true
-		dragAct, startPos, startX, startY, moved = i, i.Position, AIMCFG.TbHoldBtnX, AIMCFG.TbHoldBtnY, false
-		TB.updateHoldBtn()
-	end))
-	local function onMove(i)
-		if not (dragAct and move(i) and (i == dragAct or i.UserInputType == UT.MouseMovement)) then return end
-		local d = i.Position - startPos
-		if d.Magnitude > 14 then moved = true end
-		if moved then
-			local vp = (host.AbsoluteSize and host.AbsoluteSize.X >= 2) and host.AbsoluteSize or V2(1280, 720)
-			AIMCFG.TbHoldBtnX = math.clamp(startX + d.X / vp.X, 0.04, 0.96)
-			AIMCFG.TbHoldBtnY = math.clamp(startY + d.Y / vp.Y, 0.06, 0.94)
-			hb.Position = S(AIMCFG.TbHoldBtnX, AIMCFG.TbHoldBtnY)
-		end
-	end
-	local function onEnd(i)
-		if dragAct and (i == dragAct or i.UserInputType == UT.MouseButton1) then
-			dragAct = nil
-			TB.holdDown = false
-			TB.updateHoldBtn()
-			if moved then saveSoon() end
-		end
-	end
-	TB.holdDragMove, TB.holdDragEnd = onMove, onEnd
-	dragMoves[onMove], dragEnds[onEnd] = true, true
-	TB.holdBtn = hb
-	return hb
-end
-
-function TB.updateHoldBtn()
-	local show = alive and AIMCFG.TbEnabled and AIMCFG.TbHoldGate and not TB.moving
-	if show then
-		local hb = TB.ensureHoldBtn()
-		if hb then
-			local host = TB.ctx and TB.ctx.og
-			if host and hb.Parent ~= host then hb.Parent = host end
-			setp(hb, "Visible", true)
-			setp(hb, "Position", S(AIMCFG.TbHoldBtnX, AIMCFG.TbHoldBtnY))
-			local active = TB.isHoldActive()
-			setp(hb, "BackgroundColor3", active and C.On or C.Win)
-			if TB.holdStroke then setp(TB.holdStroke, "Color", active and C.On or C.Acc) end
-			if TB.holdLbl then
-				setp(TB.holdLbl, "Text", active and "ARMED" or ("HOLD " .. tostring(AIMCFG.TbHoldKey or "E")))
-				setp(TB.holdLbl, "TextColor3", active and C.B or C.W)
-			end
-		end
-	elseif TB.holdBtn and TB.holdBtn.Parent then
-		setp(TB.holdBtn, "Visible", false)
-		TB.holdDown = false
-	end
-end
-
-function TB.paintBar()
-	if TB.barLabel then
-		TB.barLabel.Text = string.format("Круг [Слот %d]: %.0f%%, %.0f%% · %d px",
-			AIMCFG.TbSlot or 1, AIMCFG.TbPadX * 100, AIMCFG.TbPadY * 100, math.floor(AIMCFG.TbPadSize + 0.5))
-	end
-end
-
-function TB.drawPad()
-	local pad = TB.pad
-	if not (pad and pad.Parent) then return end
-	local show = TB.moving or (AIMCFG.TbEnabled and AIMCFG.TbShowPad)
-	local now = os.clock()
-	local flashing = AIMCFG.TbHitFlash and not TB.moving and now < (TB.flashUntil or 0)
-	local d = math.clamp(math.floor(AIMCFG.TbPadSize + 0.5) + (flashing and 6 or 0), 24, 226)
-	local px, py = AIMCFG.TbPadX, AIMCFG.TbPadY
-	if AIMCFG.TbFollowAim and not TB.moving and TB.ctx and TB.ctx.SP and TB.ctx.SP.aim and TB.ctx.SP.vp and TB.ctx.SP.vp.X >= 2 and TB.ctx.SP.vp.Y >= 2 then
-		px = math.clamp(TB.ctx.SP.aim.X / TB.ctx.SP.vp.X, 0.01, 0.99)
-		py = math.clamp(TB.ctx.SP.aim.Y / TB.ctx.SP.vp.Y, 0.01, 0.99)
-	end
-	local colC, fillA, thick, tag
-	if TB.moving then
-		colC, fillA, thick, tag = Color3.fromRGB(60, 215, 255), 0.72, 3, "DRAG"
-	elseif flashing then
-		colC, fillA, thick, tag = Color3.fromRGB(165, 255, 190), 0.42, 4, "FIRE"
-	elseif TB.pressing then
-		colC, fillA, thick, tag = Color3.fromRGB(70, 240, 120), 0.50, 3.5, "FIRE"
-	elseif TB.pausedReason then
-		colC, fillA, thick, tag = Color3.fromRGB(160, 165, 180), 0.86, 1.8, "WAIT"
-	elseif TB.locked then
-		colC, fillA, thick, tag = Color3.fromRGB(255, 145, 50), 0.70, 2.8, "LOCK"
-	else
-		colC, fillA, thick, tag = Color3.fromRGB(255, 195, 65), 0.84, 2, "TB"
-	end
-	if IRTERCore and IRTERCore.tbBound then
-		IRTERCore:UpdateTriggerState(show, px, py, d, colC, fillA, thick, tag, TB.moving)
-		IRTERCore:RenderTrigger(0)
-	else
-		setp(pad, "Visible", show)
-		if show then
-			setp(pad, "Size", O(d, d))
-			setp(pad, "Position", S(px, py))
-			setp(pad, "Active", TB.moving)
-			setp(pad, "BackgroundColor3", colC)
-			setp(pad, "BackgroundTransparency", fillA)
-			if TB.padStroke then
-				setp(TB.padStroke, "Color", colC)
-				setp(TB.padStroke, "Thickness", thick)
-			end
-			if TB.padLbl then
-				setp(TB.padLbl, "Text", tag)
-				setp(TB.padLbl, "TextColor3", colC)
-			end
-		end
-	end
-	if TB.moving then TB.paintBar() end
-end
-
-function TB.setMoving(state)
-	local nextState = state and true or false
-	if TB.moving == nextState then return end
-	TB.moving = nextState
-	if TB.moving then TB.release() end
-	if TB.bar then
-		if TB.moving and IRTERCore and IRTERCore.tbTopGui and IRTERCore.tbTopGui.Parent then
-			TB.bar.Parent = IRTERCore.tbTopGui
-		elseif TB.ctx and TB.ctx.og and TB.ctx.og.Parent then
-			TB.bar.Parent = TB.ctx.og
-		end
-		TB.bar.ZIndex = 20
-		TB.bar.Visible = TB.moving
-	end
-	if TB.ctx and TB.ctx.menu then TB.ctx.menu(not TB.moving) end
-	if not TB.moving then
-		TB.saveCurrentSlot()
-		saveSoon()
-	end
-	TB.drawPad()
-	TB.updateHoldBtn()
-	TB.updateStatus(true)
-end
-
-function TB.validModel(mdl)
-	if not (mdl and mdl:IsDescendantOf(Workspace) and RIG.alive(mdl)) then return false end
-	if AIMCFG.TbSkipShield and mdl:FindFirstChildOfClass("ForceField") ~= nil then return false end
-	return true
-end
-
-function TB.modelAllowed(ctx, mdl)
-	if ctx.isAllowedTarget then return ctx.isAllowedTarget(mdl) == true end
-	return ctx.getTargetPart(mdl) ~= nil
-end
-
-function TB.detectTarget()
-	local ctx = TB.ctx
-	local cam = Workspace.CurrentCamera
-	if not (ctx and cam and ctx.SP and ctx.SP.aim) then
-		TB.detectCached = nil
-		return nil
-	end
-	local aimMdl = ctx.getAimTarget and ctx.getAimTarget() or nil
-	local lockedMdl = ctx.getLockedModel and ctx.getLockedModel() or nil
-	-- Aim-specific filters apply only while Aim itself is enabled; Triggerbot remains standalone otherwise.
-	local onlyAim = AIMCFG.Enabled and AIMCFG.TbOnlyAim
-	local onlyLocked = AIMCFG.Enabled and AIMCFG.TbOnlyLocked
-	local tick = os.clock()
-	-- Detection includes multi-pass raycasts and a model/part fallback scan; keep the requested 25 Hz cap.
-	if tick < (TB.detectNextAt or 0) then
-		local cached = TB.detectCached
-		-- Cached hits get only the immediate alive/shield guard here. Full whitelist, rig/part,
-		-- team and visibility checks run on the next scheduled scan, not every render frame.
-		if cached and TB.validModel(cached)
-			and (not onlyAim or cached == aimMdl)
-			and (not onlyLocked or cached == lockedMdl) then
-			return cached
-		end
-		return nil
-	end
-	TB.detectNextAt = tick + 1 / 25
-	local function finish(mdl)
-		TB.detectCached = mdl
-		return mdl
-	end
-	if onlyAim and aimMdl == nil then return finish(nil) end
-	if onlyLocked and lockedMdl == nil then return finish(nil) end
-
-	local maxDist = (AIMCFG.TbMaxDist and AIMCFG.TbMaxDist > 0) and math.min(AIMCFG.TbMaxDist, AIMCFG.MaxDistance) or AIMCFG.MaxDistance
-	local ray = cam:ViewportPointToRay(ctx.SP.aim.X, ctx.SP.aim.Y)
-	local dir = ray.Direction.Unit
-	local origin = ray.Origin
-	local rem = maxDist
-
-	-- Многопроходный Raycast (до 8 шагов): пропускаем полупрозрачные/неколлизионные поверхности,
-	-- аксессуары, 3D-круги IRTERCore и мёртвые тела; учитывает фильтр зон TbHitbox и WallCheck.
-	local rp = TB.rayParams
-	if not rp then
-		rp = RaycastParams.new()
-		rp.FilterType = Enum.RaycastFilterType.Exclude
-		rp.IgnoreWater = true
-		TB.rayParams = rp
-	end
-	local ignore = LP.Character and {LP.Character} or {}
-	if IRTERCore and IRTERCore.worldPart then table.insert(ignore, IRTERCore.worldPart) end
-	if IRTERCore and IRTERCore.tbWorldPart then table.insert(ignore, IRTERCore.tbWorldPart) end
-	rp.FilterDescendantsInstances = ignore
-
-	for _ = 1, 12 do
-		if rem <= 1 then break end
-		local hit = Workspace:Raycast(origin, dir * rem, rp)
-		if not hit or not hit.Instance then break end
-		local inst = hit.Instance
-		local mdl = ctx.humModel(inst)
-		if mdl then
-			local allowedMdl = TB.modelAllowed(ctx, mdl)
-			local aimOk = (not onlyAim) or (mdl == aimMdl)
-			local lockOk = (not onlyLocked) or (mdl == lockedMdl)
-			local shieldOk = not AIMCFG.TbSkipShield or mdl:FindFirstChildOfClass("ForceField") == nil
-			if allowedMdl and aimOk and lockOk and shieldOk then
-				if TB.partAllowed(inst) then
-					return finish(mdl)
-				else
-					-- Попали в нецелевую часть (например, руку при TbHitbox = Head) — пропускаем её и проверяем дальше
-					table.insert(ignore, inst)
-					rp.FilterDescendantsInstances = ignore
-					rem -= (hit.Position - origin).Magnitude + 0.05
-					origin = hit.Position + dir * 0.05
-				end
-			elseif not RIG.alive(mdl) then
-				table.insert(ignore, mdl)
-				rp.FilterDescendantsInstances = ignore
-				rem -= (hit.Position - origin).Magnitude + 0.05
-				origin = hit.Position + dir * 0.05
-			else
-				break
-			end
-		else
-			local isBase = inst:IsA("BasePart")
-			local isGhost = (not AIMCFG.WallCheck)
-				or (isBase and inst.CanQuery == false)
-				or (isBase and not inst.CanCollide and inst.Transparency >= 0.45)
-				or (isBase and inst.Transparency >= 0.92)
-				or (isBase and not inst.CanCollide and (inst:FindFirstAncestorOfClass("Accessory") ~= nil or inst:FindFirstAncestorOfClass("Tool") ~= nil))
-			if isGhost then
-				table.insert(ignore, inst)
-				rp.FilterDescendantsInstances = ignore
-				rem -= (hit.Position - origin).Magnitude + 0.05
-				origin = hit.Position + dir * 0.05
-			else
-				break
-			end
-		end
-	end
-
-	-- Допуск вокруг прицела: проверяем разрешённые зоны тела (TbHitbox) + кастомные риги + опциональное упреждение (TbLeadCheck)
-	local rad = AIMCFG.TbRadius
-	if rad > 0 then
-		local found, bestD2 = nil, rad * rad
-		local camPos = cam.CFrame.Position
-		local maxDist2 = maxDist * maxDist
-		local aimX, aimY = ctx.SP.aim.X, ctx.SP.aim.Y
-		local seenParts = {}
-		local resolveTargetPart = ctx.resolveTargetPart or ctx.getTargetPart
-		local scanModel, scanPart
-		local function checkPos(worldPos)
-			local sp, vis = cam:WorldToViewportPoint(worldPos)
-			if not vis then return end
-			local dx, dy = sp.X - aimX, sp.Y - aimY
-			local screenD2 = dx * dx + dy * dy
-			if screenD2 <= bestD2 and ((not AIMCFG.WallCheck) or ctx.isVisible(scanModel, scanPart)) then
-				bestD2, found = screenD2, scanModel
-			end
-		end
-		local function checkPart(part)
-			if not (part and part:IsA("BasePart") and part:IsDescendantOf(Workspace)) or seenParts[part] then return end
-			seenParts[part] = true
-			if not TB.partAllowed(part) then return end
-			scanPart = part
-			checkPos(part.Position)
-			if AIMCFG.TbLeadCheck and ctx.getAimLead then
-				local okL, lpPos = pcall(ctx.getAimLead, part)
-				if okL and typeof(lpPos) == "Vector3" then checkPos(lpPos) end
-			end
-		end
-		ctx.eachTarget(function(mdl)
-			-- eachTarget(TargetTrigger) has already applied player/NPC, team, friend, name and rig-shape filters.
-			-- Keep alive/shield checks here, but don't repeat that full policy traversal for this same candidate.
-			table.clear(seenParts)
-			if not TB.validModel(mdl) then return end
-			if onlyAim and mdl ~= aimMdl then return end
-			if onlyLocked and mdl ~= lockedMdl then return end
-			scanModel = mdl
-			local mainPart = resolveTargetPart(mdl)
-			if not (mainPart and mainPart:IsDescendantOf(Workspace)) then return end
-			local mainOffset = mainPart.Position - camPos
-			if mainOffset:Dot(mainOffset) > maxDist2 then return end
-			checkPart(mainPart)
-			checkPart(RIG.head(mdl))
-			checkPart(RIG.body(mdl))
-			checkPart(RIG.root(mdl))
-			for _, pname in ipairs(TB.BODY_PARTS) do
-				local bp = RIG.part(mdl, pname)
-				if bp then checkPart(bp) end
-			end
-		end)
-		if found then return finish(found) end
-	end
-	return finish(nil)
-end
-
-function TB.step(now, lpAliveOverride)
-	local cam = Workspace.CurrentCamera
-	if cam then
-		local f = tonumber(cam.FieldOfView) or 70
-		if f >= (TB.baseFov or 70) - 2 and f <= 120 then
-			TB.baseFov = (TB.baseFov or 70) + (f - (TB.baseFov or 70)) * 0.05
-		end
-	end
-	TB.updateHoldBtn()
-	TB.drawPad()
-	TB.updateStatus(false)
-	local ctx = TB.ctx
-	local lpAlive = lpAliveOverride
-	if lpAlive == nil then lpAlive = LP.Character ~= nil and RIG.alive(LP.Character) end
-	local character = LP.Character
-	local hasTool = (not AIMCFG.TbNeedTool) or (character ~= nil and character:FindFirstChildOfClass("Tool") ~= nil)
-	local typing = false
-	do
-		local okF, box = pcall(UIS.GetFocusedTextBox, UIS)
-		if okF and box ~= nil then typing = true end
-	end
-	if not (ctx and AIMCFG.TbEnabled and alive and lpAlive and hasTool) or typing or TB.moving or (ctx.isEditing and ctx.isEditing()) then
-		TB.detectNextAt, TB.detectCached = 0, nil
-		TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked, TB.pausedReason, TB.burstLeft = nil, nil, nil, false, nil, 0
-		if TB.pressing then TB.release(now) end
-		return
-	end
-	-- Гейты Pro: перезарядка, Hold-to-trigger, ADS
-	local pause = nil
-	if TB.isReloading() then
-		pause = "перезарядка"
-	elseif AIMCFG.TbHoldGate and not TB.isHoldActive() then
-		pause = "ожидание HOLD"
-	elseif AIMCFG.TbOnlyAds and not TB.isAdsActive() then
-		pause = "ожидание ADS"
-	end
-	TB.pausedReason = pause
-	if pause then
-		TB.detectNextAt, TB.detectCached = 0, nil
-		TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked, TB.burstLeft = nil, nil, nil, false, 0
-		if TB.pressing then TB.release(now) end
-		return
-	end
-
-	local target = TB.detectTarget()
-	local cx, cy = TB.getPadCenter()
-	if target ~= nil then
-		TB.lastTarget = target
-		TB.lostAt = nil
-		TB.lastHitAt = now
-		TB.locked = true
-		if TB.seenAt == nil then
-			TB.seenAt = now
-			local j = AIMCFG.TbJitter or 0
-			TB.curDelay = math.max(0, AIMCFG.TbDelay + (j > 0 and ((math.random() * 2 - 1) * j) or 0))
-		end
-		local ready = (now - TB.seenAt) >= (TB.curDelay or AIMCFG.TbDelay)
-		local holdLen = TB.curHold or AIMCFG.TbHold
-		if AIMCFG.TbMode == "Hold" then
-			if TB.pressing then
-				-- Защита камеры на телефоне: если виртуальный Touch пошёл в пустой 3D-экран (не на кнопку),
-				-- не держим его зажатым бесконечно, иначе CameraModule заблокирует вращение экрана пальцем.
-				if TB.touchOnWorld and UIS.TouchEnabled and (now - TB.pressedAt) >= 0.025 then
-					TB.release(now)
-					TB.cooldownUntil = now + math.max(0.06, AIMCFG.TbCooldown or 0)
-				end
-			elseif ready and now >= (TB.cooldownUntil or 0) then
-				TB.press(cx, cy, now)
-			end
-		elseif AIMCFG.TbMode == "Burst" then
-			if TB.pressing then
-				local maxLen = (TB.touchOnWorld and UIS.TouchEnabled) and math.min(holdLen, 0.025) or holdLen
-				if (now - TB.pressedAt) >= maxLen then
-					TB.release(now)
-					if TB.burstLeft > 0 then
-						TB.burstNextAt = now + AIMCFG.TbBurstGap
-					else
-						TB.cooldownUntil = now + math.max(AIMCFG.TbCooldown or 0, AIMCFG.TbBurstGap)
-					end
-				end
-			elseif TB.burstLeft > 0 then
-				if now >= (TB.burstNextAt or 0) then
-					TB.burstLeft -= 1
-					TB.press(cx, cy, now)
-				end
-			elseif ready and now >= (TB.cooldownUntil or 0) then
-				TB.burstLeft = math.max(1, (AIMCFG.TbBurstCount or 3)) - 1
-				TB.press(cx, cy, now)
-			end
-		else -- Tap
-			local gap = math.max(0.03, AIMCFG.TbDelay, AIMCFG.TbCooldown or 0)
-			if TB.pressing then
-				local maxLen = (TB.touchOnWorld and UIS.TouchEnabled) and math.min(holdLen, 0.025) or holdLen
-				if (now - TB.pressedAt) >= maxLen then
-					TB.release(now)
-					TB.cooldownUntil = now + (AIMCFG.TbCooldown or 0)
-				end
-			elseif ready and now >= (TB.cooldownUntil or 0) and (now - TB.releasedAt) >= gap then
-				TB.press(cx, cy, now)
-			end
-		end
-	else
-		local targetGone = not (TB.lastTarget and TB.lastTarget:IsDescendantOf(Workspace) and RIG.alive(TB.lastTarget))
-		if TB.lostAt == nil then TB.lostAt = now end
-		-- Мгновенная остановка огня при смерти или выходе цели из прицела/поля зрения (TB.GRACE_HOLD = 0).
-		if not targetGone then
-			if TB.pressing and AIMCFG.TbMode == "Hold" and TB.GRACE_HOLD > 0 and (now - TB.lostAt) < TB.GRACE_HOLD then
-				return
-			end
-			if not TB.pressing and TB.seenAt ~= nil and (now - TB.lostAt) < TB.GRACE_DELAY then
-				return
-			end
-		end
-		TB.seenAt, TB.lostAt, TB.locked, TB.burstLeft = nil, nil, false, 0
-		if TB.pressing then
-			-- Цель убита, пропала или вышла из поля зрения -> прекращаем стрельбу МГНОВЕННО (0 мс) во всех режимах!
-			if targetGone or AIMCFG.TbMode == "Hold" or target == nil then
-				TB.release(now)
-			end
-		end
-		TB.lastTarget = nil
-	end
-	-- Страховка от залипания выстрела (watchdog)
-	if TB.pressing then
-		if AIMCFG.TbMode ~= "Hold" and (now - TB.pressedAt) >= ((TB.curHold or AIMCFG.TbHold) + 0.15) then
-			TB.release(now)
-		elseif (now - (TB.lastHitAt or TB.pressedAt)) >= 0.25 then
-			TB.release(now)
-		end
-	end
-end
-
-function TB.init(ctx)
-	TB.stop()
-	TB.ctx = ctx
-	local og = ctx.og
-	local pad = new("Frame", {
-		Name = "EnkaisyTriggerPad", Size = O(AIMCFG.TbPadSize, AIMCFG.TbPadSize),
-		AnchorPoint = V2(0.5, 0.5), Position = S(AIMCFG.TbPadX, AIMCFG.TbPadY),
-		BackgroundColor3 = Color3.fromRGB(255, 195, 65), BackgroundTransparency = 0.84,
-		Visible = false, Active = false, Selectable = false, ZIndex = 4,
-	}, og)
-	new("UICorner", {CornerRadius = UDim.new(1, 0)}, pad)
-	TB.padStroke = stroke(pad, Color3.fromRGB(255, 195, 65), 0.1, 2)
-	TB.padLbl = new("TextLabel", {
-		Size = S(1, 1), BackgroundTransparency = 1, Text = "TB",
-		TextColor3 = Color3.fromRGB(255, 195, 65), FontFace = GB, TextSize = 11, Active = false,
-	}, pad)
-	TB.pad = pad
-
-	-- Защита от залипания огня при респавне и потере фокуса окна
-	table.insert(TB.conns, LP.CharacterRemoving:Connect(function()
-		TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked, TB.burstLeft = nil, nil, nil, false, 0
-		TB.release()
-	end))
-	pcall(function()
-		table.insert(TB.conns, UIS.WindowFocusReleased:Connect(function()
-			TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked, TB.burstLeft, TB.holdDown = nil, nil, nil, false, 0, false
-			TB.release()
-		end))
-	end)
-
-	-- Перетаскивание круга пальцем/мышью по дельте (не прыгает из-за GuiInset на Android/iOS)
-	local dragAct, startPos, startX, startY
-	local function onMove(i)
-		if not (TB.moving and dragAct and move(i) and (i == dragAct or i.UserInputType == UT.MouseMovement)) then return end
-		local parentGui = (pad.Parent and pad.Parent:IsA("ScreenGui")) and pad.Parent or og
-		local vp = parentGui.AbsoluteSize
-		if vp.X > 1 and vp.Y > 1 then
-			local d = i.Position - startPos
-			AIMCFG.TbPadX = math.clamp(startX + d.X / vp.X, 0.03, 0.97)
-			AIMCFG.TbPadY = math.clamp(startY + d.Y / vp.Y, 0.03, 0.97)
-			TB.drawPad()
-		end
-	end
-	local function onEnd(i)
-		if dragAct and (i == dragAct or i.UserInputType == UT.MouseButton1) then
-			dragAct = nil
-			dragMoves[onMove], dragEnds[onEnd] = nil, nil
-			TB.saveCurrentSlot()
-			saveSoon()
-		end
-	end
-	TB.dragMoveFn, TB.dragEndFn = onMove, onEnd
-	table.insert(TB.conns, pad.InputBegan:Connect(function(i)
-		if not (TB.moving and press(i)) then return end
-		dragAct, startPos, startX, startY = i, i.Position, AIMCFG.TbPadX, AIMCFG.TbPadY
-		dragMoves[onMove], dragEnds[onEnd] = true, true
-	end))
-
-	-- Плавающая панель в режиме настройки положения и размера круга
-	local bar = new("Frame", {
-		Name = "EnkaisyTriggerBar", Size = O(304, 72), AnchorPoint = V2(0.5, 0),
-		Position = U(0.5, 0, 0, 14), BackgroundColor3 = C.Win, BackgroundTransparency = 0.06,
-		Visible = false, Active = true, ZIndex = 12,
-	}, og)
-	rr(bar, 14) stroke(bar, C.Line, 0, 1)
-	TB.barLabel = new("TextLabel", {
-		Size = U(1, -16, 0, 20), Position = O(8, 6), BackgroundTransparency = 1,
-		Text = "Круг триггербота", TextColor3 = C.W, FontFace = GB, TextSize = 11, Active = false,
-	}, bar)
-	local btnRow = row(bar, 32, 6, 1)
-	btnRow.Position, btnRow.Size = O(8, 32), U(1, -16, 0, 32)
-	local bMinus = button(btnRow, "− размер", {Size = U(0.32, -4, 1, 0), TextSize = 11, LayoutOrder = 1})
-	local bPlus = button(btnRow, "+ размер", {Size = U(0.32, -4, 1, 0), TextSize = 11, LayoutOrder = 2})
-	local bDone = button(btnRow, "Готово", {Size = U(0.36, -4, 1, 0), TextSize = 11, LayoutOrder = 3}, {primary = true})
-	table.insert(TB.conns, bMinus.Activated:Connect(function()
-		AIMCFG.TbPadSize = math.clamp(AIMCFG.TbPadSize - 8, 24, 220)
-		TB.saveCurrentSlot()
-		TB.drawPad()
-		if TB.refreshUI then TB.refreshUI() end
-		saveSoon()
-	end))
-	table.insert(TB.conns, bPlus.Activated:Connect(function()
-		AIMCFG.TbPadSize = math.clamp(AIMCFG.TbPadSize + 8, 24, 220)
-		TB.saveCurrentSlot()
-		TB.drawPad()
-		if TB.refreshUI then TB.refreshUI() end
-		saveSoon()
-	end))
-	table.insert(TB.conns, bDone.Activated:Connect(function() TB.setMoving(false) end))
-	TB.bar = bar
-	if IRTERCore and IRTERCore.BindTrigger then
-		pcall(function() IRTERCore:BindTrigger(pad, TB.padStroke, TB.padLbl, ctx.playerGui) end)
-	end
-	TB.drawPad()
-	TB.updateHoldBtn()
-	TB.updateStatus(true)
-end
-
-function TB.stop()
-	TB.release()
-	TB.moving = false
-	TB.seenAt, TB.lostAt, TB.lastTarget, TB.locked = nil, nil, nil, false
-	TB.heldBtn, TB.heldGuiMode, TB.heldInput, TB.activeChannel, TB.mouseSub, TB.hybridSub, TB.uiComboSub = nil, nil, nil, nil, nil, nil, nil
-	TB.touchOnWorld, TB.touchDownPos = false, nil
-	TB.burstLeft, TB.burstNextAt, TB.cooldownUntil, TB.flashUntil, TB.pausedReason, TB.holdDown = 0, 0, 0, 0, nil, false
-	table.clear(TB.shotTimes)
-	if IRTERCore and IRTERCore.UnbindTrigger then
-		pcall(function() IRTERCore:UnbindTrigger() end)
-	end
-	if TB.dragMoveFn then dragMoves[TB.dragMoveFn] = nil end
-	if TB.dragEndFn then dragEnds[TB.dragEndFn] = nil end
-	if TB.holdDragMove then dragMoves[TB.holdDragMove] = nil end
-	if TB.holdDragEnd then dragEnds[TB.holdDragEnd] = nil end
-	for _, c in TB.conns do pcall(function() c:Disconnect() end) end
-	table.clear(TB.conns)
-	if TB.pad and TB.pad.Parent then TB.pad:Destroy() end
-	if TB.bar and TB.bar.Parent then TB.bar:Destroy() end
-	if TB.holdBtn and TB.holdBtn.Parent then TB.holdBtn:Destroy() end
-	TB.pad, TB.padStroke, TB.padLbl, TB.bar, TB.barLabel = nil, nil, nil, nil, nil
-	TB.holdBtn, TB.holdStroke, TB.holdLbl, TB.holdDragMove, TB.holdDragEnd = nil, nil, nil, nil, nil
-	TB.ctx = nil
-end
 
 -- ===== v4.7.32-33 Keybinds: настраиваемая плавающая панель быстрого включения + горячие клавиши =====
 KB = {conns = {}, rowConns = {}, rows = {}, listening = nil, editing = false}
@@ -6028,32 +3961,11 @@ KB.ITEMS = {
 		end,
 	},
 	{
-		id = "Trigger", label = "Trigger",
-		get = function() return AIMCFG.TbEnabled end,
-		toggle = function()
-			AIMCFG.TbEnabled = not AIMCFG.TbEnabled
-			if not AIMCFG.TbEnabled then TB.release() end
-			if TB.refreshUI then TB.refreshUI() else TB.drawPad() end
-			KB.refresh()
-			saveSoon()
-		end,
-	},
-	{
 		id = "ESP", label = "ESP",
 		get = function() return CFG.On end,
 		toggle = function()
 			CFG.On = not CFG.On
 			if GLB.espRefresh then GLB.espRefresh() end
-			KB.refresh()
-			saveSoon()
-		end,
-	},
-	{
-		id = "RCS", label = "RCS",
-		get = function() return AIMCFG.Rcs end,
-		toggle = function()
-			AIMCFG.Rcs = not AIMCFG.Rcs
-			if GLB.aimRefresh then GLB.aimRefresh() end
 			KB.refresh()
 			saveSoon()
 		end,
@@ -6155,27 +4067,20 @@ KB.ITEMS = {
 			saveSoon()
 		end,
 	},
-	{
-		id = "TbCircleMode", label = "Trigger Layer",
-		get = function()
-			local core = _G.IRTERCore
-			return core ~= nil and core:GetTriggerMode() ~= "TopOverlay"
-		end,
-		badge = function()
-			local m = _G.IRTERCore and _G.IRTERCore:GetTriggerMode() or "TopOverlay"
-			return m == "InWorld3D" and "3D" or m == "InGameUI" and "UI" or "TOP"
-		end,
-		toggle = function()
-			local core = _G.IRTERCore
-			if core then core:CycleTriggerMode() end
-			KB.refresh()
-			saveSoon()
-		end,
-	},
 }
 
 KB.BY_ID = {}
 for _, it in ipairs(KB.ITEMS) do KB.BY_ID[it.id] = it end
+if type(UICFG.KbItems) == "table" then
+	local clean = {}
+	for _, id in ipairs(UICFG.KbItems) do
+		if KB.BY_ID[id] then table.insert(clean, id) end
+	end
+	UICFG.KbItems = clean
+end
+if type(UICFG.KbKeys) == "table" then
+	for id in pairs(UICFG.KbKeys) do if not KB.BY_ID[id] then UICFG.KbKeys[id] = nil end end
+end
 
 function KB.has(id)
 	if type(UICFG.KbItems) ~= "table" then return false end
@@ -6602,7 +4507,7 @@ function KB.init(og)
 			local bound = KB.getKey(item.id)
 			if bound ~= "" and bound == name then
 				item.toggle()
-				if item.id ~= "CircleMode" and item.id ~= "TbCircleMode" then
+				if item.id ~= "CircleMode" then
 					local onNow = item.get()
 					UIPlus.toast(item.label .. " " .. (onNow and "ON" or "OFF"), "Keybind: " .. name, onNow and "on" or "off")
 				end
@@ -6662,36 +4567,7 @@ IRTERCore = {
 		vp = V2(1280, 720),
 		color = C.W,
 	},
-	-- v4.7.40: состояние и слои круга триггербота (TopOverlay / InGameUI / InWorld3D)
-	tbMode = "TopOverlay",
-	tbBound = false,
-	tbTopGui = nil,
-	tbInGameGui = nil,
-	tbPad = nil,
-	tbPadStroke = nil,
-	tbPadLbl = nil,
-	tbWorldPart = nil,
-	tbWorldFront = nil,
-	tbWorldBack = nil,
-	tbWorldFrontStroke = nil,
-	tbWorldBackStroke = nil,
-	tbWorldFrontLbl = nil,
-	tbWorldBackLbl = nil,
-	tbWorldPoint = nil,
-	tbListeners = {},
-	tbStatusLbl = nil,
-	tbRefreshUI = nil,
-	tbState = {
-		visible = false,
-		x = 0.86,
-		y = 0.72,
-		size = 76,
-		color = Color3.fromRGB(255, 195, 65),
-		fillAlpha = 0.84,
-		thick = 2,
-		tag = "TB",
-		moving = false,
-	},
+
 }
 _G.IRTERCore = IRTERCore
 
@@ -7069,7 +4945,6 @@ function IRTERCore:Init(cfg)
 	self.inited = true
 	self.renderConn = RS.RenderStepped:Connect(function(dt)
 		pcall(function() self:Render(dt) end)
-		pcall(function() self:RenderTrigger(dt) end)
 	end)
 	self:SetMode(AIMCFG.FovRenderMode or "TopOverlay", true)
 end
@@ -7081,7 +4956,6 @@ function IRTERCore:Stop()
 	end
 	self.inited = false
 	self:HideAll()
-	self:UnbindTrigger()
 	if self.worldPart then
 		pcall(function() self.worldPart:Destroy() end)
 		self.worldPart = nil
@@ -7098,398 +4972,6 @@ function IRTERCore:Stop()
 	end
 	self.fov, self.fovStroke, self.isEditing = nil, nil, nil
 	table.clear(self.listeners)
-end
-
--- ===== v4.7.40 IRTERCore: режимы отображения круга триггербота (TopOverlay / InGameUI / InWorld3D) =====
-function IRTERCore:GetTriggerMode()
-	return self.tbMode
-end
-
-function IRTERCore:OnTriggerModeChanged(fn)
-	if type(fn) ~= "function" then return function() end end
-	self.tbListeners[fn] = true
-	return function() self.tbListeners[fn] = nil end
-end
-
-function IRTERCore:UpdateTriggerStatus()
-	local lbl = self.tbStatusLbl
-	if not (lbl and lbl.Parent) then return end
-	local mode = self.tbMode
-	local detail
-	if mode == "TopOverlay" then
-		detail = "DisplayOrder: MAX · поверх всех меню"
-	elseif mode == "InGameUI" then
-		detail = string.format("DisplayOrder: %d · уровень HUD игры", AIMCFG.TbUiOrder or 0)
-	else
-		detail = string.format("3D Workspace · якорь: %s · перекрывается стенами", tostring(AIMCFG.TbWorldAnchor or "Character"))
-	end
-	lbl.Text = string.format("IRTERCore (Trigger): %s (%s)", mode, detail)
-end
-
-function IRTERCore:EnsureTriggerWorld3D()
-	if self.tbWorldPart then return end
-	local part = new("Part", {
-		Name = "IRTERCore_WorldTriggerCircle",
-		Size = Vector3.new(3, 3, 0.05),
-		Anchored = true,
-		CanCollide = false,
-		CanTouch = false,
-		CanQuery = false,
-		CastShadow = false,
-		Transparency = 1,
-	})
-	self.tbWorldPart = part
-
-	local function makeFace(faceEnum, tag)
-		local sg = new("SurfaceGui", {
-			Name = tag,
-			Face = faceEnum,
-			AlwaysOnTop = false,
-			LightInfluence = 0,
-			ClipsDescendants = false,
-			SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud,
-			PixelsPerStud = 64,
-			Enabled = true,
-		}, part)
-		local fr = new("Frame", {
-			Name = "TriggerRing",
-			AnchorPoint = V2(0.5, 0.5),
-			Position = S(0.5, 0.5),
-			Size = S(0.92, 0.92),
-			BackgroundColor3 = Color3.fromRGB(255, 195, 65),
-			BackgroundTransparency = 0.84,
-			BorderSizePixel = 0,
-			Active = false,
-		}, sg)
-		new("UICorner", {CornerRadius = UDim.new(0.5, 0)}, fr)
-		local st = stroke(fr, Color3.fromRGB(255, 195, 65), 0.1, 3)
-		local lb = new("TextLabel", {
-			Size = S(1, 1), BackgroundTransparency = 1, Text = "TB",
-			TextColor3 = Color3.fromRGB(255, 195, 65), FontFace = GB, TextScaled = true, Active = false,
-		}, fr)
-		return fr, st, lb
-	end
-
-	self.tbWorldFront, self.tbWorldFrontStroke, self.tbWorldFrontLbl = makeFace(Enum.NormalId.Front, "FrontTriggerCircle")
-	self.tbWorldBack, self.tbWorldBackStroke, self.tbWorldBackLbl = makeFace(Enum.NormalId.Back, "BackTriggerCircle")
-end
-
-function IRTERCore:HideTriggerAll()
-	if self.tbPad then setp(self.tbPad, "Visible", false) end
-	if self.tbTopGui and self.tbTopGui.Enabled then self.tbTopGui.Enabled = false end
-	if self.tbInGameGui and self.tbInGameGui.Enabled then self.tbInGameGui.Enabled = false end
-	if self.tbWorldPart and self.tbWorldPart.Parent ~= nil then
-		self.tbWorldPart.Parent = nil
-	end
-end
-
-function IRTERCore:SetTriggerMode(mode, silent)
-	local norm = self:NormalizeMode(mode)
-	if not norm then
-		return false, "Unknown IRTERCore trigger mode: " .. tostring(mode)
-	end
-	local prev = self.tbMode
-	self:HideTriggerAll()
-	self.tbMode = norm
-	AIMCFG.TbRenderMode = norm
-
-	if self.tbBound then
-		if norm == "TopOverlay" then
-			if self.tbTopGui then
-				self.tbTopGui.DisplayOrder = self.TOP_DISPLAY_ORDER
-				self.tbTopGui.IgnoreGuiInset = true
-				self.tbTopGui.Enabled = true
-				if self.tbPad and self.tbPad.Parent ~= self.tbTopGui then
-					self.tbPad.Parent = self.tbTopGui
-				end
-			end
-		elseif norm == "InGameUI" then
-			if self.tbInGameGui then
-				self.tbInGameGui.DisplayOrder = math.clamp(math.floor((tonumber(AIMCFG.TbUiOrder) or 0) + 0.5), -100, 200)
-				self.tbInGameGui.IgnoreGuiInset = true
-				self.tbInGameGui.Enabled = true
-				if self.tbPad and self.tbPad.Parent ~= self.tbInGameGui then
-					self.tbPad.Parent = self.tbInGameGui
-				end
-			end
-		elseif norm == "InWorld3D" then
-			self:EnsureTriggerWorld3D()
-			if AIMCFG.TbWorldAnchor == "WorldPoint" and not self.tbWorldPoint then
-				self.tbWorldPoint = self:CaptureDefaultWorldPoint()
-			end
-		end
-		self:RenderTrigger(0)
-	end
-
-	self:UpdateTriggerStatus()
-	if prev ~= norm and not silent then
-		for fn in self.tbListeners do
-			pcall(fn, norm, prev)
-		end
-	end
-	if self.tbRefreshUI and not silent then
-		pcall(self.tbRefreshUI)
-	end
-	if KB and KB.refresh and not silent then
-		pcall(KB.refresh)
-	end
-	if prev ~= norm and not silent then
-		UIPlus.toast("Trigger Circle: " .. norm, norm == "TopOverlay" and "Поверх всех интерфейсов" or norm == "InGameUI" and ("DisplayOrder: " .. tostring(AIMCFG.TbUiOrder or 0)) or ("3D Workspace · " .. tostring(AIMCFG.TbWorldAnchor or "Character")), "accent")
-	end
-	return true, norm
-end
-
-function IRTERCore:CycleTriggerMode()
-	local idx = table.find(self.MODES, self.tbMode) or 1
-	local nextMode = self.MODES[idx % #self.MODES + 1]
-	return self:SetTriggerMode(nextMode)
-end
-
-function IRTERCore:SetAllModes(mode, silent)
-	local ok1, r1 = self:SetMode(mode, silent)
-	local ok2, r2 = self:SetTriggerMode(mode, silent)
-	return ok1 and ok2, r1 or r2
-end
-
-function IRTERCore:SetTriggerDisplayOrder(order)
-	local val = math.clamp(math.floor((tonumber(order) or 0) + 0.5), -100, 200)
-	AIMCFG.TbUiOrder = val
-	if self.tbInGameGui then
-		self.tbInGameGui.DisplayOrder = val
-	end
-	self:UpdateTriggerStatus()
-	return val
-end
-
-function IRTERCore:SetTriggerWorldAnchor(anchor)
-	if not table.find(self.ANCHORS, anchor) then return false end
-	AIMCFG.TbWorldAnchor = anchor
-	if anchor == "WorldPoint" and not self.tbWorldPoint then
-		self.tbWorldPoint = self:CaptureDefaultWorldPoint()
-	end
-	self:UpdateTriggerStatus()
-	if self.tbBound and self.tbMode == "InWorld3D" then
-		self:RenderTrigger(0)
-	end
-	return true
-end
-
-function IRTERCore:SetTriggerWorldPoint(pos)
-	if typeof(pos) == "Vector3" then
-		self.tbWorldPoint = pos
-	else
-		self.tbWorldPoint = self:CaptureDefaultWorldPoint()
-	end
-	AIMCFG.TbWorldAnchor = "WorldPoint"
-	self:UpdateTriggerStatus()
-	if self.tbBound and self.tbMode == "InWorld3D" then
-		self:RenderTrigger(0)
-	end
-	return self.tbWorldPoint
-end
-
-function IRTERCore:UpdateTriggerState(visible, x, y, size, color, fillAlpha, thick, tag, moving)
-	local st = self.tbState
-	if visible ~= nil then st.visible = visible and true or false end
-	if x then st.x = x end
-	if y then st.y = y end
-	if size then st.size = size end
-	if color then st.color = color end
-	if fillAlpha ~= nil then st.fillAlpha = fillAlpha end
-	if thick ~= nil then st.thick = thick end
-	if tag ~= nil then st.tag = tag end
-	if moving ~= nil then st.moving = moving and true or false end
-	self._tbDirty = true
-end
-
-function IRTERCore:RenderTrigger(_dt)
-	if not self.tbBound then return end
-	local now = os.clock()
-	if not self._tbDirty and (now - (self._lastTbRenderT or 0)) < 0.003 then return end
-	self._lastTbRenderT = now
-	self._tbDirty = false
-	local st = self.tbState
-	local A = AIMCFG
-	local col = st.color or Color3.fromRGB(255, 195, 65)
-	local fillA = st.fillAlpha ~= nil and st.fillAlpha or 0.84
-	local thick = st.thick or 2
-	local tag = st.tag or "TB"
-	local activeMode = st.moving and "TopOverlay" or self.tbMode
-
-	if activeMode == "TopOverlay" or activeMode == "InGameUI" then
-		if self.tbWorldPart and self.tbWorldPart.Parent ~= nil then
-			self.tbWorldPart.Parent = nil
-		end
-		local activeGui = activeMode == "TopOverlay" and self.tbTopGui or self.tbInGameGui
-		local otherGui = activeMode == "TopOverlay" and self.tbInGameGui or self.tbTopGui
-		if otherGui and otherGui.Enabled then otherGui.Enabled = false end
-		if activeGui then
-			if not activeGui.Enabled then activeGui.Enabled = true end
-			if self.tbPad and self.tbPad.Parent ~= activeGui then
-				self.tbPad.Parent = activeGui
-			end
-		end
-		if self.tbPad then
-			setp(self.tbPad, "Visible", st.visible)
-			if st.visible then
-				local d = math.clamp(math.floor((st.size or A.TbPadSize or 76) + 0.5), 24, 220)
-				setp(self.tbPad, "Size", O(d, d))
-				setp(self.tbPad, "Position", S(st.x or A.TbPadX, st.y or A.TbPadY))
-				setp(self.tbPad, "Active", st.moving)
-				setp(self.tbPad, "BackgroundColor3", col)
-				setp(self.tbPad, "BackgroundTransparency", fillA)
-				if self.tbPadStroke then
-					setp(self.tbPadStroke, "Color", col)
-					setp(self.tbPadStroke, "Thickness", thick)
-				end
-				if self.tbPadLbl then
-					setp(self.tbPadLbl, "Text", tag)
-					setp(self.tbPadLbl, "TextColor3", col)
-				end
-			end
-		end
-		return
-	end
-
-	-- Режим InWorld3D: 2D-слои триггера выключены, круг отображается в 3D-пространстве Workspace
-	if self.tbPad then setp(self.tbPad, "Visible", false) end
-	if self.tbTopGui and self.tbTopGui.Enabled then self.tbTopGui.Enabled = false end
-	if self.tbInGameGui and self.tbInGameGui.Enabled then self.tbInGameGui.Enabled = false end
-
-	if not st.visible then
-		if self.tbWorldPart and self.tbWorldPart.Parent ~= nil then
-			self.tbWorldPart.Parent = nil
-		end
-		return
-	end
-
-	self:EnsureTriggerWorld3D()
-	local part = self.tbWorldPart
-	local cam = Workspace.CurrentCamera
-	if not (part and cam) then return end
-
-	local anchor = A.TbWorldAnchor or "Character"
-	local scale = math.clamp(tonumber(A.TbWorldScale) or 1, 0.2, 3)
-	local dist = math.clamp(tonumber(A.TbWorldDist) or 12, 2, 80)
-	local dPx = math.clamp(tonumber(st.size) or A.TbPadSize or 76, 24, 220)
-	local pos, diam
-
-	if anchor == "Camera" then
-		local vp = cam.ViewportSize
-		local sx = math.max(1, vp.X) * (st.x or A.TbPadX)
-		local sy = math.max(1, vp.Y) * (st.y or A.TbPadY)
-		local ray = cam:ViewportPointToRay(sx, sy)
-		pos = ray.Origin + ray.Direction.Unit * dist
-		local vpH = math.max(1, vp.Y)
-		local halfFov = math.rad(math.clamp(tonumber(cam.FieldOfView) or 70, 20, 120)) * 0.5
-		local studsPerPx = (2 * dist * math.tan(halfFov)) / vpH
-		diam = math.clamp(dPx * studsPerPx * scale, 0.4, 80)
-	elseif anchor == "WorldPoint" then
-		pos = self.tbWorldPoint or self:CaptureDefaultWorldPoint()
-		self.tbWorldPoint = pos
-		diam = math.clamp((dPx / 26) * scale, 0.9, 36)
-	else
-		local ch = LP.Character
-		local root = ch and (ch:FindFirstChild("HumanoidRootPart") or ch:FindFirstChild("Head") or ch.PrimaryPart)
-		if root and root:IsA("BasePart") then
-			local basePos = root.Position + Vector3.new(0, 0.4, 0)
-			local toCam = cam.CFrame.Position - basePos
-			local off = toCam.Magnitude > 0.2 and toCam.Unit * 1.4 or Vector3.new(0, 0, 0)
-			pos = basePos + off
-		else
-			pos = cam.CFrame.Position + cam.CFrame.LookVector * dist
-		end
-		diam = math.clamp((dPx / 26) * scale, 0.9, 36)
-	end
-
-	local camPos = cam.CFrame.Position
-	local cf = (camPos - pos).Magnitude > 0.05 and CFrame.lookAt(pos, camPos) or CFrame.new(pos)
-	part.Size = Vector3.new(diam, diam, 0.05)
-	part.CFrame = cf
-	if part.Parent ~= Workspace then
-		part.Parent = Workspace
-	end
-
-	local stroke3D = math.clamp(thick * 2.2, 1.5, 16)
-	if self.tbWorldFront then
-		setp(self.tbWorldFront, "BackgroundColor3", col)
-		setp(self.tbWorldFront, "BackgroundTransparency", fillA)
-	end
-	if self.tbWorldBack then
-		setp(self.tbWorldBack, "BackgroundColor3", col)
-		setp(self.tbWorldBack, "BackgroundTransparency", fillA)
-	end
-	if self.tbWorldFrontStroke then
-		setp(self.tbWorldFrontStroke, "Color", col)
-		setp(self.tbWorldFrontStroke, "Thickness", stroke3D)
-	end
-	if self.tbWorldBackStroke then
-		setp(self.tbWorldBackStroke, "Color", col)
-		setp(self.tbWorldBackStroke, "Thickness", stroke3D)
-	end
-	if self.tbWorldFrontLbl then
-		setp(self.tbWorldFrontLbl, "Text", tag)
-		setp(self.tbWorldFrontLbl, "TextColor3", col)
-	end
-	if self.tbWorldBackLbl then
-		setp(self.tbWorldBackLbl, "Text", tag)
-		setp(self.tbWorldBackLbl, "TextColor3", col)
-	end
-end
-
-function IRTERCore:BindTrigger(pad, padStroke, padLbl, playerGui)
-	self:UnbindTrigger()
-	local pg = playerGui or LP:WaitForChild("PlayerGui")
-	self.tbPad = pad
-	self.tbPadStroke = padStroke
-	self.tbPadLbl = padLbl
-
-	local tbTop = new("ScreenGui", {
-		Name = "IRTERCore_TriggerTopOverlay",
-		ResetOnSpawn = false,
-		DisplayOrder = self.TOP_DISPLAY_ORDER,
-		IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		Enabled = false,
-	}, pg)
-	pcall(function() tbTop.ScreenInsets = Enum.ScreenInsets.None end)
-	self.tbTopGui = tbTop
-
-	local tbInGame = new("ScreenGui", {
-		Name = "IRTERCore_TriggerInGameUI",
-		ResetOnSpawn = false,
-		DisplayOrder = math.clamp(math.floor((tonumber(AIMCFG.TbUiOrder) or 0) + 0.5), -100, 200),
-		IgnoreGuiInset = true,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		Enabled = false,
-	}, pg)
-	pcall(function() tbInGame.ScreenInsets = Enum.ScreenInsets.None end)
-	self.tbInGameGui = tbInGame
-
-	self.tbBound = true
-	self:SetTriggerMode(AIMCFG.TbRenderMode or "TopOverlay", true)
-end
-
-function IRTERCore:UnbindTrigger()
-	self.tbBound = false
-	self:HideTriggerAll()
-	if self.tbWorldPart then
-		pcall(function() self.tbWorldPart:Destroy() end)
-		self.tbWorldPart = nil
-	end
-	self.tbWorldFront, self.tbWorldBack = nil, nil
-	self.tbWorldFrontStroke, self.tbWorldBackStroke = nil, nil
-	self.tbWorldFrontLbl, self.tbWorldBackLbl = nil, nil
-	if self.tbTopGui then
-		pcall(function() self.tbTopGui:Destroy() end)
-		self.tbTopGui = nil
-	end
-	if self.tbInGameGui then
-		pcall(function() self.tbInGameGui:Destroy() end)
-		self.tbInGameGui = nil
-	end
-	self.tbPad, self.tbPadStroke, self.tbPadLbl = nil, nil, nil
-	table.clear(self.tbListeners)
 end
 
 -- v4.7.45 UI управления типами моделей (вынесено из buildAim для экономии локалов)
@@ -7555,6 +5037,7 @@ local function buildAim(page, api)
 			if not RIG.hasTag(inst) then tagged[inst] = nil end
 		end)
 	end
+
 
 	-- ответ сервера на выстрел (hit / miss / причина отказа) — показывается в HUD
 	local srvCode, srvT, remoteBound = "-", 0, nil
@@ -7668,7 +5151,6 @@ local function buildAim(page, api)
 	local previewFov = false -- живой предпросмотр круга, пока открыта вкладка FOV
 	-- ЭКРАННОЕ ПРОСТРАНСТВО, общее для логики и визуала; заполняется updateSpace() в начале каждого кадра:
 	--   vp     — размер экрана в пикселях (camera.ViewportSize)
-	--   aim    — ТОЧКА НАВЕДЕНИЯ (px экрана): выбор цели, поворот камеры, triggerbot, выстрел
 	--   circle — где РИСУЕТСЯ круг (по умолчанию = aim, но его можно отвязать)
 	--   fov / lock — радиусы областей (px экрана); тот же fov использует и отрисовка круга
 	local SP = {vp = V2(1920, 1080), aim = V2(960, 540), circle = V2(960, 540), fov = 0, lock = 0}
@@ -7979,122 +5461,6 @@ local function buildAim(page, api)
 	local function circleN() return V2(SP.circle.X / SP.vp.X, SP.circle.Y / SP.vp.Y) end
 	local function aimN() return V2(SP.aim.X / SP.vp.X, SP.aim.Y / SP.vp.Y) end
 
-	-- ===== RCS (Recoil Control System) =====
-	-- Игра может сама двигать камеру вверх при выстреле (Tool.Attributes RecoilPitch / RecoilYaw
-	-- в градусах, периодическое дрожание — MuzzleOffset как Vector3 в градусах). RCS это гасит:
-	--   * запоминает прицел перед выстрелом и возвращает его после отдачи (плавность = RcsSmooth);
-	--   * при RcsSuppress отдача камеры не отрисовывается вовсе — ствол не задирается;
-	--   * точка выстрела считается от прицела ДО отдачи (shoot), поэтому пуля не уходит выше цели.
-	local rcsRef -- {cf = прицел до выстрела, t = когда}
-	local rcsPulses, rcsCorr = {}, CFrame.new() -- остатки отдачи (MuzzleOffset) и текущая компенсация
-	local rcsLast = nil -- поворот камеры, который мы записали в прошлом кадре (только вращение)
-	local function rcsReset()
-		rcsRef = nil
-		if #rcsPulses > 0 then table.clear(rcsPulses) end
-		rcsCorr, rcsLast = CFrame.new(), nil
-	end
-	-- необязательные крючки: игра может разрешить отдачу атрибутами Tool (иначе стрельба ведёт себя как раньше)
-	local function rcsAngles(tool)
-		if not tool then return 0, 0, 0 end
-		local function num(name) local v = tool:GetAttribute(name) return type(v) == "number" and v or 0 end
-		return num("RecoilPitch"), num("RecoilYaw"), num("RecoilRoll")
-	end
-	local RCS_PULSE_LIFE = 0.6 -- сколько живёт один импульс отдачи, с
-	local function rcsPulse(tool)
-		local now = os.clock()
-		for i = #rcsPulses, 1, -1 do
-			if now - rcsPulses[i].t > RCS_PULSE_LIFE then table.remove(rcsPulses, i) end
-		end
-		local p, y, r = rcsAngles(tool)
-		local off = tool:GetAttribute("MuzzleOffset")
-		if typeof(off) == "Vector3" then p, y, r = p + off.X, y + off.Y, r + off.Z end
-		local amp = math.max(math.abs(p), math.abs(y), math.abs(r))
-		if amp >= 0.05 then table.insert(rcsPulses, {p = math.rad(p), y = math.rad(y), r = math.rad(r), t = now}) end
-	end
-	-- шаг RCS: гасим отрисовку отдачи и мягко возвращаем камеру к прицелу
-	local function rcsStep(now, dt)
-		if not A.Rcs or A.RcsStrength <= 0 then
-			-- RCS выключен (или сила 0%): отдаём назад уже снятую отдачу, чтобы камера не прыгнула
-			if rcsRef or (A.RcsSuppress and not A.Rcs and rcsCorr ~= CFrame.new()) then
-				local cf = camera.CFrame
-				if rcsCorr ~= CFrame.new() then
-					camera.CFrame = CFrame.new(cf.Position) * rcsCorr * (cf - cf.Position)
-				end
-			end
-			if rcsRef or rcsCorr ~= CFrame.new() or rcsLast then rcsReset() end
-			return false
-		end
-		local cf = camera.CFrame
-		local changed = false
-		dt = math.clamp(dt, 0, 0.1)
-		-- Камера каждый кадр переписывается игрой: если в ней нет ровно того поворота, который
-		-- записали мы, значит наша прошлая поправка стёрта и компенсацию надо считать с нуля.
-		if rcsLast then
-			local cur = cf - cf.Position
-			if (cur.Position - rcsLast.Position).Magnitude > 1e-4
-				or cur.LookVector:Dot(rcsLast.LookVector) < 0.99999 then
-				rcsCorr = CFrame.new()
-			end
-		end
-		-- 1. подавление отрисовки дрожания: очищаем истёкшие импульсы каждый кадр (иначе последний выстрел «залипал» навсегда)
-		if #rcsPulses > 0 then
-			for i = #rcsPulses, 1, -1 do
-				if now - rcsPulses[i].t > RCS_PULSE_LIFE then table.remove(rcsPulses, i) end
-			end
-		end
-		if A.RcsSuppress and #rcsPulses > 0 then
-			local want = CFrame.new()
-			for _, q in rcsPulses do
-				want = want * CFrame.fromEulerAnglesYXZ(q.p * A.RcsStrength, q.y * A.RcsStrength, q.r * A.RcsStrength)
-			end
-			local undo = rcsCorr:Inverse() * want
-			camera.CFrame = CFrame.new(cf.Position) * undo * (cf - cf.Position)
-			rcsCorr = want
-			rcsLast = camera.CFrame - camera.CFrame.Position
-			changed = true
-		elseif #rcsPulses == 0 and rcsCorr ~= CFrame.new() then
-			rcsCorr = CFrame.new()
-		end
-		if changed then cf = camera.CFrame end -- дальше считаем от камеры, которую уже поправили
-		-- 2. возврат к прицелу после отдачи.
-		-- Возвращаем ровно столько, сколько камеру увели отдачей (rcsRef.recoil), и только пока
-		-- игрок сам не начал доворачивать: иначе RCS тянул камеру назад через всю наводку.
-		if rcsRef then
-			local toRef = cf.LookVector:Dot(rcsRef.cf.LookVector)
-			local ang = math.acos(math.clamp(toRef, -1, 1))
-			local age = now - (rcsRef.t or now)
-			-- пока отдача ещё «проявляется» (0.25 с), запоминаем её величину
-			if age <= 0.25 then
-				rcsRef.recoil = math.max(rcsRef.recoil or 0, ang)
-			else
-				rcsRef.recoil = rcsRef.recoil or 0
-			end
-			-- истёк таймаут или игрок увёл прицел намного дальше самой отдачи — отпускаем камеру
-			if age > 2.5 or ((rcsRef.recoil or 0) > 0 and ang > (rcsRef.recoil or 0) * 2 + math.rad(2)) then
-				rcsRef = nil
-			elseif toRef > 0.999999 then -- камера уже ровно на прицеле
-				rcsRef = nil
-			elseif age > 0.25 then
-				local want = math.min(ang, (rcsRef.recoil or 0) - (rcsRef.done or 0))
-				if want > math.rad(0.02) then
-					-- сила задаёт долю отдачи, которую снимаем за кадр; плавность растягивает возврат
-					local ease = A.RcsSmooth > 0.01 and math.clamp(1 - A.RcsSmooth * 0.75, 0.05, 1) or 1
-					local alpha = (1 - (1 - math.max(A.RcsStrength, 0.05)) ^ (dt * 60)) * ease
-					local step = math.min(want, ang * math.clamp(alpha, 0, 1))
-					local axis = cf.LookVector:Cross(rcsRef.cf.LookVector)
-					if axis.Magnitude > 1e-6 and step > 1e-5 then
-						camera.CFrame = CFrame.new(cf.Position) * CFrame.fromAxisAngle(axis.Unit, step) * (cf - cf.Position)
-						rcsLast = camera.CFrame - camera.CFrame.Position
-						rcsRef.done = (rcsRef.done or 0) + step
-						changed = true
-					end
-				else
-					rcsRef = nil -- отдача снята, дальше камерой управляет только игрок и наводка
-				end
-			end
-		end
-		return changed
-	end
 	-- отвязать круг от области наведения, оставив его ровно там, где он сейчас (без скачка)
 	local function unlinkCircle()
 		if not A.CircleFollow then return end
@@ -8217,7 +5583,7 @@ local function buildAim(page, api)
 	local lockedModel, skipModel, skipUntil, switchTarget -- Target Lock
 	local function setEnabled(state)
 		A.Enabled = state
-		if not state then currentTarget = nil; lockedModel = nil; rcsReset() end
+		if not state then currentTarget = nil; lockedModel = nil end
 		refreshAll(true)
 	end
 	movable(quick, quick, function() setEnabled(not A.Enabled) end, function() clampGui(quick) end)
@@ -8334,57 +5700,6 @@ local function buildAim(page, api)
 	slider("Manual predict (sec)", "Prediction", 0, 0.6, 0.01, 2)
 	slider("Aim max distance", "MaxDistance", 50, 2000, 25, 0)
 
-	-- RCS живёт рядом с наводкой: это та же работа с камерой, но против отдачи.
-	-- Ползунки гаснут, пока сам RCS выключен, — видно, что они на него не влияют.
-	local rcsSlaves = {}
-	local function paintRcs()
-		local dim = A.Rcs and 0 or 0.55
-		for _, card in rcsSlaves do
-			if card.Parent then
-				for _, d in card:GetDescendants() do
-					-- гасим подпись, но не значение справа: видно, какое число выставлено
-					if d:IsA("TextLabel") and d.Name ~= "Value" then d.TextTransparency = dim end
-				end
-			end
-		end
-	end
-	section("RCS — RECOIL CONTROL")
-	local _, paintRcsMaster = toggleCard(tgt, "RCS (recoil control)", nextOrder(), function() return A.Rcs end,
-		function(v)
-			A.Rcs = v
-			if not v then rcsReset() end
-			paintRcs()
-			KB.refresh()
-		end, "Возвращает камеру в точку прицела после отдачи и гасит увод ствола")
-	table.insert(refreshers, paintRcsMaster)
-	local suppressCard, paintRcsSuppress = toggleCard(tgt, "RCS suppress (no kick)", nextOrder(), function() return A.RcsSuppress end,
-		function(v) A.RcsSuppress = v; if not v then rcsReset() end end,
-		"Камера не уходит вверх при выстреле: отдача не отрисовывается")
-	table.insert(refreshers, paintRcsSuppress)
-	-- подавление без RCS не работает, поэтому его карточка тоже считается зависимой
-	table.insert(rcsSlaves, suppressCard)
-	-- 0% = RCS полностью выключен, 100% = снимает всю отдачу
-	local strengthCard = sliderCard(tgt, "RCS strength", nextOrder(), 0, 1,
-		function() return A.RcsStrength end,
-		function(v) A.RcsStrength = math.clamp(tonumber(string.format("%.4f", v)), 0, 1) end,
-		function(v) return string.format("%.0f%%", v * 100) end, 0.05)
-	table.insert(rcsSlaves, strengthCard)
-	local smoothCard = sliderCard(tgt, "RCS smoothness", nextOrder(), 0, 1,
-		function() return A.RcsSmooth end,
-		function(v) A.RcsSmooth = math.clamp(tonumber(string.format("%.4f", v)), 0, 1) end,
-		function(v) return v < 0.01 and "instant" or string.format("%.2f", v) end, 0.05)
-	table.insert(rcsSlaves, smoothCard)
-	table.insert(refreshers, paintRcs)
-
-	do
-		local ok, err = pcall(function() TB.buildUI(tgt, nextOrder, refreshers) end)
-		if not ok then warn("[Enkaisy] Triggerbot UI error: " .. tostring(err)) end
-	end
-	do
-		local ok, err = pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)
-		if not ok then warn("[Enkaisy] Keybinds UI error: " .. tostring(err)) end
-	end
-
 	section("TARGET LOCK")
 	chips({
 		{"Target lock", "TargetLock", function(v) A.TargetLock = v; lockedModel = nil end, "Держит цель; смена — кнопкой ниже"},
@@ -8429,7 +5744,7 @@ local function buildAim(page, api)
 		end, "Не наводиться на друзей из Roblox"},
 	})
 	section("TEAM EXCLUSIONS")
-	note("Команды сканируются автоматически. Нажми Aim / Trigger / WH, чтобы запретить эту функцию для всей команды.", 34)
+	note("Команды сканируются автоматически. Нажми Aim / WH, чтобы исключить команду из этой функции.", 34)
 	GLB.buildTeamExclusionUI(tgt, nextOrder, function()
 		currentTarget, lockedModel = nil, nil
 		updAll()
@@ -8810,9 +6125,7 @@ local function buildAim(page, api)
 				and not o:IsDescendantOf(og) and not o:IsDescendantOf(gui) and not o:IsDescendantOf(probeGui)
 				and not (KB and KB.gui and o:IsDescendantOf(KB.gui))
 				and not (IRTERCore and ((IRTERCore.topGui and o:IsDescendantOf(IRTERCore.topGui))
-					or (IRTERCore.inGameGui and o:IsDescendantOf(IRTERCore.inGameGui))
-					or (IRTERCore.tbTopGui and o:IsDescendantOf(IRTERCore.tbTopGui))
-					or (IRTERCore.tbInGameGui and o:IsDescendantOf(IRTERCore.tbInGameGui))))
+					or (IRTERCore.inGameGui and o:IsDescendantOf(IRTERCore.inGameGui))))
 				and chainVisible(o) then
 				local n = o.Name:lower()
 				if n:find("crosshair") or n:find("reticle") or CS:HasTag(o, "Crosshair") then
@@ -8943,7 +6256,7 @@ local function buildAim(page, api)
 	local function eachTarget(fn, feature)
 		local seen = {}
 		feature = feature or "TargetAim"
-		local teamFeature = feature == "TargetTrigger" and "Trigger" or feature == "TargetWH" and "WH" or "Aim"
+		local teamFeature = feature == "TargetWH" and "WH" or "Aim"
 		for _, plr in Players:GetPlayers() do
 			if plr ~= LP and pv(plr, feature, A.TargetPlayers) and not isTeammate(plr, teamFeature)
 				and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then
@@ -9015,7 +6328,7 @@ local function buildAim(page, api)
 		end
 		return camera.CFrame.Position
 	end
-	-- (раньше пропускался случай, когда луч попадал во вложенную Model внутри персонажа — триггер считал это «не humanoid»)
+
 	local function humModel(inst)
 		return inst and RIG.fromPart(inst)
 	end
@@ -9404,15 +6717,7 @@ local function buildAim(page, api)
 	-- ===== Hitbox / Head hitbox =====
 	-- Размеры хитбоксов в студах (0 = выключено). Фактическое значение режется лимитом сервера (атрибуты ремоута).
 	local function hbPads()
-		if not A.Hitbox and not A.HeadHitbox then return 0, 0 end
-		local fr = fireRemote or ReplicatedStorage:FindFirstChild(REMOTE_NAME)
-		local capB = fr and fr:GetAttribute("HitboxMaxBody")
-		local capH = fr and fr:GetAttribute("HitboxMaxHead")
-		if type(capB) ~= "number" then capB = HB_BODY_MAX end
-		if type(capH) ~= "number" then capH = HB_HEAD_MAX end
-		local b = A.Hitbox and math.min(A.HitboxSize, capB) or 0
-		local h = A.HeadHitbox and math.min(A.HeadHitboxSize, capH) or 0
-		return math.max(b, 0), math.max(h, 0)
+		return A.Hitbox and A.HitboxSize or 0, A.HeadHitbox and A.HeadHitboxSize or 0
 	end
 
 	-- ===== Hitbox Visual (v4.0): ТОЛЬКО отрисовка =====
@@ -9651,21 +6956,21 @@ local function buildAim(page, api)
 	-- ===== Выстрел: направление и точка попаданиягается =====
 	-- встроенное оружие: Tool с атрибутом Damage
 	local hooked = setmetatable({}, {__mode = "k"})
-	local lastSent, shotsSent = setmetatable({}, {__mode = "k"}), 0 -- [Tool] = время последнего выстрела
-	local function shoot(tool, forcePart)
+	local lastSent = setmetatable({}, {__mode = "k"}) -- per-Tool cooldown for user-initiated shots
+	local function shoot(tool)
 		bindRemote()
 		if not fireRemote then return false, "no remote" end
 		local ch = LP.Character
 		local head = ch and ch:FindFirstChild("Head")
 		if not head then return false, "no head" end
-		-- единый кулдаун на клиенте: Activated и triggerbot не стреляют дважды, сервер не режет почти-одновременные выстрелы
+
 		local cd = tool:GetAttribute("Cooldown")
 		cd = type(cd) == "number" and cd or 0.15
 		local t = os.clock()
 		if t - (lastSent[tool] or 0) < cd * 1.05 then return false, "cooldown" end
 		local origin = head.Position
 		-- куда реально смотрит прицел (SP.aim), а не mouse.Hit; свой персонаж исключён через rayParams
-		-- RCS: запоминаем прицел ДО отдачи этого выстрела (она приходит уже после FireServer)
+
 		local preCf = camera.CFrame
 		local ray = camera:ViewportPointToRay(SP.aim.X, SP.aim.Y)
 		local hit = Workspace:Raycast(ray.Origin, ray.Direction.Unit * 1000, rayParams)
@@ -9677,7 +6982,7 @@ local function buildAim(page, api)
 		-- цель, в которую летит пуля: переданная снаружи (система хитбоксов), либо текущая цель
 		-- наводки, если упреждённая точка уже у прицела (камера отстаёт из-за Speed/Smoothness, пуля — нет).
 		-- Silent aim убран: направление выстрела больше не подменяется в обход прицела.
-		local part = forcePart
+		local part
 		if not part and A.Enabled and currentTarget and currentTarget.Parent then
 			local sp, vis = camera:WorldToViewportPoint(getAimPoint(currentTarget))
 			if vis and (V2(sp.X, sp.Y) - SP.aim).Magnitude <= math.min(SP.vp.X, SP.vp.Y) * 3 * 0.01 then
@@ -9689,18 +6994,12 @@ local function buildAim(page, api)
 			if toTarget.Magnitude > 0.01 then shotDir = toTarget.Unit end
 		end
 		lastSent[tool] = t
-		if A.Rcs then
-			-- RCS: прицел до выстрела и остаток отдачи, который затем гасится в кадре
-			rcsRef = {cf = preCf, t = t}
-			rcsPulse(tool)
-		end
-		shotsSent += 1
 		local hbB, hbH = hbPads()
 		fireRemote:FireServer(tool, origin, shotDir, aimDir, hbB, hbH)
 		return true
 	end
 	local pickMs, pickWarned = 0, false -- время выбора цели (мс) для HUD
-	fireTool = shoot
+
 	local function hookTool(inst)
 		if hooked[inst] or not inst:IsA("Tool") then return end
 		hooked[inst] = true
@@ -9719,8 +7018,7 @@ local function buildAim(page, api)
 	connect(LP.ChildAdded, function(child) if child:IsA("Backpack") then watch(child) end end)
 
 	GLB.aimRefresh = function()
-		if not A.Enabled then currentTarget, lockedModel = nil, nil; rcsReset(); NX.resetCamCont() end
-		if not A.Rcs then rcsReset() end
+		if not A.Enabled then currentTarget, lockedModel = nil, nil; NX.resetCamCont() end
 		refreshAll(true)
 	end
 
@@ -9842,7 +7140,6 @@ local function buildAim(page, api)
 		if not updateSpace() then -- экран ещё не готов (0×0 при старте/повороте)
 			NX.resetCamCont()
 			if IRTERCore.inited then IRTERCore:UpdateState(false) IRTERCore:Render(0) end
-			if TB.pressing then pcall(TB.release, now) end
 			fov.Visible, aimMark.Visible, currentTarget = false, false, nil
 			return
 		end
@@ -9895,7 +7192,6 @@ local function buildAim(page, api)
 		if NX.camHadTarget and not currentTarget then
 			-- Цель умерла/пропала: не удерживаем накопленный camera offset, иначе после потери цели
 			-- Aim продолжает вмешиваться в штатный поворот камеры и ощущается как другая чувствительность.
-			rcsRef = nil
 			NX.resetCamCont()
 			NX.turn, NX.userYaw, NX.userPitch = 0, 0, 0
 		end
@@ -9957,11 +7253,10 @@ local function buildAim(page, api)
 				dist = (currentTarget.Position - camera.CFrame.Position).Magnitude
 			end
 			local off = aimPt and (aimPt - currentTarget.Position).Magnitude or 0
-			hud.Text = string.format("target: %s | %dm | lead %dms%s%s%s | off %.1fst | pick %.2fms | shots %d", name, math.floor(dist + 0.5),
+			hud.Text = string.format("target: %s | %dm | lead %dms%s%s%s | off %.1fst | pick %.2fms", name, math.floor(dist + 0.5),
 				math.floor(getLead() * 1000 + 0.5), A.AutoPredict and " auto" or "", A.AdvPredict and " adv" or "",
-				(A.Rcs and (" | RCS " .. math.floor(A.RcsStrength * 100 + 0.5) .. "%" .. (A.RcsSuppress and " no-kick" or "")) or "")
-				.. (lockedModel and " | LOCK" or "")
-				.. (os.clock() - srvT < 4 and (" | srv: " .. srvCode) or ""), off, pickMs, shotsSent)
+				(lockedModel and " | LOCK" or "")
+				.. "", off, pickMs)
 			if A.DynFov then hud.Text ..= string.format(" | fov %dpx", math.floor(NX.dynR + 0.5)) end
 			-- сохранение: «saved» значит файл пишется, иначе видно причину
 			if not canFile then
@@ -9976,33 +7271,11 @@ local function buildAim(page, api)
 		local okH, eH = pcall(updateHbVis, now, dt) -- Hitbox ESP: плавная отрисовка боксов
 		if not okH and not NX.warnH then NX.warnH = true warn("[Enkaisy] hitbox visual error: " .. tostring(eH)) end
 		NX.stepAimTurn(dt, now, aimPt)
-		-- Фиксируем итоговый угол камеры (anti-snapback) и сразу запускаем Triggerbot уже по актуальной камере и currentTarget!
-		NX.camPostStep(camera)
-		NX.aimPrev = camera.CFrame.LookVector
-		local okTb, eTb = pcall(TB.step, now, localChar ~= nil and localAlive)
-		if not okTb and not TB.warned then TB.warned = true warn("[Enkaisy] triggerbot error: " .. tostring(eTb)) end
-	end)
-
-	-- ===== RCS: отдельный шаг после наводки, чтобы Speed/Smoothness и возврат отдачи не спорили =====
-	pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end)
-	RS:BindToRenderStep("EnkaisyRCS", Enum.RenderPriority.Camera.Value + 2, function(dt)
-		camera = Workspace.CurrentCamera
-		if not camera then return end
-		local okR, eR = pcall(rcsStep, os.clock(), dt)
-		if not okR then
-			if not NX.warnR then NX.warnR = true warn("[Enkaisy] RCS error: " .. tostring(eR)) end
-			rcsReset()
-		end
-		-- RCS тоже поворачивает камеру. Запоминаем её состояние ПОСЛЕ него, иначе следующий кадр
-		-- наводки принял бы возврат отдачи за ручной увод и Sticker начал бы с ним бороться.
 		NX.camPostStep(camera)
 		NX.aimPrev = camera.CFrame.LookVector
 	end)
-	-- выгрузка снимает шаг вместе с остальными соединениями модуля
-	table.insert(aconns, {Disconnect = function() pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end) end})
 
-	-- Дополнительные панели (Triggerbot и Keybinds) инициализируются ПОСЛЕ привязки циклов Aim/RCS и в pcall,
-	-- чтобы любая ошибка в них не могла остановить наводку или скрыть круг FOV.
+	-- Overlay and quick-access controls are initialized after the Aim render binding.
 	do
 		local ok, err = pcall(function()
 			IRTERCore:Init({
@@ -10013,31 +7286,7 @@ local function buildAim(page, api)
 		end)
 		if not ok then warn("[Enkaisy] IRTERCore init error: " .. tostring(err)) end
 	end
-	do
-		local ok, err = pcall(function()
-			TB.init({
-				og = og, SP = SP, getTargetPart = function(model) return getTargetPart(model, "Trigger") end,
-				resolveTargetPart = function(model) return NX.resolve(model) end,
-				eachTarget = function(fn) eachTarget(fn, "TargetTrigger") end,
-				isVisible = isVisible, humModel = humModel, rayParams = rayParams,
-				playerGui = LP:WaitForChild("PlayerGui"),
-				menu = api and api.menu, isEditing = function() return editing end,
-				getAimTarget = function() return currentTarget and humModel(currentTarget) or nil end,
-				getLockedModel = function() return lockedModel end,
-				getAimLead = function(part) return getAimPoint(part) end,
-				isAllowedTarget = function(model)
-					if not (model and model:IsA("Model") and model ~= LP.Character) then return false end
-					if not (RIG.matches(model) and RIG.alive(model)) then return false end
-					local plr = RIG.playerOf(model)
-					if plr then
-						return plr ~= LP and pv(plr, "TargetTrigger", A.TargetPlayers) and not isTeammate(plr, "Trigger") and not GLB.isIgnoredFriend(plr)
-					end
-					return A.TargetNPCs == true
-				end,
-			})
-		end)
-		if not ok then warn("[Enkaisy] Triggerbot init error: " .. tostring(err)) end
-	end
+	pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)
 	do
 		local ok, err = pcall(function() KB.init(og) end)
 		if not ok then warn("[Enkaisy] Keybinds init error: " .. tostring(err)) end
@@ -10046,7 +7295,7 @@ local function buildAim(page, api)
 	return {
 		overlay = og,
 		preview = function(on) previewFov = on and true or false end,
-		cancelEdit = function() if editing then setEditing(false) end; pcall(function() TB.setMoving(false) end) end,
+		cancelEdit = function() if editing then setEditing(false) end end,
 		refresh = function()
 			currentTarget = nil
 			V4.normalizeParts(A)
@@ -10056,22 +7305,13 @@ local function buildAim(page, api)
 			refreshAll(false)
 			pcall(function() IRTERCore:SetDisplayOrder(A.FovUiOrder or 0) end)
 			pcall(function() IRTERCore:SetMode(A.FovRenderMode or "TopOverlay", true) end)
-			pcall(function() IRTERCore:SetTriggerDisplayOrder(A.TbUiOrder or 0) end)
-			pcall(function() IRTERCore:SetTriggerMode(A.TbRenderMode or "TopOverlay", true) end)
-			if not A.TbEnabled then pcall(TB.release) end
-			pcall(function() TB.drawPad() end)
-			pcall(function() TB.updateHoldBtn() end)
-			if TB.refreshUI then pcall(TB.refreshUI) end
 			pcall(function() KB.rebuildRows() end)
 			pcall(function() KB.refresh() end)
 		end,
 		destroy = function()
 			pcall(function() IRTERCore:Stop() end)
-			pcall(function() TB.stop() end)
 			pcall(function() KB.stop() end)
 			pcall(function() RS:UnbindFromRenderStep("EnkaisyAimAssist") end)
-			pcall(function() RS:UnbindFromRenderStep("EnkaisyRCS") end)
-			pcall(rcsReset)
 			for _, c in aconns do pcall(function() c:Disconnect() end) end
 			table.clear(aconns)
 			pcall(clearHbVis)
@@ -10304,392 +7544,6 @@ function buildFriendColor(page, order, list)
 	table.insert(list, refresh)
 end
 
--- UI раздела Aim → TRIGGERBOT — FIRE CIRCLE (вынесен из buildAim из-за лимита 200 локалей).
-function TB.buildUI(page, nextOrder, refreshers)
-	local A = AIMCFG
-	local slaves, paints = {}, {}
-	local function paintDim()
-		local dim = A.TbEnabled and 0 or 0.55
-		for _, card in slaves do
-			if card.Parent then
-				for _, d in card:GetDescendants() do
-					if d:IsA("TextLabel") and d.Name ~= "Value" then d.TextTransparency = dim end
-				end
-			end
-		end
-	end
-	local function repaintTB()
-		for _, fn in paints do fn() end
-		paintDim()
-		TB.drawPad()
-		TB.updateHoldBtn()
-		TB.updateStatus(true)
-	end
-	TB.refreshUI = repaintTB
-
-	sectionLabel(page, "TRIGGERBOT — FIRE CIRCLE", nextOrder())
-	local _, paintMaster = toggleCard(page, "Triggerbot", nextOrder(), function() return A.TbEnabled end, function(v)
-		A.TbEnabled = v
-		if not v then TB.release() end
-		paintDim()
-		TB.drawPad()
-		TB.updateHoldBtn()
-		TB.updateStatus(true)
-		KB.refresh()
-	end, "Опознаёт цель в прицеле и посылает сигнал нажатия в круг выстрела на экране")
-	table.insert(paints, function() paintMaster(false) end)
-
-	local showCard, paintShow = toggleCard(page, "Show fire circle", nextOrder(), function() return A.TbShowPad end, function(v)
-		A.TbShowPad = v
-		TB.drawPad()
-	end, "Показывать круг выстрела поверх экрана, пока включён триггербот")
-	table.insert(slaves, showCard)
-	table.insert(paints, function() paintShow(false) end)
-
-	local toolCard, paintTool = toggleCard(page, "Require weapon (Tool)", nextOrder(), function() return A.TbNeedTool end, function(v)
-		A.TbNeedTool = v
-		if v then TB.release() end
-	end, "Стрелять только когда в руках экипирован Tool (оружие)")
-	table.insert(slaves, toolCard)
-	table.insert(paints, function() paintTool(false) end)
-
-	local shieldCard, paintShield = toggleCard(page, "Skip ForceField", nextOrder(), function() return A.TbSkipShield end, function(v)
-		A.TbSkipShield = v
-	end, "Не стрелять по целям под защитным щитом ForceField")
-	table.insert(slaves, shieldCard)
-	table.insert(paints, function() paintShield(false) end)
-
-	local posRow = row(page, 40, 6, nextOrder())
-	local moveBtn = button(posRow, "Move / resize fire circle", {Size = U(0.56, -3, 1, 0), TextSize = 11, LayoutOrder = 1})
-	on(moveBtn.Activated, function() TB.setMoving(true) end)
-	local snapBtn = button(posRow, "Auto-snap Fire btn", {Size = U(0.44, -3, 1, 0), TextSize = 11, LayoutOrder = 2}, {primary = true})
-	on(snapBtn.Activated, function() TB.autoSnap() end)
-
-	local sizeCard, paintSize = sliderCard(page, "Fire circle size (px)", nextOrder(), 24, 220,
-		function() return A.TbPadSize end,
-		function(v) A.TbPadSize = math.clamp(math.floor(v + 0.5), 24, 220); TB.saveCurrentSlot(); TB.drawPad() end,
-		function(v) return string.format("%d px", math.floor(v + 0.5)) end, 2)
-	table.insert(slaves, sizeCard)
-	table.insert(paints, paintSize)
-
-	local delayCard, paintDelay = sliderCard(page, "Trigger delay (ms)", nextOrder(), 0, 0.5,
-		function() return A.TbDelay end,
-		function(v) A.TbDelay = math.clamp(tonumber(string.format("%.4f", v)), 0, 0.5) end,
-		function(v) return string.format("%d ms", math.floor(v * 1000 + 0.5)) end, 0.01)
-	table.insert(slaves, delayCard)
-	table.insert(paints, paintDelay)
-
-	local holdCard, paintHold = sliderCard(page, "Fire hold time (ms)", nextOrder(), 0.02, 0.4,
-		function() return A.TbHold end,
-		function(v) A.TbHold = math.clamp(tonumber(string.format("%.4f", v)), 0.02, 0.4) end,
-		function(v) return string.format("%d ms", math.floor(v * 1000 + 0.5)) end, 0.01)
-	table.insert(slaves, holdCard)
-	table.insert(paints, paintHold)
-
-	local radCard, paintRad = sliderCard(page, "Trigger radius (px)", nextOrder(), 0, 120,
-		function() return A.TbRadius end,
-		function(v) A.TbRadius = math.clamp(math.floor(v + 0.5), 0, 120) end,
-		function(v) local n = math.floor(v + 0.5); return n == 0 and "ray only" or (n .. " px") end, 2)
-	table.insert(slaves, radCard)
-	table.insert(paints, paintRad)
-
-	local modeCard, paintMode = cycleCard(page, "Trigger mode", nextOrder(), function() return A.TbMode end, function()
-		local order = {"Hold", "Tap", "Burst"}
-		A.TbMode = order[(table.find(order, A.TbMode) or 1) % #order + 1]
-		TB.burstLeft = 0
-		TB.release()
-		repaintTB()
-	end)
-	table.insert(slaves, modeCard)
-	table.insert(paints, paintMode)
-
-	local sigCard, paintSig = cycleCard(page, "Signal method", nextOrder(), function() return A.TbSignal end, function()
-		local order = {"Auto", "Hybrid", "Touch", "Mouse", "Gui", "Tool"}
-		A.TbSignal = order[(table.find(order, A.TbSignal) or 1) % #order + 1]
-		TB.release()
-		TB.updateStatus(true)
-		saveSoon()
-	end)
-	table.insert(slaves, sigCard)
-	table.insert(paints, paintSig)
-
-	-- v4.7.43 Triggerbot Pro: пресеты, слоты, Burst, Cooldown, Humanize, фильтры зон/дистанции/ADS/Lock/Lead, Reload, Hold-gate, Hit flash
-	TB.buildProUI(page, nextOrder, slaves, paints, repaintTB)
-
-	-- v4.7.40 IRTERCore: режим отображения круга триггербота (TopOverlay / InGameUI / InWorld3D)
-	local tbOrderCard, tbAnchorCard, tbDistCard, tbScaleCard, tbPinBtn
-	local function paintTbLayerVis()
-		local mode = IRTERCore:GetTriggerMode()
-		if tbOrderCard then tbOrderCard.Visible = (mode == "InGameUI") end
-		local is3D = (mode == "InWorld3D")
-		if tbAnchorCard then tbAnchorCard.Visible = is3D end
-		if tbDistCard then tbDistCard.Visible = is3D and (A.TbWorldAnchor == "Camera") end
-		if tbScaleCard then tbScaleCard.Visible = is3D end
-		if tbPinBtn then tbPinBtn.Visible = is3D end
-		IRTERCore:UpdateTriggerStatus()
-	end
-
-	local tbModeCard, paintTbMode = cycleCard(page, "Trigger display mode", nextOrder(),
-		function() return IRTERCore:GetTriggerMode() end,
-		function()
-			IRTERCore:CycleTriggerMode()
-			paintTbLayerVis()
-			saveSoon()
-		end)
-	table.insert(slaves, tbModeCard)
-	table.insert(paints, paintTbMode)
-
-	local paintTbOrder
-	tbOrderCard, paintTbOrder = sliderCard(page, "Trigger UI order", nextOrder(), -100, 200,
-		function() return A.TbUiOrder end,
-		function(v) IRTERCore:SetTriggerDisplayOrder(v) end,
-		function(v) return tostring(math.floor(v + 0.5)) end, 5)
-	table.insert(slaves, tbOrderCard)
-	table.insert(paints, paintTbOrder)
-
-	local paintTbAnchor
-	tbAnchorCard, paintTbAnchor = cycleCard(page, "Trigger 3D anchor", nextOrder(),
-		function() return A.TbWorldAnchor end,
-		function()
-			local order = IRTERCore.ANCHORS
-			local nextA = order[(table.find(order, A.TbWorldAnchor) or 1) % #order + 1]
-			IRTERCore:SetTriggerWorldAnchor(nextA)
-			paintTbLayerVis()
-			saveSoon()
-		end)
-	table.insert(slaves, tbAnchorCard)
-	table.insert(paints, paintTbAnchor)
-
-	local paintTbDist
-	tbDistCard, paintTbDist = sliderCard(page, "Trigger 3D dist (st)", nextOrder(), 2, 80,
-		function() return A.TbWorldDist end,
-		function(v)
-			A.TbWorldDist = math.clamp(math.floor(v + 0.5), 2, 80)
-			if IRTERCore.tbBound and IRTERCore:GetTriggerMode() == "InWorld3D" then IRTERCore:RenderTrigger(0) end
-		end,
-		function(v) return string.format("%d st", math.floor(v + 0.5)) end, 1)
-	table.insert(slaves, tbDistCard)
-	table.insert(paints, paintTbDist)
-
-	local paintTbScale
-	tbScaleCard, paintTbScale = sliderCard(page, "Trigger 3D scale", nextOrder(), 0.2, 3.0,
-		function() return A.TbWorldScale end,
-		function(v)
-			A.TbWorldScale = math.clamp(tonumber(string.format("%.2f", v)) or 1, 0.2, 3.0)
-			if IRTERCore.tbBound and IRTERCore:GetTriggerMode() == "InWorld3D" then IRTERCore:RenderTrigger(0) end
-		end,
-		function(v) return string.format("%.2fx", v) end, 0.05)
-	table.insert(slaves, tbScaleCard)
-	table.insert(paints, paintTbScale)
-
-	tbPinBtn = button(page, "Pin trigger 3D circle", {Size = U(1, 0, 0, 36), TextSize = 11, LayoutOrder = nextOrder()})
-	on(tbPinBtn.Activated, function()
-		IRTERCore:SetTriggerWorldPoint()
-		paintTbAnchor()
-		paintTbLayerVis()
-		saveSoon()
-	end)
-
-	IRTERCore.tbStatusLbl = new("TextLabel", {
-		Size = U(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
-		Text = "IRTERCore (Trigger): TopOverlay",
-		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, page)
-	IRTERCore.tbRefreshUI = function()
-		paintTbMode()
-		paintTbOrder()
-		paintTbAnchor()
-		paintTbDist()
-		paintTbScale()
-		paintTbLayerVis()
-	end
-	table.insert(paints, paintTbLayerVis)
-
-	local actRow = row(page, 40, 6, nextOrder())
-	local testBtn = button(actRow, "Test fire signal", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 1})
-	on(testBtn.Activated, function() TB.testSignal() end)
-	local resetBtn = button(actRow, "Reset fire circle", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 2})
-	on(resetBtn.Activated, function()
-		A.TbPadX, A.TbPadY, A.TbPadSize = 0.86, 0.72, 76
-		TB.saveCurrentSlot()
-		repaintTB()
-		saveSoon()
-	end)
-
-	TB.statusLbl = new("TextLabel", {
-		Size = U(1, 0, 0, 20), BackgroundTransparency = 1, LayoutOrder = nextOrder(),
-		Text = "Статус: выкл · idle · 0.0/s (0) · —",
-		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-	}, page)
-
-	new("TextLabel", {
-		Size = U(1, 0, 0, 46), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextOrder(),
-		Text = "Нажми «Auto-snap Fire btn» или расставь круг вручную («Move / resize fire circle»), затем «Test fire signal» — увидишь рабочий канал и поверхность под кругом.",
-		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
-	}, page)
-
-	table.insert(refreshers, repaintTB)
-	paintDim()
-	TB.updateStatus(true)
-end
-
--- v4.7.43 Triggerbot Pro UI (вынесено из TB.buildUI для чистоты и запаса локалей)
-function TB.buildProUI(page, nextOrder, slaves, paints, repaintTB)
-	local A = AIMCFG
-	local burstCountCard, burstGapCard, cdCard, holdKeyCard
-	local function paintProVis()
-		local isBurst = (A.TbMode == "Burst")
-		if burstCountCard then burstCountCard.Visible = isBurst end
-		if burstGapCard then burstGapCard.Visible = isBurst end
-		if cdCard then cdCard.Visible = (A.TbMode ~= "Hold") end
-		if holdKeyCard then holdKeyCard.Visible = (A.TbHoldGate == true) end
-	end
-
-	local presetCard, paintPreset = cycleCard(page, "Weapon preset", nextOrder(),
-		function() return A.TbPreset end,
-		function()
-			local ord = TB.PRESET_ORDER
-			local nxt = ord[(table.find(ord, A.TbPreset) or 1) % #ord + 1]
-			TB.applyPreset(nxt)
-		end)
-	table.insert(slaves, presetCard)
-	table.insert(paints, paintPreset)
-
-	local slotCard, paintSlot = cycleCard(page, "Fire circle slot", nextOrder(),
-		function() return "Slot " .. tostring(A.TbSlot or 1) end,
-		function()
-			local nxt = ((A.TbSlot or 1) % 3) + 1
-			TB.selectSlot(nxt)
-			UIPlus.toast("Fire circle slot", "Слот " .. tostring(nxt), "accent")
-		end)
-	table.insert(slaves, slotCard)
-	table.insert(paints, paintSlot)
-
-	local paintBC
-	burstCountCard, paintBC = sliderCard(page, "Burst shots", nextOrder(), 2, 6,
-		function() return A.TbBurstCount end,
-		function(v) A.TbBurstCount = math.clamp(math.floor(v + 0.5), 2, 6) end,
-		function(v) return string.format("%d shots", math.floor(v + 0.5)) end, 1)
-	table.insert(slaves, burstCountCard)
-	table.insert(paints, paintBC)
-
-	local paintBG
-	burstGapCard, paintBG = sliderCard(page, "Burst gap (ms)", nextOrder(), 0.02, 0.25,
-		function() return A.TbBurstGap end,
-		function(v) A.TbBurstGap = math.clamp(tonumber(string.format("%.3f", v)) or 0.06, 0.02, 0.25) end,
-		function(v) return string.format("%d ms", math.floor(v * 1000 + 0.5)) end, 0.01)
-	table.insert(slaves, burstGapCard)
-	table.insert(paints, paintBG)
-
-	local paintCD
-	cdCard, paintCD = sliderCard(page, "Post-shot cooldown (ms)", nextOrder(), 0, 1.5,
-		function() return A.TbCooldown end,
-		function(v) A.TbCooldown = math.clamp(tonumber(string.format("%.3f", v)) or 0, 0, 1.5) end,
-		function(v) local ms = math.floor(v * 1000 + 0.5); return ms == 0 and "Off" or (ms .. " ms") end, 0.02)
-	table.insert(slaves, cdCard)
-	table.insert(paints, paintCD)
-
-	local jitCard, paintJit = sliderCard(page, "Humanize jitter (±ms)", nextOrder(), 0, 0.12,
-		function() return A.TbJitter end,
-		function(v) A.TbJitter = math.clamp(tonumber(string.format("%.3f", v)) or 0, 0, 0.12) end,
-		function(v) local ms = math.floor(v * 1000 + 0.5); return ms == 0 and "Off" or ("±" .. ms .. " ms") end, 0.005)
-	table.insert(slaves, jitCard)
-	table.insert(paints, paintJit)
-
-	local hbCard, paintHb = cycleCard(page, "Trigger hitbox", nextOrder(),
-		function() return A.TbHitbox end,
-		function()
-			local ord = TB.HITBOX_MODES
-			A.TbHitbox = ord[(table.find(ord, A.TbHitbox) or 1) % #ord + 1]
-		end)
-	table.insert(slaves, hbCard)
-	table.insert(paints, paintHb)
-
-	local distCard, paintDist = sliderCard(page, "Trigger max dist (st)", nextOrder(), 0, 2000,
-		function() return A.TbMaxDist end,
-		function(v) A.TbMaxDist = math.clamp(math.floor(v + 0.5), 0, 2000) end,
-		function(v) local n = math.floor(v + 0.5); return n == 0 and "Aim max" or (n .. " st") end, 10)
-	table.insert(slaves, distCard)
-	table.insert(paints, paintDist)
-
-	local aimLockCard, paintAimLock = toggleCard(page, "Only while Aim locked", nextOrder(),
-		function() return A.TbOnlyAim end,
-		function(v) A.TbOnlyAim = v end,
-		"Стрелять только когда Aim Assist активно держит цель")
-	table.insert(slaves, aimLockCard)
-	table.insert(paints, function() paintAimLock(false) end)
-
-	local tLockCard, paintTLock = toggleCard(page, "Only on Target Lock", nextOrder(),
-		function() return A.TbOnlyLocked end,
-		function(v) A.TbOnlyLocked = v end,
-		"Стрелять только по цели, зафиксированной через Target Lock")
-	table.insert(slaves, tLockCard)
-	table.insert(paints, function() paintTLock(false) end)
-
-	local adsCard, paintAds = toggleCard(page, "Only while ADS", nextOrder(),
-		function() return A.TbOnlyAds end,
-		function(v) A.TbOnlyAds = v end,
-		"Стрелять только при прицеливании (зажата ПКМ или зум FOV)")
-	table.insert(slaves, adsCard)
-	table.insert(paints, function() paintAds(false) end)
-
-	local leadCard, paintLead = toggleCard(page, "Lead prediction check", nextOrder(),
-		function() return A.TbLeadCheck end,
-		function(v) A.TbLeadCheck = v end,
-		"Учитывать упреждение по скорости цели в зоне допуска")
-	table.insert(slaves, leadCard)
-	table.insert(paints, function() paintLead(false) end)
-
-	local relCard, paintRel = toggleCard(page, "Pause on reload", nextOrder(),
-		function() return A.TbPauseReload end,
-		function(v) A.TbPauseReload = v end,
-		"Ставить огонь на паузу при перезарядке или 0 патронах у Tool")
-	table.insert(slaves, relCard)
-	table.insert(paints, function() paintRel(false) end)
-
-	local hgCard, paintHg = toggleCard(page, "Hold-to-trigger", nextOrder(),
-		function() return A.TbHoldGate end,
-		function(v)
-			A.TbHoldGate = v
-			if not v then TB.holdDown = false end
-			TB.updateHoldBtn()
-			paintProVis()
-		end,
-		"Стрелять только пока удерживается клавиша или мобильная кнопка HOLD TB")
-	table.insert(slaves, hgCard)
-	table.insert(paints, function() paintHg(false) end)
-
-	local paintHK
-	holdKeyCard, paintHK = cycleCard(page, "Hold trigger key", nextOrder(),
-		function() return A.TbHoldKey end,
-		function()
-			local ord = TB.HOLD_KEYS
-			A.TbHoldKey = ord[(table.find(ord, A.TbHoldKey) or 1) % #ord + 1]
-			TB.updateHoldBtn()
-		end)
-	table.insert(slaves, holdKeyCard)
-	table.insert(paints, paintHK)
-
-	local followCard, paintFollow = toggleCard(page, "Circle follows crosshair", nextOrder(),
-		function() return A.TbFollowAim end,
-		function(v) A.TbFollowAim = v; TB.drawPad() end,
-		"Привязать круг выстрела к точке прицела (удобно для FPS на ПК)")
-	table.insert(slaves, followCard)
-	table.insert(paints, function() paintFollow(false) end)
-
-	local flashCard, paintFlash = toggleCard(page, "Fire hit flash", nextOrder(),
-		function() return A.TbHitFlash end,
-		function(v) A.TbHitFlash = v end,
-		"Короткая вспышка круга при каждом выстреле + счётчик SPS")
-	table.insert(slaves, flashCard)
-	table.insert(paints, function() paintFlash(false) end)
-
-	table.insert(paints, paintProVis)
-	paintProVis()
-end
-
 -- UI раздела FOV → DISPLAY MODE (IRTERCORE): переключение TopOverlay / InGameUI / InWorld3D.
 function IRTERCore.buildUI(page, nextOrder, refreshers)
 	local A = AIMCFG
@@ -10884,7 +7738,7 @@ end
 function GLB.buildPlayerTargetDetail(detail, getPlayer, onChanged)
 	sectionLabel(detail, "TARGETING ДЛЯ ЭТОГО ИГРОКА (AUTO = ОБЩИЕ НАСТРОЙКИ)", 4)
 	local grid = chipGrid(detail, 5)
-	local specs = {{"Aim", "TargetAim"}, {"Triggerbot", "TargetTrigger"}, {"WH / ESP", "TargetWH"}}
+	local specs = {{"Aim", "TargetAim"}, {"WH / ESP", "TargetWH"}}
 	local labels = {}
 	for i, spec in ipairs(specs) do
 		local card = Skin.setting(grid, i, true)
@@ -10939,7 +7793,7 @@ function GLB.buildPlayerBulkToolbar(parent, rowsUI, repaintRows, refreshWorld)
 	local allBtn = button(head, "All", {Size = O(66, 26), TextSize = 10, LayoutOrder = 2})
 	local noneBtn = button(head, "None", {Size = O(66, 26), TextSize = 10, LayoutOrder = 3})
 	local bulk = row(parent, 32, 5, 3)
-	local specs = {{"Aim", "TargetAim"}, {"Trigger", "TargetTrigger"}, {"WH", "TargetWH"}}
+	local specs = {{"Aim", "TargetAim"}, {"WH", "TargetWH"}}
 	local buttons = {}
 	local function paint()
 		local count = 0
@@ -10965,7 +7819,7 @@ function GLB.buildPlayerBulkToolbar(parent, rowsUI, repaintRows, refreshWorld)
 	end
 	for i, spec in ipairs(specs) do
 		local b = new("TextButton", {
-			Size = U(1 / 3, -4, 1, 0), BackgroundColor3 = C.Card, Text = spec[1] .. ": Auto",
+			Size = U(1 / 2, -4, 1, 0), BackgroundColor3 = C.Card, Text = spec[1] .. ": Auto",
 			TextColor3 = C.W, FontFace = GM, TextSize = 10, AutoButtonColor = false, LayoutOrder = i,
 		}, bulk)
 		rr(b, 9)
@@ -11020,7 +7874,7 @@ end
 
 function GLB.buildTeamExclusionUI(parent, nextOrder, onChanged)
 	local teamService = game:GetService("Teams")
-	local specs = {{"Aim", "AIM"}, {"Trigger", "TRIG"}, {"WH", "WH"}}
+	local specs = {{"Aim", "AIM"}, {"WH", "WH"}}
 	local search = new("TextBox", {
 		Size = U(1, 0, 0, 36), BackgroundColor3 = C.Input, LayoutOrder = nextOrder(),
 		Text = "", PlaceholderText = "Search teams…", TextColor3 = C.W,
@@ -11099,7 +7953,7 @@ function GLB.buildTeamExclusionUI(parent, nextOrder, onChanged)
 			for i, spec in ipairs(specs) do
 				local feature, short = spec[1], spec[2]
 				local b = new("TextButton", {
-					Size = U(1 / 3, -4, 1, 0), LayoutOrder = i,
+					Size = U(1 / 2, -4, 1, 0), LayoutOrder = i,
 					TextColor3 = C.On, FontFace = GB, TextSize = 11, AutoButtonColor = false,
 				}, controls)
 				rr(b, 8)
@@ -11133,11 +7987,10 @@ local function startMain()
 	local function pagePos(dx) return U(RAIL, Skin.RailBase + Skin.Inset + (dx or 0), 0, CY) end
 	-- Один каталог определяет порядок, подписи, старые поисковые термины и имена пиктограмм.
 	-- Порядок папок повторяет путь игрока: что подсвечивать → по кому → как целиться → чем стрелять → круг → хитбоксы → цвета.
-	-- Похожие настройки всегда стоят рядом внутри своей папки (Speed + Smoothness + Sticker, Triggerbot + его ползунки и т.д.).
 	local folders = {
 		{id = "Main", title = "ESP", keywords = "ESP targets display sizes opacity limits filters friends distance"},
 		{id = "Targets", keywords = "AIM targets players NPC team teams exclude exclusion wall priority checks models filter friends"},
-		{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics trigger триггер keybinds бинды кнопки", ownScroll = true},
+		{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics keybinds бинды кнопки", ownScroll = true},
 		{id = "FOV", keywords = "AIM circle look size position dynamic animation"},
 		{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
 		{id = "Color", keywords = "ESP palette team colors for every element"},
@@ -11220,19 +8073,6 @@ local function startMain()
 			UIPlus.toast("Aim Assist " .. (AIMCFG.Enabled and "ON" or "OFF"), AIMCFG.Enabled and "Наведение активно" or "Наведение отключено", AIMCFG.Enabled and "on" or "off")
 		end)
 		UIPlus.aimStroke = as
-	end
-	do
-		local td, _, ts = Skin.badge(titleBar, "TB", 232, 40, true, function()
-			AIMCFG.TbEnabled = not AIMCFG.TbEnabled
-			if not AIMCFG.TbEnabled then pcall(TB.release) end
-			if TB.refreshUI then pcall(TB.refreshUI) else pcall(TB.drawPad); pcall(TB.updateHoldBtn) end
-			if GLB.aimRefresh then GLB.aimRefresh() end
-			KB.refresh()
-			saveSoon()
-			UIPlus.paintStatus()
-			UIPlus.toast("Triggerbot " .. (AIMCFG.TbEnabled and "ON" or "OFF"), AIMCFG.TbEnabled and "Автовыстрел активен" or "Автовыстрел отключён", AIMCFG.TbEnabled and "on" or "off")
-		end)
-		UIPlus.tbDot, UIPlus.tbStroke = td, ts
 	end
 	Skin.badge(titleBar, "v" .. GLB.BUILD, 276, 58)
 	local chrome = {}
@@ -11414,7 +8254,6 @@ local function startMain()
 		local k = fit()
 		if s then
 			applySize(false)
-			pcall(TB.updateStatus, true)
 		end
 		if aim then aim.preview(s and curTab == "FOV") end
 		if s then
@@ -11468,7 +8307,6 @@ local function startMain()
 		end
 		if CFG.FpsUnlock then
 			CFG.FpsUnlock = false
-			pcall(fpsFflagSet, 60)
 			applyFps()
 			saveSoon()
 		end
@@ -11477,7 +8315,7 @@ local function startMain()
 			okSource, source = pcall(function() return HttpService:GetAsync(GLB.FPSUtilityURL) end)
 		end
 		if not okSource or type(source) ~= "string" or #source < 50000 then
-			UIPlus.toast("FPS Utility", "Не удалось загрузить полный FPS Unlocker", "info")
+			UIPlus.toast("FPS Utility", "Не удалось загрузить полный FPS cap utility", "info")
 			return false
 		end
 		local compiler
@@ -11666,10 +8504,8 @@ local function startMain()
 	statusFn = function()
 		flag("hESP", CFG.On, function(o) espDot.BackgroundColor3 = o and C.On or C.Mut; UIPlus.paintStatus() end)
 		flag("hAIM", AIMCFG.Enabled, function(o) aimDot.BackgroundColor3 = o and C.On or C.Mut; UIPlus.paintStatus() end)
-		flag("hTB", AIMCFG.TbEnabled, function() UIPlus.paintStatus() end)
-		flag("hRCS", AIMCFG.Rcs, function() UIPlus.paintStatus() end)
 		flag("tMain", CFG.On, function(o) ptabs.Main.dot.BackgroundTransparency = o and 0 or 1 end)
-		flag("tAim", AIMCFG.Enabled or AIMCFG.TbEnabled, function(o) ptabs.Aim.dot.BackgroundTransparency = o and 0 or 1 end)
+		flag("tAim", AIMCFG.Enabled, function(o) ptabs.Aim.dot.BackgroundTransparency = o and 0 or 1 end)
 		flag("tFOV", AIMCFG.Enabled and AIMCFG.ShowFOV, function(o) ptabs.FOV.dot.BackgroundTransparency = o and 0 or 1 end)
 		flag("tHitbox", AIMCFG.Hitbox or AIMCFG.HeadHitbox or AIMCFG.HbVis, function(o)
 			if ptabs.Hitbox then ptabs.Hitbox.dot.BackgroundTransparency = o and 0 or 1 end
@@ -12340,7 +9176,6 @@ local function startMain()
 			elseif type(v) == "table" then CFG[k] = deepCopy(v)
 			else CFG[k] = v end
 		end
-		-- 2. Aim целиком: наводка, Target Lock, Silent, Triggerbot, Hitbox, Dynamic FOV, анимация, HUD — OFF
 		for k, v in DEF.AIM do
 			if type(v) == "boolean" then AIMCFG[k] = false
 			elseif type(v) == "table" then AIMCFG[k] = deepCopy(v)
@@ -12357,22 +9192,14 @@ local function startMain()
 		for k, v in DEF.UI do
 			UICFG[k] = type(v) == "table" and deepCopy(v) or v
 		end
-		-- 5. Сессионные данные: метки игроков, фильтры имён моделей, редактор точки наведения, триггер, IRTERCore, Keybinds
+
 		table.clear(pset)
 		table.clear(marks)
 		cur = "Fill"
 		if aim and aim.cancelEdit then aim.cancelEdit() end
-		if TB.setMoving then TB.setMoving(false) end
-		if TB.release then TB.release() end
-		if TB.stats then TB.stats.shots, TB.stats.fires, TB.stats.lastShotT = 0, {}, 0 end
-		if TB.refreshUI then pcall(TB.refreshUI) else
-			if TB.drawPad then TB.drawPad() end
-			if TB.updateHoldBtn then TB.updateHoldBtn() end
-		end
 		if IRTERCore then
 			if IRTERCore.SetDisplayOrder then pcall(function() IRTERCore:SetDisplayOrder(0) end) end
-			if IRTERCore.SetTriggerDisplayOrder then pcall(function() IRTERCore:SetTriggerDisplayOrder(0) end) end
-			if IRTERCore.SetAllModes then IRTERCore:SetAllModes("TopOverlay", true) end
+			if IRTERCore.SetMode then IRTERCore:SetMode("TopOverlay", true) end
 		end
 		if KB.rebuildRows then KB.rebuildRows() end
 		if KB.refresh then KB.refresh() end
@@ -12406,8 +9233,8 @@ local function startMain()
 			fmt, step)
 		table.insert(repaints, paint)
 	end
-	sectionLabel(pa, "FPS UNLOCKER MENU", nextA())
-	on(button(pa, "Открыть меню FPS Unlocker", {
+	sectionLabel(pa, "FPS CAP SETTINGS", nextA())
+	on(button(pa, "Открыть меню FPS cap utility", {
 		Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
 	}, {primary = true}).Activated, function()
 		GLB.openFPSUtility()
@@ -12417,9 +9244,9 @@ local function startMain()
 	}).Activated, function()
 		local hideMenu = _G.UnicraseFPS_SetMenuOpen
 		if type(hideMenu) == "function" and hideMenu(false) then
-			UIPlus.toast("FPS Unlocker", "Весь интерфейс скрыт; включённые функции продолжают работать", "on")
+			UIPlus.toast("FPS cap utility", "Весь интерфейс скрыт; включённые функции продолжают работать", "on")
 		else
-			UIPlus.toast("FPS Unlocker", "FPS Utility ещё не запущен", "info")
+			UIPlus.toast("FPS cap utility", "FPS Utility ещё не запущен", "info")
 		end
 	end)
 	sectionLabel(pa, "WINDOW", nextA())
@@ -12672,7 +9499,7 @@ local function startMain()
 		if not dialog then return end
 		dialog.confirm("Сбросить все настройки?",
 			"Абсолютно все функции будут выключены: ESP, Aim, Target Lock, Multipoint, Hitbox и Hitbox ESP, "
-				.. "Dynamic FOV, Target Animation, HUD, трассы, скелет, Team Colors, FPS unlock — всё станет OFF. "
+				.. "Dynamic FOV, Target Animation, HUD, трассы, скелет, Team Colors, FPS cap — всё станет OFF. "
 				.. "Цвета, тема, акцент, фон-картинка, размер окна и метки игроков вернутся к заводским. Отменить это нельзя.",
 			"Да, сбросить всё", true, fullReset)
 	end)
@@ -12973,7 +9800,6 @@ stop = function()
 	table.clear(dragMoves)
 	table.clear(dragEnds)
 	if aim then pcall(aim.destroy) aim = nil end
-	pcall(function() TB.stop() end)
 	pcall(function() KB.stop() end)
 	pcall(function() IRTERCore:Stop() end)
 	pcall(UIPlus.stop)
@@ -12996,7 +9822,6 @@ stop = function()
 	-- Если отдельный модуль не запускался, сохраняем прежний безопасный откат FPS-функции Enkaisy.
 	if not utilityStopped then
 		if canFps then pcall(fpsSetter, 60) end
-		pcall(function() fpsFflagSet(60) end)
 	end
 	for _, c in conns do pcall(function() c:Disconnect() end) end
 	table.clear(conns)

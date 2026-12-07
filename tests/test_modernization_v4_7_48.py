@@ -9,7 +9,7 @@ TEXT = MAIN.read_text(encoding="utf-8")
 
 class ModernizationV4748(unittest.TestCase):
     def test_version_and_sync(self):
-        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.7\.(?:4[89]|[5-9]\d)"')
+        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.8\.0"')
         self.assertEqual(MAIN.read_bytes(), LOADSTRING.read_bytes())
 
     def test_persistent_ui_registries_and_cleanup(self):
@@ -42,9 +42,7 @@ class ModernizationV4748(unittest.TestCase):
     def test_rig_ttl_caches_and_perf_guards(self):
         self.assertIn("RIG._partCache = setmetatable({}, {__mode = \"k\"})", TEXT)
         self.assertIn("RIG._skelCache = setmetatable({}, {__mode = \"k\"})", TEXT)
-        self.assertIn("if not force and not GLB.menuOpen and not TB.moving then return end", TEXT)
         self.assertIn("if not self._dirty and (now - (self._lastRenderT or 0)) < 0.003 then return end", TEXT)
-        self.assertIn("if not self._tbDirty and (now - (self._lastTbRenderT or 0)) < 0.003 then return end", TEXT)
         self.assertIn("if #snap > 0 or (GLB.menuOpen and press(i)) then", TEXT)
 
     def test_mobile_aim_auto_and_crosshair_safety(self):
@@ -59,7 +57,6 @@ class ModernizationV4748(unittest.TestCase):
         self.assertIn("Radius = 13", TEXT)
         self.assertIn("rr(panel, 16)", TEXT)
         self.assertIn("rr(box, 14)", TEXT)
-        self.assertIn("rr(bar, 14)", TEXT)
         self.assertIn("tween(segInd, GLB.TWEEN.pop, {Position = pos})", TEXT)
         self.assertIn("tween(detail, GLB.TWEEN.smooth, {Position = O(0, 0)})", TEXT)
         self.assertIn("GLB.TWEEN.pulse(sw, 0.88, GLB.TWEEN.pop)", TEXT)

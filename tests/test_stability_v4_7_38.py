@@ -1,4 +1,4 @@
-"""Comprehensive stability & functionality tests across ESP, Aim, RCS, Hitbox, Keybinds & IRTERCore (v4.7.38)."""
+"""Comprehensive stability & functionality tests across ESP, Aim, Hitbox, Keybinds & IRTERCore (v4.7.38)."""
 import unittest
 from pathlib import Path
 
@@ -44,13 +44,10 @@ class StabilityOverhaulV4738(unittest.TestCase):
         s_end = TEXT.index("-- ===== Hitbox", s_start)
         self.assertIn("UIS:GetFocusedTextBox() ~= nil", TEXT[s_start:s_end])
 
-    def test_rcs_pulse_expiration_and_stale_ref_timeout(self):
-        r_start = TEXT.index("local function rcsStep(")
-        r_end = TEXT.index("local function unlinkCircle()", r_start)
-        body = TEXT[r_start:r_end]
-        self.assertIn("now - rcsPulses[i].t > RCS_PULSE_LIFE", body)
-        self.assertIn("elseif #rcsPulses == 0 and rcsCorr ~= CFrame.new() then", body)
-        self.assertIn("age > 2.5", body)
+    def test_removed_recoil_controller_leaves_camera_continuity_intact(self):
+        self.assertNotIn("rcsStep", "\n".join(line.split("--", 1)[0] for line in TEXT.splitlines()))
+        self.assertNotIn("RCS_PULSE_LIFE", TEXT)
+        self.assertIn("function NX.camPreStep", TEXT)
 
     def test_keybinds_circle_mode_and_clean_stop(self):
         self.assertIn('id = "CircleMode", label = "Circle Mode"', TEXT)

@@ -49,7 +49,7 @@ class ThreeAimParameters(unittest.TestCase):
     """
 
     def setUp(self):
-        self.core = between("\t\t-- ===== ПОВОРОТ КАМЕРЫ: три независимых параметра =====", "\t-- ===== RCS: отдельный шаг")
+        self.core = between("\t\t-- ===== ПОВОРОТ КАМЕРЫ: три независимых параметра =====", "function NX.camPostStep(cam)")
 
     def test_speed_is_a_turn_rate_in_degrees_per_second(self):
         self.assertIn("local maxSpd = math.rad((45 + 2955 * math.clamp(A.Speed", self.core)
@@ -141,14 +141,11 @@ if __name__ == "__main__":
 
 
 class ParametersDoNotConflict(unittest.TestCase):
-    """Три параметра не должны спорить друг с другом и с RCS."""
+    """Три параметра не должны спорить друг с другом."""
 
-    def test_rcs_movement_is_not_taken_for_manual_drag(self):
-        """RCS крутит камеру после наводки: его доворот не должен считаться уводом руки."""
-        rcs = TEXT[TEXT.index('BindToRenderStep("EnkaisyRCS"'):]
-        rcs = rcs[:rcs.index("end)")]
-        self.assertIn("NX.aimPrev = camera.CFrame.LookVector", rcs,
-                      "после шага RCS надо обновлять опорное направление наводки")
+    def test_removed_recoil_controller_has_no_render_binding(self):
+        self.assertNotIn('BindToRenderStep("EnkaisyRCS"', TEXT)
+        self.assertNotIn("rcsRef", "\n".join(line.split("--", 1)[0] for line in TEXT.splitlines()))
 
     def test_sticker_never_blocks_control(self):
         """Даже на максимуме игрок сохраняет больше половины своего движения."""

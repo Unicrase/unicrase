@@ -54,27 +54,17 @@ class TestUIAuditV4741(unittest.TestCase):
         self.assertIn('return m == "InWorld3D" and "3D" or m == "InGameUI" and "UI" or "TOP"', SRC)
         self.assertIn("local stateTxt = item.badge and item.badge()", SRC)
 
-    def test_triggerbot_audit_fixes(self):
-        self.assertIn("sg == IRTERCore.tbTopGui or sg == IRTERCore.tbInGameGui", SRC)
-        m_sig = re.search(r"function TB\.testSignal\(\).*?\nend", SRC, re.S)
-        self.assertIsNotNone(m_sig)
-        self.assertIn("if not alive then return end", m_sig.group(0))
-        self.assertIn('UIPlus.toast("Test fire signal"', m_sig.group(0))
-
-        m_mov = re.search(r"function TB\.setMoving\(state\).*?\nend", SRC, re.S)
-        self.assertIsNotNone(m_mov)
-        self.assertIn("TB.bar.Parent = IRTERCore.tbTopGui", m_mov.group(0))
-        self.assertIn("TB.bar.ZIndex = 20", m_mov.group(0))
+    def test_removed_automation_has_no_runtime_code(self):
+        code = "\n".join(line.split("--", 1)[0] for line in SRC.splitlines())
+        for token in ("TB.", "EnkaisyRCS", "VirtualInputManager", "firesignal", "SendTouchEvent"):
+            self.assertNotIn(token, code)
 
     def test_full_reset_preserves_rpx_and_syncs_all_subsystems(self):
         m = re.search(r"local function fullReset\(\).*?\n\tend", SRC, re.S)
         self.assertIsNotNone(m)
         body = m.group(0)
         self.assertIn("AIMCFG.Rpx = true", body)
-        self.assertIn("TB.setMoving(false)", body)
-        self.assertIn("TB.release()", body)
-        self.assertIn("TB.drawPad()", body)
-        self.assertIn('IRTERCore:SetAllModes("TopOverlay", true)', body)
+        self.assertIn('IRTERCore:SetMode("TopOverlay", true)', body)
         self.assertIn("KB.rebuildRows()", body)
         self.assertIn("KB.refresh()", body)
         self.assertIn("UIPlus.paintStatus()", body)
@@ -90,9 +80,10 @@ class TestUIAuditV4741(unittest.TestCase):
         self.assertIsNone(re.search(r"(?<![.\w])spring\(", code))
         self.assertIsNone(re.search(r"(?<![.\w])isPulsing\(", code))
 
-    def test_loadstring_matches_source(self):
+    def test_loadstring_and_generated_build_match_stable_source(self):
         ls = (ROOT / "loadstring.lua").read_text(encoding="utf-8")
         self.assertEqual(SRC, ls)
+        self.assertIn("4.8.0", (ROOT / "build/Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

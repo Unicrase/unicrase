@@ -21,7 +21,7 @@ import sys
 ROOT = "/home/user/unicrase"
 SRC = os.path.join(ROOT, "Enkaisy_Combined_UI_v4_2.lua")
 OUT = os.path.join(ROOT, "build")
-RAW = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/ee6c5c73-unicrase/build"
+RAW = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/build"
 
 
 def main():

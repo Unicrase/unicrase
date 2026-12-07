@@ -10,7 +10,7 @@ TEXT = MAIN.read_text(encoding="utf-8")
 
 class AuditAndAnimationsV4744(unittest.TestCase):
     def test_build_version_and_loadstring_sync(self):
-        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.7\.(?:4[4-9]|[5-9]\d)"')
+        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.8\.0"')
         self.assertEqual(MAIN.read_bytes(), LOADSTRING.read_bytes())
 
     def test_tween_engine_cancels_conflicts_and_respects_anim_flag(self):
@@ -34,10 +34,10 @@ class AuditAndAnimationsV4744(unittest.TestCase):
         # dragMoves / dragEnds protected via pcall and snapshot
         self.assertIn("for fn in dragMoves do pcall(fn, i) end", TEXT)
         self.assertIn("for fn in dragEnds do table.insert(snap, fn) end", TEXT)
-        # TB badge & aim.refresh & fullReset & updateSpace sync
-        self.assertIn("if TB.pressing then pcall(TB.release, now) end", TEXT)
-        self.assertIn("IRTERCore:SetTriggerMode(A.TbRenderMode or \"TopOverlay\", true)", TEXT)
-        self.assertIn("IRTERCore:SetTriggerDisplayOrder(A.TbUiOrder or 0)", TEXT)
+        # Removed automation has no trigger-only render/status wiring.
+        code = "\n".join(line.split("--", 1)[0] for line in TEXT.splitlines())
+        self.assertNotIn("TB.", code)
+        self.assertNotIn("EnkaisyRCS", code)
         # idempotent stop() with tween/drag/TB/KB cleanup
         stop_block = TEXT.split("local stopped = false\nstop = function()", 1)[1].split("\nend\n", 1)[0]
         for token in (
@@ -46,7 +46,6 @@ class AuditAndAnimationsV4744(unittest.TestCase):
             "pcall(unlockSF)",
             "table.clear(dragMoves)",
             "table.clear(dragEnds)",
-            "pcall(function() TB.stop() end)",
             "pcall(function() KB.stop() end)",
             "table.clear(conns)",
         ):

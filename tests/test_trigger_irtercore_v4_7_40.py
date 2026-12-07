@@ -1,62 +1,25 @@
-import re
+"""IRTERCore retains the FOV overlay only; its former trigger layers are removed."""
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = (ROOT / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
+ROOT = Path(__file__).resolve().parents[1]
+TEXT = (ROOT / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
+CODE = "\n".join(line.split("--", 1)[0] for line in TEXT.splitlines())
 
 
-class TestTriggerIRTERCoreV4740(unittest.TestCase):
-    def test_build_and_aimcfg_keys(self):
-        m = re.search(r'GLB\.BUILD\s*=\s*"(\d+)\.(\d+)\.(\d+)"', SRC)
-        self.assertIsNotNone(m)
-        self.assertGreaterEqual(tuple(int(x) for x in m.groups()), (4, 7, 40))
-        for key in ("TbRenderMode", "TbUiOrder", "TbWorldAnchor", "TbWorldDist", "TbWorldScale"):
-            self.assertIn(f"{key} =", SRC)
-            self.assertIn(f"AIMCFG.{key}", SRC)
+class FovOverlayOnly(unittest.TestCase):
+    def test_fov_irtercore_remains_wired(self):
+        for marker in ("function IRTERCore:Render(_dt)", "function IRTERCore:Init(", "function IRTERCore:SetMode(", "IRTERCore:UpdateState(showCircle, SP.circle, SP.fov, v)"):
+            self.assertIn(marker, CODE)
 
-    def test_irtercore_trigger_methods_and_layers(self):
-        for fn in (
-            "function IRTERCore:GetTriggerMode()",
-            "function IRTERCore:OnTriggerModeChanged(fn)",
-            "function IRTERCore:UpdateTriggerStatus()",
-            "function IRTERCore:EnsureTriggerWorld3D()",
-            "function IRTERCore:HideTriggerAll()",
-            "function IRTERCore:SetTriggerMode(mode, silent)",
-            "function IRTERCore:CycleTriggerMode()",
-            "function IRTERCore:SetAllModes(mode, silent)",
-            "function IRTERCore:SetTriggerDisplayOrder(order)",
-            "function IRTERCore:SetTriggerWorldAnchor(anchor)",
-            "function IRTERCore:SetTriggerWorldPoint(pos)",
-            "function IRTERCore:UpdateTriggerState(",
-            "function IRTERCore:RenderTrigger(_dt)",
-            "function IRTERCore:BindTrigger(pad, padStroke, padLbl, playerGui)",
-            "function IRTERCore:UnbindTrigger()",
-        ):
-            self.assertIn(fn, SRC)
-        self.assertIn('Name = "IRTERCore_TriggerTopOverlay"', SRC)
-        self.assertIn('Name = "IRTERCore_TriggerInGameUI"', SRC)
-        self.assertIn('Name = "IRTERCore_WorldTriggerCircle"', SRC)
-        self.assertIn("pcall(function() self:RenderTrigger(dt) end)", SRC)
+    def test_trigger_layers_and_config_are_absent(self):
+        for marker in ("RenderTrigger", "BindTrigger", "GetTriggerMode", "TbRenderMode", "tbTopGui", "tbInGameGui", "TbEnabled"):
+            self.assertNotIn(marker.lower(), CODE.lower())
 
-    def test_triggerbot_ui_controls_and_help(self):
-        for label in (
-            "Trigger display mode",
-            "Trigger UI order",
-            "Trigger 3D anchor",
-            "Trigger 3D dist (st)",
-            "Trigger 3D scale",
-        ):
-            self.assertIn(f'"{label}"', SRC)
-            self.assertIn(f'["{label}"] = {{', SRC)
-        self.assertIn("Pin trigger 3D circle", SRC)
-        self.assertIn('id = "TbCircleMode"', SRC)
-
-    def test_init_order_and_cleanup(self):
-        idx_irter = SRC.index("IRTERCore:Init({")
-        idx_tb = SRC.index("TB.init({")
-        self.assertLess(idx_irter, idx_tb, "IRTERCore:Init must run before TB.init so BindTrigger persists")
-        self.assertIn("self:UnbindTrigger()", SRC)
+    def test_fov_overlay_mode_settings_remain(self):
+        self.assertIn('FovRenderMode = "TopOverlay"', CODE)
+        self.assertIn('"InWorld3D"', CODE)
+        self.assertIn("IRTERCore:SetMode(A.FovRenderMode or \"TopOverlay\", true)", CODE)
 
 
 if __name__ == "__main__":
