@@ -77,9 +77,10 @@ class AuditAndAnimationsV4744(unittest.TestCase):
         # KB smooth collapse/expand + ClipsDescendants
         self.assertIn("ClipsDescendants = true", TEXT)
         self.assertIn("tween(box, GLB.TWEEN.smooth, {Size = targetSz})", TEXT)
-        # keyScreen safe OnScreenKeyboardPosition + success animation
-        self.assertIn("local okKb, kbVis, kbPos = pcall(function() return UIS.OnScreenKeyboardVisible, UIS.OnScreenKeyboardPosition end)", TEXT)
-        self.assertIn("status.TextColor3, status.Text = C.On, \"Ключ принят\"", TEXT)
+        # the obsolete key screen is gone; the menu starts directly after script setup
+        code = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("--"))
+        self.assertNotIn("local function keyScreen", code)
+        self.assertIn("local ok, e = pcall(startMain)", code)
 
 
 if __name__ == "__main__":

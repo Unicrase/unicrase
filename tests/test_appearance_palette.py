@@ -73,7 +73,7 @@ class OutlinesAndSizes(unittest.TestCase):
         self.assertIn("GLB.menuStroke.Thickness = UICFG.MenuStroke or 1", SOURCE)
 
     def test_button_size_and_radius(self):
-        self.assertIn('aSlider("UI Scale (buttons, HUD, key)", "UIScale", 0.8, 1.3, 0.05', SOURCE)
+        self.assertIn('aSlider("UI Scale (buttons, HUD)", "UIScale", 0.8, 1.3, 0.05', SOURCE)
         self.assertIn('aSlider("Corner Radius", "Corner", 0, 16, 1', SOURCE)
 
     def test_help_is_bilingual(self):

@@ -1,61 +1,19 @@
 -- ЧАСТЬ: главное окно и запуск. Отдельный кусок — свой лимит 200.
 return {run = function(env)
-	local gui, stop, startMain, keyScreen = env.gui, env.stop, env.startMain, env.keyScreen
+	local gui, stop = env.gui, env.stop
 	local function startMain()
 		local PW, PH = DEF.UI.PanelW, DEF.UI.PanelH
 		local HDR, RAIL, TABH, TGAP = Skin.Header, Skin.Rail, Skin.Tab, 2
 		local CY = HDR + 40
 		local PAGE_SIZE = U(1 - RAIL, -Skin.RailBase - 26, 1, -(CY + 9))
 		local function pagePos(dx) return U(RAIL, Skin.RailBase + Skin.Inset + (dx or 0), 0, CY) end
-		local cascadeGen = setmetatable({}, {__mode = "k"}) -- поколение каскада на страницу
-		-- Каскад карточек: строки страницы проявляются сверху вниз по очереди, а не появляются разом.
-		-- Проявление элемента: UIScale работает у ЛЮБОГО GuiObject (GroupTransparency есть только у CanvasGroup,
-		-- запись этого свойства в обычный Frame — ошибка рантайма). Масштаб не влияет на раскладку списка.
-		local function appear(o, delay)
-			if not (CFG.Anim and UICFG.AnimPages) or not o.Parent then return end
-			task.delay(delay or 0, function()
-				if not o.Parent then return end
-				local sc = o:FindFirstChild("AppearScale")
-				if not sc then
-					sc = new("UIScale", {Name = "AppearScale", Scale = 0.94}, o)
-				else
-					sc.Scale = 0.94
-				end
-				spring(sc, {Scale = 1}, TWEEN.pop)
-			end)
-		end
-		-- Каскад карточек: строки страницы «подпрыгивают» друг за другом сверху вниз.
-		local function cascade(f)
-			if not (CFG.Anim and UICFG.AnimPages) then return end
-			local gen = (cascadeGen[f] or 0) + 1 -- быстрые переключения: старый каскад уступает новому
-			cascadeGen[f] = gen
-			local i = 0
-			for _, c in f:GetChildren() do
-				if c:IsA("GuiObject") then
-					i += 1
-					if i > 20 then break end
-					local my = gen
-					local delay = math.min(0.22, (i - 1) * 0.018)
-					task.delay(delay, function()
-						if cascadeGen[f] ~= my then return end
-						appear(c)
-						-- название карточки печатается одновременно с её появлением: текст «собирается» на глазах
-						local title = c:FindFirstChild("Title")
-						if title and title:IsA("TextLabel") and title.Text ~= "" then
-							revealText(title, title.Text, {step = 0.012, dur = 0.3, particles = 2})
-						end
-					end)
-				end
-			end
-		end
 		-- Один каталог определяет порядок, подписи, старые поисковые термины и имена пиктограмм.
 		-- Порядок папок повторяет путь игрока: что подсвечивать → по кому → как целиться → чем стрелять → круг → хитбоксы → цвета.
-		-- Похожие настройки всегда стоят рядом внутри своей папки (Smoothness + Sticky, Triggerbot + его ползунки и т.д.).
+		-- Похожие настройки всегда стоят рядом внутри своей папки (Speed + Smoothness + Sticker, Triggerbot + его ползунки и т.д.).
 		local folders = {
 			{id = "Main", title = "ESP", keywords = "ESP targets display sizes opacity limits filters friends distance"},
-			{id = "Targets", keywords = "AIM targets players NPC team wall priority checks models filter"},
-			{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics", ownScroll = true},
-			{id = "Trigger", keywords = "AIM triggerbot multipoint delay tolerance edges head torso arms legs"},
+			{id = "Targets", keywords = "AIM targets players NPC team teams exclude exclusion wall priority checks models filter friends"},
+			{id = "Aim", keywords = "AIM assist smoothness sticky predict lock silent radius aim point diagnostics trigger триггер keybinds бинды кнопки", ownScroll = true},
 			{id = "FOV", keywords = "AIM circle look size position dynamic animation"},
 			{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
 			{id = "Color", keywords = "ESP palette team colors for every element"},
@@ -80,14 +38,25 @@ return {run = function(env)
 		GLB.floatScales[new("UIScale", {Scale = UICFG.UIScale}, openBtn)] = true
 		local _, openStroke = logo(44, openBtn)
 		hoverable(openBtn, openStroke, {base = OUT.Window})
+		UIPlus.enhanceOpenBtn(openBtn)
+		GLB.FPSLaunchBtn = new("TextButton", {
+			Name = "FPSUtilityLauncher", Size = O(54, 40), AnchorPoint = V2(1, 0),
+			Position = U(1, -70, 0, 82), BackgroundColor3 = C.Acc, Text = "FPS", TextColor3 = C.AccTx,
+			FontFace = GB, TextSize = 12, AutoButtonColor = false, Visible = false, ZIndex = 10,
+		}, gui)
+		rr(GLB.FPSLaunchBtn, 12)
+		hoverable(GLB.FPSLaunchBtn, outline(GLB.FPSLaunchBtn))
+		GLB.floatScales[new("UIScale", {Scale = UICFG.UIScale}, GLB.FPSLaunchBtn)] = true
 
 		-- окно (CanvasGroup: Menu Transparency = GroupTransparency, плавное появление)
 		local panel = new("CanvasGroup", {
 			Name = "MainWindow", Size = O(UICFG.PanelW, UICFG.PanelH), AnchorPoint = V2(0.5, 0.5), GroupTransparency = 1,
-			Position = U(0.5, 0, 0.5, 0), BackgroundColor3 = C.Win, Visible = false, Active = true, ZIndex = 20,
+			Position = U(0.5, 0, 0.5, 0), BackgroundColor3 = C.Win, ClipsDescendants = true, Visible = false, Active = true, ZIndex = 20,
 		}, gui)
-		rr(panel, 14)
-		local panelStroke = outline(panel, OUT.Window)
+		rr(panel, 16)
+		-- Контур окна живёт по своим ползункам (Appearance > Menu outline), отдельно от кнопок
+		local panelStroke = stroke(panel, PURE, math.clamp(OUT.Window * ((UICFG.MenuStrokeAlpha or 89) / 89), 0, 1), UICFG.MenuStroke or 1)
+		GLB.menuStroke = panelStroke
 		table.insert(bgFrames, panel)
 		local scale = new("UIScale", {}, panel)
 		-- фон-картинка: лежит под всем содержимым (ZIndex 0), обрезается скруглением окна
@@ -99,9 +68,49 @@ return {run = function(env)
 
 		local titleBar = Skin.header(panel)
 		table.insert(bgFrames, titleBar)
-		local espDot = Skin.badge(titleBar, "ESP", 138, 46, true)
-		local aimDot = Skin.badge(titleBar, "AIM", 190, 46, true)
-		Skin.badge(titleBar, "v" .. GLB.BUILD .. " · Mobile", 242, 78)
+		local espDot
+		do
+			local _, es
+			espDot, _, es = Skin.badge(titleBar, "ESP", 136, 44, true, function()
+				CFG.On = not CFG.On
+				updAll()
+				if GLB.espRefresh then GLB.espRefresh() end
+				KB.refresh()
+				saveSoon()
+				espDot.BackgroundColor3 = CFG.On and C.On or C.Mut
+				UIPlus.paintStatus()
+				UIPlus.toast("ESP " .. (CFG.On and "ON" or "OFF"), CFG.On and "Подсветка целей активна" or "Подсветка отключена", CFG.On and "on" or "off")
+			end)
+			UIPlus.espStroke = es
+		end
+		local aimDot
+		do
+			local _, as
+			aimDot, _, as = Skin.badge(titleBar, "AIM", 184, 44, true, function()
+				AIMCFG.Enabled = not AIMCFG.Enabled
+				if GLB.aimRefresh then GLB.aimRefresh() end
+				KB.refresh()
+				saveSoon()
+				aimDot.BackgroundColor3 = AIMCFG.Enabled and C.On or C.Mut
+				UIPlus.paintStatus()
+				UIPlus.toast("Aim Assist " .. (AIMCFG.Enabled and "ON" or "OFF"), AIMCFG.Enabled and "Наведение активно" or "Наведение отключено", AIMCFG.Enabled and "on" or "off")
+			end)
+			UIPlus.aimStroke = as
+		end
+		do
+			local td, _, ts = Skin.badge(titleBar, "TB", 232, 40, true, function()
+				AIMCFG.TbEnabled = not AIMCFG.TbEnabled
+				if not AIMCFG.TbEnabled then pcall(TB.release) end
+				if TB.refreshUI then pcall(TB.refreshUI) else pcall(TB.drawPad); pcall(TB.updateHoldBtn) end
+				if GLB.aimRefresh then GLB.aimRefresh() end
+				KB.refresh()
+				saveSoon()
+				UIPlus.paintStatus()
+				UIPlus.toast("Triggerbot " .. (AIMCFG.TbEnabled and "ON" or "OFF"), AIMCFG.TbEnabled and "Автовыстрел активен" or "Автовыстрел отключён", AIMCFG.TbEnabled and "on" or "off")
+			end)
+			UIPlus.tbDot, UIPlus.tbStroke = td, ts
+		end
+		Skin.badge(titleBar, "v" .. GLB.BUILD, 276, 58)
 		local chrome = {}
 		chrome.min = Skin.iconButton(titleBar, "Min", 66)
 		chrome.max, chrome.maxIcon = Skin.iconButton(titleBar, "Max", 36)
@@ -129,13 +138,16 @@ return {run = function(env)
 			local gs, p = gui.AbsoluteSize, panel.Position
 			return p.X.Scale + p.X.Offset / gs.X, p.Y.Scale + p.Y.Offset / gs.Y
 		end
-		local function writeCenter(fx, fy) panel.Position = U(fx, 0, fy, 0) end
+		local function writeCenter(fx, fy, anim)
+			local pos = U(fx, 0, fy, 0)
+			if anim and CFG.Anim then tween(panel, GLB.TWEEN.smooth, {Position = pos}) else panel.Position = pos end
+		end
 		local function saveCenter()
 			if gui.AbsoluteSize.X < 50 then return end
 			UICFG.PanelCX, UICFG.PanelCY = readCenter()
 		end
 		-- положение: сохранённое или «справа по центру»; окно всегда целиком на экране
-		local function clampPanel()
+		local function clampPanel(anim)
 			local gs = gui.AbsoluteSize
 			if gs.X < 50 or gs.Y < 50 then return end
 			local k = fit()
@@ -152,21 +164,22 @@ return {run = function(env)
 			local mx, my = 6 + w / 2, 6 + h / 2
 			cx = gs.X - 12 < w and gs.X / 2 or math.clamp(cx, mx, gs.X - mx)
 			cy = gs.Y - 12 < h and gs.Y / 2 or math.clamp(cy, my, gs.Y - my)
-			writeCenter(cx / gs.X, cy / gs.Y)
+			writeCenter(cx / gs.X, cy / gs.Y, anim)
 		end
 		local function commitPanel() saveCenter(); clampPanel(); saveCenter() end
 		local function updateCols()
 			local cw = winW * (1 - RAIL) - Skin.RailBase - 36
 			applyGridCols(cw >= 600 and 2 or 1)
 		end
-		local function applySize()
+		local function applySize(anim)
 			if gui.AbsoluteSize.X < 50 or gui.AbsoluteSize.Y < 50 then return end
 			local loW, loH, hiW, hiH = sizeLimits()
 			winW = chrome.maximized and hiW or math.clamp(math.floor(UICFG.PanelW + 0.5), loW, hiW)
 			winH = chrome.maximized and hiH or math.clamp(math.floor(UICFG.PanelH + 0.5), loH, hiH)
-			panel.Size = O(winW, winH)
+			local sz = O(winW, winH)
+			if anim and CFG.Anim then tween(panel, GLB.TWEEN.smooth, {Size = sz}) else panel.Size = sz end
 			updateCols()
-			clampPanel()
+			clampPanel(anim)
 		end
 
 		-- ручка в правом нижнем углу (зона касания 36x36, рисунок — треугольник из точек) и плашка с размером
@@ -174,12 +187,12 @@ return {run = function(env)
 			Name = "ResizeGrip", Size = O(36, 36), AnchorPoint = V2(1, 1), Position = U(1, 0, 1, 0),
 			BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 30,
 		}, panel)
-		function chrome.maximize(state)
+		function chrome.maximize(state, anim)
 			chrome.maximized = state
 			chrome.maxIcon.Visible, chrome.restoreIcon.Visible, grip.Visible = not state, state, not state
-			applySize() -- сохранённый размер/центр не меняются при разворачивании
+			applySize(anim) -- сохранённый размер/центр не меняются при разворачивании
 		end
-		on(chrome.max.Activated, function() chrome.maximize(not chrome.maximized) end)
+		on(chrome.max.Activated, function() chrome.maximize(not chrome.maximized, true) end)
 		local gripDots = {}
 		for _, d in {{26, 26}, {20, 26}, {14, 26}, {26, 20}, {20, 20}, {26, 14}} do
 			local f = new("Frame", {
@@ -199,7 +212,7 @@ return {run = function(env)
 			BackgroundColor3 = C.Card, Text = "", TextColor3 = C.W, FontFace = GB, TextSize = 11, Visible = false, Active = false, ZIndex = 29,
 		}, panel)
 		new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, sizeChip)
-		rr(sizeChip, 12)
+		rr(sizeChip, 14)
 		outline(sizeChip, OUT.Soft)
 
 		local rs, lastGripTap = {}, 0
@@ -236,7 +249,7 @@ return {run = function(env)
 			dragMoves[rsMove], dragEnds[rsEnd] = nil, nil
 			paintGrip(false)
 			sizeChip.Visible = false
-			tween(panelStroke, fast, {Transparency = OUT.Window})
+			tween(panelStroke, fast, {Transparency = math.clamp(OUT.Window * ((UICFG.MenuStrokeAlpha or 89) / 89), 0, 1)})
 			if moved then
 				commitPanel()
 			else
@@ -245,7 +258,7 @@ return {run = function(env)
 				if now - lastGripTap < 0.4 then
 					lastGripTap = 0
 					UICFG.PanelW, UICFG.PanelH, UICFG.PanelCX, UICFG.PanelCY = PW, PH, -1, -1
-					applySize()
+					applySize(true)
 				else
 					lastGripTap = now
 				end
@@ -267,33 +280,48 @@ return {run = function(env)
 		on(grip.MouseLeave, function() if not rs.act then paintGrip(false) end end)
 
 		local isOpen = false
-		local pages, ptabs -- заполняются ниже; setOpen трогает вкладки для пульсации акцента
 		local function setOpen(s)
 			isOpen = s
+			GLB.menuOpen = s and true or false
+			if GLB.FPSLaunchBtn then GLB.FPSLaunchBtn.Visible = not s end
+			chrome.openGen = (chrome.openGen or 0) + 1
+			local myGen = chrome.openGen
+			if not s then saveNow() end -- сворачивание окна = сохранить сразу, не дожидаясь кадра ESP
 			local k = fit()
-			if s then applySize() end
+			if s then
+				applySize(false)
+				pcall(TB.updateStatus, true)
+			end
 			if aim then aim.preview(s and curTab == "FOV") end
 			if s then
 				openBtn.Visible, panel.Visible = false, true
-				for n, t in ptabs do pulse(t.tile, n == curTab and 0.05 or nil) end
 				if CFG.Anim then
-					scale.Scale, panel.GroupTransparency = k * 0.92, 1
-					tween(scale, slow, {Scale = k})
-					tween(panel, slow, {GroupTransparency = UICFG.MenuAlpha})
+					local targetPos = panel.Position
+					scale.Scale, panel.GroupTransparency = k * 0.90, 1
+					panel.Position = U(targetPos.X.Scale, targetPos.X.Offset, targetPos.Y.Scale, targetPos.Y.Offset + 14)
+					tween(scale, GLB.TWEEN.spring, {Scale = k})
+					tween(panel, GLB.TWEEN.smooth, {GroupTransparency = UICFG.MenuAlpha, Position = targetPos})
 				else
 					scale.Scale, panel.GroupTransparency = k, UICFG.MenuAlpha
 				end
 			else
 				if CFG.Anim then
-					tween(scale, fast, {Scale = k * 0.92})
-					tween(panel, fast, {GroupTransparency = 1})
-					task.delay(0.17, function()
-						if not isOpen and panel.Parent then panel.Visible, openBtn.Visible = false, true end
+					local curPos = panel.Position
+					tween(scale, GLB.TWEEN.exit, {Scale = k * 0.92})
+					tween(panel, GLB.TWEEN.exit, {
+						GroupTransparency = 1,
+						Position = U(curPos.X.Scale, curPos.X.Offset, curPos.Y.Scale, curPos.Y.Offset + 10),
+					})
+					task.delay(0.19, function()
+						if chrome.openGen == myGen and not isOpen and panel.Parent then
+							panel.Visible, openBtn.Visible = false, true
+							panel.Position = curPos
+							GLB.TWEEN.pulse(openBtn, 0.80, GLB.TWEEN.spring)
+						end
 					end)
 				else
 					panel.Visible, openBtn.Visible = false, true
 				end
-				for _, t in ptabs do pulse(t.tile, nil) end
 			end
 		end
 		on(gui:GetPropertyChangedSignal("AbsoluteSize"), function()
@@ -302,9 +330,71 @@ return {run = function(env)
 			clampGui(openBtn)
 		end)
 
+		-- Полный мобильный FPS Utility из отдельного модуля: всё его меню можно скрыть,
+		-- а включённые FPS/графика/сеть продолжают работать и сохраняются самим модулем.
+		GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
+		function GLB.openFPSUtility()
+			local currentMenuController = _G.UnicraseFPS_SetMenuOpen
+			if type(currentMenuController) == "function" then
+				local okVisible, isAlive = pcall(currentMenuController, true)
+				if okVisible and isAlive then
+					setOpen(false)
+					return true
+				end
+			end
+			if CFG.FpsUnlock then
+				CFG.FpsUnlock = false
+				pcall(fpsFflagSet, 60)
+				applyFps()
+				saveSoon()
+			end
+			local okSource, source = pcall(function() return game:HttpGet(GLB.FPSUtilityURL) end)
+			if not okSource or type(source) ~= "string" or #source < 50000 then
+				okSource, source = pcall(function() return HttpService:GetAsync(GLB.FPSUtilityURL) end)
+			end
+			if not okSource or type(source) ~= "string" or #source < 50000 then
+				UIPlus.toast("FPS Utility", "Не удалось загрузить полный FPS Unlocker", "info")
+				return false
+			end
+			local compiler
+			pcall(function() compiler = loadstring end)
+			if type(compiler) ~= "function" then
+				pcall(function() compiler = getfenv().loadstring end)
+			end
+			if type(compiler) ~= "function" then
+				UIPlus.toast("FPS Utility", "В этом окружении недоступен loadstring", "info")
+				return false
+			end
+			local okCompile, chunk = pcall(compiler, source)
+			if not okCompile or type(chunk) ~= "function" then
+				UIPlus.toast("FPS Utility", "Не удалось скомпилировать FPS Utility", "info")
+				return false
+			end
+			local previousFpsTheme = _G.UnicraseFPS_MainTheme
+			_G.UnicraseFPS_MainTheme = {
+				Win = C.Win, Side = C.Side, Card = C.Card, Input = C.Input, Line = C.Line, Sel = C.Sel,
+				Hi = C.Hi, Mut = C.Mut, W = C.W, On = C.On, Mid = C.Mid, Acc = C.Acc, AccTx = C.AccTx,
+				Danger = C.Danger, DangerBg = C.DangerBg, Outline = C.Line,
+				Bg = C.Win, CardAlt = C.Sel, Stroke = C.Line, Accent = C.Acc, AccentDim = C.Hi,
+				Green = C.On, Yellow = C.Mid, Red = C.Danger, Text = C.W, Sub = C.Mut,
+				PillBg = C.Side, Off = C.Hi, DarkText = C.AccTx,
+			}
+			local okRun, runErr = pcall(chunk)
+			_G.UnicraseFPS_MainTheme = previousFpsTheme
+			if not okRun then
+				UIPlus.toast("FPS Utility", "Ошибка запуска FPS Utility: " .. tostring(runErr):sub(1, 90), "info")
+				return false
+			end
+			local startedMenuController = _G.UnicraseFPS_SetMenuOpen
+			if type(startedMenuController) == "function" then pcall(startedMenuController, true) end
+			setOpen(false)
+			return true
+		end
+
 		-- Плоский список папок, как у референса: плитка со знаком слева и одна выделенная строка.
 		-- Поиск и телеметрия закреплены снизу; на коротком экране прокручиваются только папки.
-		local side = new("Frame", {Name = "Sidebar", Size = U(RAIL, Skin.RailBase, 1, -HDR), Position = O(0, HDR), BackgroundColor3 = C.Side}, panel)
+		local side = new("Frame", {Name = "Sidebar", Size = U(RAIL, Skin.RailBase, 1, -HDR), Position = O(0, HDR), BackgroundColor3 = mapBg(C.Side)}, panel)
+		GLB.side[side] = true
 		table.insert(bgFrames, side)
 		new("Frame", {Size = U(0, 1, 1, 0), Position = U(1, -1, 0, 0), BackgroundColor3 = C.Line}, side)
 		local tabsHolder = new("ScrollingFrame", {
@@ -319,53 +409,52 @@ return {run = function(env)
 			FontFace = GM, TextSize = 12, TextXAlignment = XL, ClearTextOnFocus = false,
 		}, side)
 		Skin.field(search)
-		new("UIPadding", {PaddingLeft = UDim.new(0, 29), PaddingRight = UDim.new(0, 24)}, search)
-		-- Кнопка очистки: появляется, только когда в поле есть текст. Раньше приходилось стирать по символу.
-		local clearBtn = new("TextButton", {Name = "SearchClear", Size = O(20, 20), AnchorPoint = V2(1, 0.5),
-			Position = U(1, -14, 1, -63), BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
-			Visible = false, ZIndex = 24}, side)
-		icon("Close", clearBtn, 10, C.Mut)
-		on(clearBtn.Activated, function()
-			search.Text = ""
-			if CFG.Anim then spring(clearBtn, {Size = O(20, 20)}, TWEEN.pop) end
-		end)
+		new("UIPadding", {PaddingLeft = UDim.new(0, 29), PaddingRight = UDim.new(0, 26)}, search)
+		UIPlus.enhanceSearch(side, search)
 		local searchIcon = icon("Search", side, 13)
 		searchIcon.Position = U(0, 25, 1, -63)
 		local empty = new("TextLabel", {Size = U(1, -8, 0, 38), Position = O(4, 0), BackgroundTransparency = 1, TextWrapped = true,
 			Text = "Ничего не найдено", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, Visible = false}, tabsHolder)
 
 		local pTitle = new("TextLabel", {
-			Size = U(1 - RAIL, -Skin.RailBase - 54, 0, 24), Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
-			TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL,
+			Size = U(1 - RAIL, -Skin.RailBase - 148, 0, 24), Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9), BackgroundTransparency = 1, Text = "",
+			TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd,
 		}, panel)
-		pages, ptabs = {}, {}
+		UIPlus.enhanceHeader(panel, HDR, RAIL)
+		local pages, ptabs = {}, {}
 		local function paintTab(t, sel, anim)
 			t.selected = sel
 			t.headIcon.Visible = sel
 			t.h.locked, t.h.over, t.h.pressed = sel, false, false
 			put(t.button, {BackgroundTransparency = sel and 0 or 1}, anim)
 			put(t.st, {Transparency = sel and OUT.Idle or 1}, anim)
-			put(t.label, {TextColor3 = sel and C.W or C.Mut}, anim)
+			if t.bar then
+				put(t.bar, {
+					BackgroundTransparency = sel and 0 or 1,
+					BackgroundColor3 = C.Acc,
+					Size = sel and O(3, 18) or O(3, 4),
+				}, anim)
+			end
+			-- «Dim inactive folders»: неактивные папки гаснут, открытая остаётся яркой.
+			local dim = UICFG.DimTabs and not sel
+			put(t.label, {TextColor3 = sel and C.W or C.Mut, TextTransparency = dim and 0.35 or 0}, anim)
+			put(t.tile, {BackgroundTransparency = dim and 0.35 or 0}, anim)
 			put(t.tile, {BackgroundColor3 = sel and C.Acc or C.Card}, anim)
+			if anim and sel and CFG.Anim then GLB.TWEEN.pulse(t.tile, 0.86, GLB.TWEEN.pop) end
 			t.paintIcon(sel and C.AccTx or C.Mut, anim)
-			-- активная вкладка мягко пульсирует (только когда меню открыто и анимации включены)
-			pulse(t.tile, sel and isOpen and 0.05 or nil)
 		end
 		local function show(n)
 			if not ptabs[n] then n = "Main" end
+			local changed = curTab ~= n
 			curTab, UICFG.Tab = n, n
-			local newTitle = ptabs[n].label.Text
-			local shown = pTitle:GetAttribute("Shown")
-			if shown ~= newTitle then
-				pTitle:SetAttribute("Shown", newTitle)
-				-- Название папки печатается по буквам: короткое, поэтому успевает за 0.2–0.4 с.
-				-- Если анимации выключены, typeText просто ставит текст.
-				revealText(pTitle, newTitle, {step = 0.026, dur = 0.36, particles = 3})
-				if CFG.Anim and UICFG.AnimText then
-					-- вместе с текстом мягко проявляется сама строка, чтобы смена папки читалась
-					pTitle.Position = U(RAIL - 4, Skin.RailBase + 42, 0, HDR + 9)
-					tween(pTitle, TWEEN.ui, {Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9)})
-				end
+			pTitle.Text = ptabs[n].label.Text
+			if changed and CFG.Anim then
+				pTitle.Position = U(RAIL, Skin.RailBase + 50, 0, HDR + 9)
+				pTitle.TextTransparency = 0.45
+				tween(pTitle, GLB.TWEEN.ui, {Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9), TextTransparency = 0})
+			else
+				pTitle.Position = U(RAIL, Skin.RailBase + 42, 0, HDR + 9)
+				pTitle.TextTransparency = 0
 			end
 			if aim then aim.preview(isOpen and n == "FOV") end
 			local tab = ptabs[n].button
@@ -377,9 +466,8 @@ return {run = function(env)
 			for k, f in pages do
 				local sel = k == n
 				if sel and not f.Visible and CFG.Anim then
-					f.Position, f.Visible = pagePos(8), true
-					tween(f, slow, {Position = pagePos()})
-					cascade(f)
+					f.Position, f.Visible = pagePos(12), true
+					tween(f, GLB.TWEEN.smooth, {Position = pagePos()})
 				else
 					f.Visible = sel
 					if sel then f.Position = pagePos() end
@@ -394,27 +482,24 @@ return {run = function(env)
 				Name = n, Size = U(1, -5, 0, TABH), Position = O(2, (i-1) * (TABH + TGAP)), BackgroundColor3 = C.Sel,
 				BackgroundTransparency = 1, Text = "", AutoButtonColor = false,
 			}, tabsHolder)
-			rr(tb, 8)
+			rr(tb, 11)
 			local st = outline(tb, 1)
-			local tile = new("Frame", {Size = O(24, 24), Position = U(0, 7, 0.5, 0), AnchorPoint = V2(0, 0.5), BackgroundColor3 = C.Card}, tb)
-			rr(tile, 6, 8)
+			local bar = new("Frame", {Size = O(3, 16), AnchorPoint = V2(0, 0.5), Position = U(0, 2, 0.5, 0),
+				BackgroundColor3 = C.Acc, BackgroundTransparency = 1, Active = false}, tb)
+			round(bar, 2)
+			local tile = new("Frame", {Size = O(24, 24), Position = U(0, 8, 0.5, 0), AnchorPoint = V2(0, 0.5), BackgroundColor3 = C.Card}, tb)
+			rr(tile, 8, 12)
 			local _, icPaint = icon(n, tile, 15)
 			local headIcon = icon(n, panel, 18, C.W)
 			headIcon.Position, headIcon.Visible = U(RAIL, Skin.RailBase + 24, 0, HDR + 21), false
 			local lbl = new("TextLabel", {
-				Size = U(1, -49, 1, 0), Position = O(39, 0), BackgroundTransparency = 1, Text = folder.title or n, TextColor3 = C.Mut,
+				Size = U(1, -50, 1, 0), Position = O(40, 0), BackgroundTransparency = 1, Text = folder.title or n, TextColor3 = C.Mut,
 				FontFace = GM, TextSize = 13, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
 			}, tb)
-			local dot = new("Frame", {Size = O(4, 4), AnchorPoint = V2(1, 0.5), Position = U(1, -6, 0.5, 0),
-				BackgroundColor3 = C.W, BackgroundTransparency = 1, Active = false}, tb)
-			round(dot, 2)
-			-- бейдж стоит левее точки «включено» (та занимает правые 4 px), поэтому они не перекрываются
-			local hitsBadge = new("TextLabel", {Name = "Hits", Size = O(26, 16), AnchorPoint = V2(1, 0.5), Position = U(1, -14, 0.5, 0),
-				BackgroundColor3 = C.Sel, BackgroundTransparency = 1, Text = "", TextColor3 = C.Mut, FontFace = GM,
-				TextSize = 10, TextXAlignment = Enum.TextXAlignment.Center, Visible = false, Active = false}, tb)
-			rr(hitsBadge, 5)
-			ptabs[n] = {button = tb, st = st, tile = tile, label = lbl, dot = dot, headIcon = headIcon, paintIcon = icPaint,
-				hits = hitsBadge, h = hoverable(tb, st, {base = 1})}
+			local dot = new("Frame", {Size = O(5, 5), AnchorPoint = V2(1, 0.5), Position = U(1, -6, 0.5, 0),
+				BackgroundColor3 = C.On, BackgroundTransparency = 1, Active = false}, tb)
+			round(dot, 3)
+			ptabs[n] = {button = tb, st = st, bar = bar, tile = tile, label = lbl, dot = dot, headIcon = headIcon, paintIcon = icPaint, h = hoverable(tb, st, {base = 1})}
 			local pg
 			if not folder.ownScroll then
 				pg = new("ScrollingFrame", {
@@ -429,12 +514,13 @@ return {run = function(env)
 			else
 				pg = new("Frame", {Name = n .. "Page", Size = PAGE_SIZE, Position = pagePos(), BackgroundTransparency = 1, Visible = false}, panel)
 			end
-			new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, pg)
+			local listLay = new("UIListLayout", {Padding = UDim.new(0, rowGap()), SortOrder = Enum.SortOrder.LayoutOrder}, pg)
+			GLB.lists[listLay] = true
 			pages[n] = pg
 			on(tb.Activated, function()
 				-- при активном поиске папка ведёт к ближайшему совпадению в ней, а не к началу страницы
 				show(n)
-				if #searchTerms() > 0 then
+				if searchTerms and #searchTerms() > 0 then
 					local i = nearestIn(n)
 					if i then showHit(i) end
 				end
@@ -454,30 +540,18 @@ return {run = function(env)
 			apply(v)
 		end
 		statusFn = function()
-			flag("hESP", CFG.On, function(o) espDot.BackgroundColor3 = o and C.W or C.Mut end)
-			flag("hAIM", AIMCFG.Enabled, function(o) aimDot.BackgroundColor3 = o and C.W or C.Mut end)
-			-- точки не мигают прозрачностью, а «вырастают»: включённая функция заметна боковым зрением
-			-- точка «вырастает» и коротко подсвечивается: включённую функцию видно и без чтения подписей
-			local function dotFlag(key, on_)
-				flag(key, on_, function(o)
-					local d = ptabs[key == "tMain" and "Main" or key == "tAim" and "Aim" or "FOV"].dot
-					d.BackgroundTransparency = 0
-					popIn(d, o)
-					if o and CFG.Anim and UICFG.AnimPulse then
-						-- вспышка цвета: точка «моргает» один раз, затем возвращается к обычному цвету
-						d.BackgroundColor3 = C.Acc
-						task.delay(0.4, function()
-							if d.Parent and d.BackgroundTransparency == 0 then
-								tween(d, TWEEN.ui, {BackgroundColor3 = C.W})
-							end
-						end)
-					end
-				end)
-			end
-			dotFlag("tMain", CFG.On)
-			dotFlag("tAim", AIMCFG.Enabled)
-			dotFlag("tFOV", AIMCFG.Enabled and AIMCFG.ShowFOV)
+			flag("hESP", CFG.On, function(o) espDot.BackgroundColor3 = o and C.On or C.Mut; UIPlus.paintStatus() end)
+			flag("hAIM", AIMCFG.Enabled, function(o) aimDot.BackgroundColor3 = o and C.On or C.Mut; UIPlus.paintStatus() end)
+			flag("hTB", AIMCFG.TbEnabled, function() UIPlus.paintStatus() end)
+			flag("hRCS", AIMCFG.Rcs, function() UIPlus.paintStatus() end)
+			flag("tMain", CFG.On, function(o) ptabs.Main.dot.BackgroundTransparency = o and 0 or 1 end)
+			flag("tAim", AIMCFG.Enabled or AIMCFG.TbEnabled, function(o) ptabs.Aim.dot.BackgroundTransparency = o and 0 or 1 end)
+			flag("tFOV", AIMCFG.Enabled and AIMCFG.ShowFOV, function(o) ptabs.FOV.dot.BackgroundTransparency = o and 0 or 1 end)
+			flag("tHitbox", AIMCFG.Hitbox or AIMCFG.HeadHitbox or AIMCFG.HbVis, function(o)
+				if ptabs.Hitbox then ptabs.Hitbox.dot.BackgroundTransparency = o and 0 or 1 end
+			end)
 		end
+		UIPlus.paintStatus()
 
 		new("Frame", {Size = U(1, -20, 0, 1), Position = U(0, 10, 1, -41), BackgroundColor3 = C.Line}, side)
 		counterLbl = new("TextLabel", {Size = U(1, -20, 0, 16), Position = U(0, 12, 1, -38), BackgroundTransparency = 1,
@@ -495,28 +569,33 @@ return {run = function(env)
 		local _, paintToggle = toggleCard(pm, "Enable ESP", 1, function() return CFG.On end, function(v)
 			CFG.On = v
 			updAll()
+			KB.refresh()
 		end)
-		table.insert(repaints, function() paintToggle(false) end)
+		GLB.espRefresh = function()
+			updAll()
+			for _, fn in repaints do fn() end
+		end
+		table.insert(repaints, function() paintToggle(false); KB.refresh() end)
 
 		sectionLabel(pm, "ЦЕЛИ ПОДСВЕТКИ", 2)
 		-- сегментированный переключатель: выбранный сегмент светлее и с тонким контуром
 		local segTrack = new("Frame", {Size = U(1, 0, 0, 40), BackgroundColor3 = C.Card, LayoutOrder = 3}, pm)
-		rr(segTrack, 8)
+		rr(segTrack, 11)
 		outline(segTrack)
 		local segInd = new("Frame", {Size = U(1 / 3, -6, 1, -6), Position = U(0, 3, 0, 3), BackgroundColor3 = C.Sel, Active = false}, segTrack)
-		rr(segInd, 6)
+		rr(segInd, 9)
 		outline(segInd, OUT.Hover)
 		local segBtns = {}
 		local function paintSeg(anim)
-			local idx = table.find(GLB.MODES, CFG.Mode) or 1
+			local idx = table.find(MODES, CFG.Mode) or 1
 			local pos = U((idx - 1) / 3, 3, 0, 3)
-			if anim then tween(segInd, fast, {Position = pos}) else segInd.Position = pos end
+			if anim then tween(segInd, GLB.TWEEN.pop, {Position = pos}) else segInd.Position = pos end
 			for i, b in segBtns do
 				if anim then tween(b, fast, {TextColor3 = i == idx and C.W or C.Mut}) else b.TextColor3 = i == idx and C.W or C.Mut end
 			end
 		end
 		table.insert(repaints, function() paintSeg(false) end)
-		for i, m in GLB.MODES do
+		for i, m in MODES do
 			segBtns[i] = new("TextButton", {
 				Size = U(1 / 3, 0, 1, 0), Position = U((i - 1) / 3, 0, 0, 0), BackgroundTransparency = 1,
 				Text = m, FontFace = GB, TextSize = 12, TextColor3 = C.Mut, AutoButtonColor = false, ZIndex = 2,
@@ -525,6 +604,7 @@ return {run = function(env)
 				CFG.Mode = m
 				paintSeg(true)
 				updAll()
+				saveSoon()
 			end)
 		end
 
@@ -541,116 +621,28 @@ return {run = function(env)
 		end
 		sectionLabel(pm, "ОТОБРАЖЕНИЕ", 4)
 		makeChips(chipGrid(pm, 5), {
-			{"Highlight", "Hl"}, {"Names", "Names"}, {"HP bar", "HP"}, {"HP %", "Pct"}, {"ESP box", "Box"},
+			{"Highlight", "Hl"}, {"Names", "Names"}, {"HP bar", "HP"}, {"HP %", "Pct"},
 			{"Team check", "TeamCheck", updAll}, {"Hide dead", "HideDead"},
 			{"Rainbow", "Rainbow", refreshHL}, {"Display name", "Disp"},
 		})
 
-		-- ===== CHAMS LOOK: список стилей подсветки, как в референсе =====
-		-- Каждая строка: кружок-образец (что именно даёт стиль) + название, выбранная строка
-		-- подсвечивается оранжевым контуром. Стилей много, поэтому список в своей прокрутке.
-		sectionLabel(pm, "CHAMS LOOK", 6.6)
-		do
-			local listCard = new("Frame", {Size = U(1, 0, 0, 236), BackgroundColor3 = C.Card,
-				BackgroundTransparency = 0.4, LayoutOrder = 6.7}, pm)
-			rr(listCard, Skin.Radius)
-			outline(listCard)
-			local inner = new("ScrollingFrame", {Size = U(1, -8, 1, -8), Position = O(4, 4),
-				BackgroundTransparency = 1, ScrollBarThickness = 3, CanvasSize = U(0, 0, 0, 0),
-				ScrollingDirection = Enum.ScrollingDirection.Y, AutomaticCanvasSize = Enum.AutomaticSize.Y}, listCard)
-			new("UIListLayout", {Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder}, inner)
-			local rows = {}
-			for i, st in CHAMS do
-				local r = new("TextButton", {Size = U(1, -6, 0, 34), BackgroundColor3 = C.Side,
-					BackgroundTransparency = 0.55, AutoButtonColor = false, LayoutOrder = i, Text = ""}, inner)
-				rr(r, 9)
-				local edge = outline(r, OUT.Hover)
-				-- образец стиля: квадрат заливки и контур той же толщины, что будут на цели, —
-				-- по строке видно, чем Solid отличается от Soft, не включая стиль.
-				-- Оттенок стиля подмешан к белому, как он подмешается к цвету цели.
-				-- те же формулы, что в chamsAlpha: превью не должно обещать не то, что будет на цели
-				local pvFillA = math.clamp(0.45 * (2.0 - st.fill * 1.9), 0, 1)
-				local pvEdgeA = math.clamp(1.0 * (1.35 - st.outline * 1.1), 0, 1)
-				local swatch = new("Frame", {Size = O(18, 18), Position = U(0, 42, 0.5, 0), AnchorPoint = V2(0, 0.5),
-					BackgroundColor3 = st.col and st.col:Lerp(Color3.new(1, 1, 1), 0.15) or C.W,
-					BackgroundTransparency = 1 - pvFillA}, r)
-				rr(swatch, 5)
-				stroke(swatch, st.col or PURE, 1 - pvEdgeA, math.clamp(0.9 + st.thick, 1, 2.6))
-				-- что именно делает стиль: материал тела, а не только плотность подсветки
-				local MAT_TAG = {
-					Neon = "neon glow", Lava = "lava", Ice = "ice", Glass = "glass", ForceField = "force field",
-					Metal = "foil", Chrome = "chrome", Metallic = "metal", Diamond = "glass shine",
-					Ghost = "phantom", ["Water Flow"] = "water", Iridescent = "shift", Wireframe = "neon mesh",
-					Glow = "glow", Glossy = "gloss", Crystal = "crystal",
-				}
-				local tag = MAT_TAG[st.key]
-				new("TextLabel", {Size = U(1, -110, 1, 0), Position = O(64, 0), BackgroundTransparency = 1,
-					Text = st.name, TextColor3 = C.Mut, FontFace = GB, TextSize = 13, TextXAlignment = XL,
-					Active = false}, r)
-				if tag then
-					new("TextLabel", {Size = O(70, 1), Position = U(1, -74, 0, 0), BackgroundTransparency = 1,
-						Text = tag, TextColor3 = st.col or C.Mut, FontFace = GM, TextSize = 10,
-						TextXAlignment = Enum.TextXAlignment.Right, Active = false}, r)
-				end
-				rows[st.key] = {row = r, edge = edge, label = r:FindFirstChildOfClass("TextLabel")}
-				-- bind — файловый хелпер: не зависит от того, виден ли connect в этой области
-				local function pick()
-					CFG.Chams = st.key
-					saveNow()
-					refreshHL()
-					updAll()
-					for k, rr2 in rows do
-						local sel = (k == CFG.Chams)
-						rr2.edge.Color = sel and C.Acc or PURE
-						rr2.edge.Transparency = sel and 0 or OUT.Hover
-						rr2.edge.Thickness = sel and 2 or 1
-						rr2.row.BackgroundColor3 = sel and C.Acc or C.Side
-						rr2.row.BackgroundTransparency = sel and 0.86 or 0.55
-						rr2.label.TextColor3 = sel and C.W or C.Mut
-					end
-				end
-				bind(r.Activated, pick)
-			end
-			local function paintChams()
-				for k, r in rows do
-					local on = (k == (CFG.Chams or "Outline"))
-					r.edge.Color = on and C.Acc or PURE
-					r.edge.Transparency = on and 0 or OUT.Hover
-					r.edge.Thickness = on and 2 or 1
-					r.row.BackgroundColor3 = on and C.Acc or C.Side
-					r.row.BackgroundTransparency = on and 0.86 or 0.55
-					r.label.TextColor3 = on and C.W or C.Mut
-				end
-			end
-			paintChams()
-			table.insert(repaints, paintChams)
-		end
-
 		-- размеры и прозрачность подсветки: раньше жили в отдельной папке, теперь рядом с самим ESP
-		sectionLabel(pm, "РАЗМЕР И ПРОЗРАЧНОСТЬ", 8)
-		local sOrd = 11 -- порядок после списка Chams Look (он занимает 6.7)
-		-- Ползунки панели ESP. Аргументы: pct = значение в долях (0..1) и проценты в подписи,
-		-- fmt = своя подпись значения, step = шаг, если подпись не процентная.
-		-- fmt приходит из длинного списка вызовов, поэтому неверный тип (число вместо функции)
-		-- трактуем как шаг: панель не должна падать с "attempt to call a number value".
-		local function slider(title, key, min, max, pct, fmt, step)
+		sectionLabel(pm, "РАЗМЕР И ПРОЗРАЧНОСТЬ", 6)
+		local sOrd = 6
+		local function slider(title, key, min, max, pct, fmt)
 			sOrd += 1
-			if type(fmt) == "number" and step == nil then fmt, step = nil, fmt end
-			if type(fmt) ~= "function" then fmt = nil end
-			if type(step) ~= "number" then step = nil end
-			local function label(v)
-				if fmt then return fmt(v) end
-				if pct then return math.floor(v * 100 + 0.5) .. "%" end
-				return tostring(math.floor(v + 0.5))
-			end
 			local _, paint = sliderCard(pm, title, sOrd, min, max,
 				function() return CFG[key] end,
 				function(v)
 					CFG[key] = pct and v or math.floor(v + 0.5)
 					refreshHL()
 				end,
-				label,
-				step or (not pct and 1 or nil))
+				function(v)
+					if fmt then return fmt(v) end
+					if pct then return math.floor(v * 100 + 0.5) .. "%" end
+					return tostring(v)
+				end,
+				not pct and 1 or nil)
 			table.insert(repaints, function() paint() end)
 		end
 		slider("Fill strength", "Fill", 0, 1, true)
@@ -659,12 +651,15 @@ return {run = function(env)
 		slider("Name length", "NameLen", 3, 20)
 		slider("ESP max distance", "MaxDist", 50, DIST_MAX, false, function(v) return v >= DIST_MAX and "∞" or v .. "m" end)
 		slider("Limit count", "LimitN", 1, 31)
-		-- Min dist: ближе этого ESP не рисуется — вплотную рамка и подписи только мешают
-		slider("Min distance (studs)", "MinDist", 0, 500, false, function(v) return v .. " m" end)
+		-- маркер далёких целей: на дистанции Highlight почти не виден, рамка держит цель на виду
+		slider("Marker from", "MarkerFrom", 30, 600, false, function(v) return v .. "m" end)
 
 		-- фильтры целей: рядом с размерами, потому что тоже влияют только на подсветку
 		sectionLabel(pm, "ФИЛЬТРЫ", 13)
-		makeChips(chipGrid(pm, 14), {
+		local _, paintMarker = toggleCard(pm, "Far marker", 14, function() return CFG.Marker end, function(v) CFG.Marker = v end,
+			"Рамка вокруг далёкой цели: подсветка вдали почти не видна, маркер виден всегда")
+		table.insert(repaints, function() paintMarker(false) end)
+		makeChips(chipGrid(pm, 15), {
 			{"Distance", "Dist"}, {"HP color", "HPColor", refreshHL}, {"Limit nearest", "Limit"}, {"Hide native", "HideNative"},
 		})
 		local _, paintFriend = cycleCard(pm, "Friends", 15, function() return CFG.FriendMode end, function()
@@ -675,9 +670,10 @@ return {run = function(env)
 		table.insert(repaints, paintFriend)
 		new("TextLabel", {
 			Size = U(1, 0, 0, 28), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 16,
-			Text = "Friends: Off — как обычные цели, Color — цвет союзников, Hide — не показывать.",
+			Text = "Friends: Off — как обычные цели, Color — цвет друзей (выбирается ниже), Hide — не показывать.",
 			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
 		}, pm)
+		buildFriendColor(pm, 17, repaints)
 
 		-- ===== Страница Color =====
 		local refreshPicker
@@ -694,7 +690,11 @@ return {run = function(env)
 			ctab[n] = colorTab(ctabRow, n, U(1 / 5, -4, 1, 0), i, function() cur = n; refreshPicker() end)
 		end
 		local _card
-		_card, refreshPicker = makePicker(pages.Color, 2, function() return col[cur] end, refreshHL, tabsPaint)
+		_card, refreshPicker = makePicker(pages.Color, 2, function() return col[cur] end, function()
+			refreshHL()
+			if GLB.refreshFriendColor then GLB.refreshFriendColor() end
+		end, tabsPaint)
+		GLB.refreshPalette = refreshPicker
 		table.insert(repaints, function() refreshPicker() end)
 
 		-- ===== v4.1: TEAM COLORS (страница Color) =====
@@ -787,12 +787,12 @@ return {run = function(env)
 		new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, listView)
 		local head = row(listView, 26, 6, 1)
 		new("TextLabel", {
-			Size = U(1, -66, 1, 0), BackgroundTransparency = 1, Text = "Tap: Mark > Hide > Off",
+			Size = U(1, -66, 1, 0), BackgroundTransparency = 1, Text = "Tap: Mark / Hide • □: select",
 			TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL, LayoutOrder = 1,
 		}, head)
 		local clearBtn = button(head, "Clear", {Size = O(60, 26), TextSize = 11, TextColor3 = C.Mut, LayoutOrder = 2})
 		local listUI = new("ScrollingFrame", {
-			Size = U(1, 0, 1, -32), LayoutOrder = 2, BackgroundTransparency = 1, BorderSizePixel = 0,
+			Size = U(1, 0, 1, -104), LayoutOrder = 4, BackgroundTransparency = 1, BorderSizePixel = 0,
 			ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 2, ScrollBarImageColor3 = C.Mut, ScrollBarImageTransparency = 0.6,
 			CanvasSize = U(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		}, listView)
@@ -837,7 +837,7 @@ return {run = function(env)
 				Size = O(46, 24), AnchorPoint = V2(1, 0.5), Position = U(1, -Skin.Inset, 0.5, 0), BackgroundColor3 = C.Sel,
 				FontFace = GM, TextSize = 12, Text = "Auto", TextColor3 = C.Mut, Active = false,
 			}, b)
-			rr(triLbl[d[2]], 6)
+			rr(triLbl[d[2]], 9)
 			on(b.Activated, function()
 				if not selP then return end
 				local id = tostring(selP.UserId)
@@ -845,14 +845,15 @@ return {run = function(env)
 				local v = e[d[2]]
 				e[d[2]] = v == nil and "On" or v == "On" and "Off" or nil
 				pset[id] = e
-				cleanPs(id)
+				GLB.cleanPs(id)
 				paintDetail()
 				upd(selP.Character, selP)
 				refreshHL()
+				saveSoon()
 			end)
 		end
-		sectionLabel(detail, "ЦВЕТА ИГРОКА", 4)
-		local ctabs = row(detail, 30, 5, 5)
+		sectionLabel(detail, "ЦВЕТА ИГРОКА", 6)
+		local ctabs = row(detail, 30, 5, 7)
 		local pctab = {}
 		local function ctabPaint()
 			local e = selP and pset[tostring(selP.UserId)]
@@ -862,7 +863,7 @@ return {run = function(env)
 				colorTabSel(t, n == pcur)
 			end
 		end
-		for i, n in GLB.PCOLS do
+		for i, n in PCOLS do
 			pctab[n] = colorTab(ctabs, n, U(1 / 3, -4, 1, 0), i, function() pcur = n; pickRefresh() end)
 		end
 		local function getPC(edit)
@@ -881,8 +882,8 @@ return {run = function(env)
 			return c
 		end
 		local _pc
-		_pc, pickRefresh = makePicker(detail, 6, getPC, refreshHL, ctabPaint)
-		local rrow = row(detail, 32, 6, 7)
+		_pc, pickRefresh = makePicker(detail, 8, getPC, refreshHL, ctabPaint)
+		local rrow = row(detail, 32, 6, 9)
 		local useGlobal = button(rrow, "Use global color", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 1})
 		local resetP = button(rrow, "Reset player", {Size = U(0.5, -3, 1, 0), TextSize = 11, LayoutOrder = 2}, {danger = true})
 		on(useGlobal.Activated, function()
@@ -890,9 +891,10 @@ return {run = function(env)
 			local id = tostring(selP.UserId)
 			local e = pset[id]
 			if e and e.cols then e.cols[pcur] = nil end
-			cleanPs(id)
+			GLB.cleanPs(id)
 			refreshHL()
 			paintDetail()
+			saveSoon()
 		end)
 		on(resetP.Activated, function()
 			if not selP then return end
@@ -900,6 +902,7 @@ return {run = function(env)
 			upd(selP.Character, selP)
 			refreshHL()
 			paintDetail()
+			saveSoon()
 		end)
 		paintDetail = function()
 			if not selP then return end
@@ -908,40 +911,38 @@ return {run = function(env)
 			for k, lbl in triLbl do
 				local v = e and e[k]
 				lbl.Text = v or "Auto"
-				lbl.TextColor3 = v == "On" and C.W or v == "Off" and C.Off or C.Mut
+				put(lbl, {TextColor3 = v == "On" and C.W or v == "Off" and C.Off or C.Mut}, CFG.Anim)
 			end
 			pickRefresh()
+			if GLB.paintPlayerTargetDetail then GLB.paintPlayerTargetDetail() end
 		end
-		-- Переход между списком игроков и карточкой игрока: новый экран «въезжает» справа,
-		-- старый коротко уходит влево. Видно, что мы внутри одной папки, а не в другом разделе.
-		local function slideIn(o)
-			if not (CFG.Anim and UICFG.AnimPages) then return end
-			o.Position, o.Visible = U(0.03, 0, 0, 0), true -- сдвиг только по X: AbsoluteSize не меняется
-			tween(o, TWEEN.ui, {Position = U(0, 0, 0, 0)})
-		end
-		local function slideOut(o, after)
-			if not (CFG.Anim and UICFG.AnimPages) or not o.Visible then
-				o.Visible = false
-				o.Position = U(0, 0, 0, 0)
-				if after then after() end
-				return
-			end
-			local t = TS:Create(o, TWEEN.snap, {Position = U(-0.03, 0, 0, 0)})
-			t:Play()
-			t.Completed:Once(function()
-				o.Visible, o.Position = false, U(0, 0, 0, 0)
-				if after then after() end
-			end)
-		end
+		GLB.buildPlayerTargetDetail(detail, function() return selP end, function(p)
+			upd(p.Character, p)
+			refreshHL()
+		end)
 		closeDetail = function()
 			selP = nil
-			slideOut(detail, function() slideIn(listView) end)
+			detail.Visible = false
+			listView.Visible = true
+			if CFG.Anim then
+				listView.Position = O(-14, 0)
+				tween(listView, GLB.TWEEN.smooth, {Position = O(0, 0)})
+			else
+				listView.Position = O(0, 0)
+			end
 		end
 		local function openDetail(p)
 			selP, pcur = p, "Fill"
+			listView.Visible = false
+			detail.Visible = true
 			detail.CanvasPosition = V2(0, 0)
+			if CFG.Anim then
+				detail.Position = O(18, 0)
+				tween(detail, GLB.TWEEN.smooth, {Position = O(0, 0)})
+			else
+				detail.Position = O(0, 0)
+			end
 			paintDetail()
-			slideOut(listView, function() slideIn(detail) end)
 		end
 		on(backBtn.Activated, closeDetail)
 
@@ -957,12 +958,16 @@ return {run = function(env)
 			tween(r.tag, fast, {TextColor3 = tc})
 			tween(r.btn, fast, {BackgroundColor3 = st == "Mark" and C.Sel
 				or st == "Hide" and Color3.fromRGB(34, 24, 26) or C.Card})
-			r.acc.BackgroundColor3 = tc
-			r.acc.BackgroundTransparency = st and 0 or 1
-			r.ring.Color = (CFG.TeamColors and p.Team) and p.Team.TeamColor.Color or RING
+			put(r.acc, {BackgroundColor3 = tc, BackgroundTransparency = st and 0 or 1}, CFG.Anim)
+			put(r.ring, {Color = (CFG.TeamColors and p.Team and p.Team.TeamColor) and p.Team.TeamColor.Color or RING}, CFG.Anim)
 			r.sub.Text = p.Team and p.Team.Name or ("@" .. p.Name)
+			local selected = GLB.PlayerSelection and GLB.PlayerSelection[p.UserId] ~= nil
+			r.select.Text = selected and "✓" or "○"
+			r.select.TextColor3 = selected and C.On or C.Mut
+			r.select.BackgroundColor3 = selected and C.Sel or C.Card
 		end
 		local function refreshRows() for p in rowsUI do paintRow(p) end end
+		GLB.buildPlayerBulkToolbar(listView, rowsUI, refreshRows, function() updAll(); refreshHL() end)
 		plrHook = paintRow
 		table.insert(repaints, function() refreshRows(); paintDetail() end)
 		local function addRow(p)
@@ -971,7 +976,7 @@ return {run = function(env)
 			local acc = new("Frame", {Size = O(3, 20), Position = O(6, 14), BackgroundColor3 = C.W, BackgroundTransparency = 1, BorderSizePixel = 0, Active = false}, b)
 			round(acc, 2)
 			local av = new("ImageLabel", {Size = O(30, 30), Position = O(14, 9), BackgroundColor3 = C.Input, Active = false}, b)
-			rr(av, 7, 10)
+			rr(av, 10, 18)
 			local ring = stroke(av, RING, 0, 1.5)
 			new("TextLabel", {
 				Size = U(1, -140, 0, 18), Position = O(54, 6), BackgroundTransparency = 1, Text = p.DisplayName,
@@ -982,14 +987,21 @@ return {run = function(env)
 				TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
 			}, b)
 			local tag = new("TextLabel", {
-				Size = O(52, 48), AnchorPoint = V2(1, 0), Position = U(1, -40, 0, 0), BackgroundTransparency = 1,
-				Text = "Visible", TextColor3 = C.Mut, FontFace = GB, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
+				Size = O(46, 48), AnchorPoint = V2(1, 0), Position = U(1, -68, 0, 0), BackgroundTransparency = 1,
+				Text = "Visible", TextColor3 = C.Mut, FontFace = GB, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
 			}, b)
+			local selectBtn = new("TextButton", {
+				Name = "SelectPlayer", Size = O(24, 24), AnchorPoint = V2(1, 0.5), Position = U(1, -38, 0.5, 0),
+				BackgroundColor3 = C.Card, Text = "○", TextColor3 = C.Mut, FontFace = GB, TextSize = 16,
+				AutoButtonColor = false, ZIndex = 2,
+			}, b)
+			rr(selectBtn, 7)
+			outline(selectBtn)
 			-- кнопка справа: персональные настройки подсветки
 			local gear = Skin.iconAction(b, "Next", 0, {
 				Name = "PlayerDetail", Size = O(28, 28), AnchorPoint = V2(1, 0.5), Position = U(1, -5, 0.5, 0), TextSize = 18, ZIndex = 2,
 			})
-			rowsUI[p] = {btn = b, tag = tag, acc = acc, ring = ring, sub = sub}
+			rowsUI[p] = {btn = b, tag = tag, acc = acc, ring = ring, sub = sub, select = selectBtn}
 			task.spawn(function()
 				local ok, img = pcall(Players.GetUserThumbnailAsync, Players, p.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
 				if ok and av.Parent then av.Image = img end
@@ -1002,81 +1014,57 @@ return {run = function(env)
 				upd(p.Character, p)
 				refreshHL()
 			end)
+			on(selectBtn.Activated, function()
+				GLB.PlayerSelection = GLB.PlayerSelection or {}
+				if GLB.PlayerSelection[p.UserId] then GLB.PlayerSelection[p.UserId] = nil else GLB.PlayerSelection[p.UserId] = p end
+				paintRow(p)
+				if GLB.PlayerBulkRefresh then GLB.PlayerBulkRefresh() end
+			end)
 			on(gear.Activated, function() openDetail(p) end)
 		end
 		on(clearBtn.Activated, function()
 			table.clear(marks)
 			refreshRows()
 			updAll()
+			saveSoon()
+			UIPlus.toast("Player marks cleared", "Все метки игроков сброшены", "info")
 		end)
 		for _, p in Players:GetPlayers() do addRow(p) end
 		on(Players.PlayerAdded, addRow)
 		on(Players.PlayerRemoving, function(p)
 			if selP == p then closeDetail() end
+			if GLB.PlayerSelection then GLB.PlayerSelection[p.UserId] = nil end
 			if rowsUI[p] then rowsUI[p].btn:Destroy() rowsUI[p] = nil end
+			if GLB.PlayerBulkRefresh then GLB.PlayerBulkRefresh() end
 		end)
 
 		-- ===== Страница Performance =====
 		local pv2 = pages.Visual
 		sectionLabel(pv2, "PERFORMANCE", 0)
-		local paintCap
 		local perfChips = {
 			{"Team colors", "TeamColors", function() refreshHL(); refreshRows() end},
 			{"Size by dist", "DistScale"},
-			-- общий выключатель обновляет и карточки эффектов: видно, что они «спят», пока анимации выключены
-			{"Animations", "Anim", function() for _, fn in repaints do fn() end end},
+			{"Animations", "Anim"},
 			{"FPS / ping", "ShowStats", function() statsCard.Visible = CFG.ShowStats end},
 		}
-
-		if GLB.canFps then
-			table.insert(perfChips, {"FPS unlock", "FpsUnlock", function() paintCap(); applyFps() end})
-		end
 		makeChips(chipGrid(pv2, 1), perfChips)
-		if GLB.canFps then
-			local _, p = cycleCard(pv2, "FPS cap", 2, function() return CFG.FpsCap == 0 and "Max" or CFG.FpsCap end, function()
-				CFG.FpsCap = GLB.FPS_STEPS[(table.find(GLB.FPS_STEPS, CFG.FpsCap) or 1) % #GLB.FPS_STEPS + 1]
-				applyFps()
-			end, function() return CFG.FpsUnlock end)
-			paintCap = p
-			table.insert(repaints, function() paintCap(); applyFps() end)
-		end
+		on(button(pv2, "Открыть полное FPS-меню", {
+			Size = U(1, 0, 0, 42), LayoutOrder = 2,
+		}, {primary = true}).Activated, function()
+			GLB.openFPSUtility()
+		end)
 		-- частота обновления ESP (подписи, HP-бары, ранги): чем ниже, тем меньше нагрузка на слабых телефонах
 		local HZ_STEPS = {60, 30, 20, 10}
 		local _, paintHz = cycleCard(pv2, "ESP update rate", 3, function() return CFG.EspHz .. " Hz" end, function()
 			CFG.EspHz = HZ_STEPS[(table.find(HZ_STEPS, CFG.EspHz) or 0) % #HZ_STEPS + 1]
 		end)
 		table.insert(repaints, paintHz)
-		-- Эффекты анимации: общий Animations выше включает всё, здесь каждый эффект гасится отдельно.
-		-- Пока общий выключатель выключен, переключатели эффектов всё равно не дают картинки — это написано в подписи.
-		sectionLabel(pv2, "ANIMATION EFFECTS", 3)
-		for i, d in {
-			{"Animated numbers", "AnimCounters", "Счётчики доезжают до нового значения."},
-			{"Toasts", "AnimToasts", "Результаты и ошибки — карточкой в углу."},
-			{"Page cascade", "AnimPages", "Карточки страницы проявляются сверху вниз."},
-			{"Accent pulse", "AnimPulse", "Активная вкладка и точки мягко дышат."},
-			{"Intro after key", "AnimIntro", "Заставка UNICRASE после ключа (3 с)."},
-			{"Particle text", "AnimText", "Текст в папке собирается из искр."},
-		} do
-			local key = d[2]
-			local card, paint = toggleCard(pv2, d[1], 3 + i * 0.1, function() return UICFG[key] end,
-				function(v) UICFG[key] = v end, d[3])
-			table.insert(repaints, function()
-				paint(false)
-				-- эффект живёт только вместе с общими анимациями: подпись карточки притухает,
-				-- значение и фон не трогаем (фоном управляет прозрачность фона-картинки)
-				local dim = not CFG.Anim and 0.55 or 0
-				for _, c in card:GetChildren() do
-					if c:IsA("TextLabel") then tween(c, TWEEN.ui, {TextTransparency = dim}) end
-				end
-			end)
-		end
 		local lowBtn = button(pv2, "Low-end preset", {Size = U(1, 0, 0, 40), LayoutOrder = 4})
 		on(lowBtn.Activated, function()
 			CFG.Anim, CFG.DistScale, CFG.Limit, CFG.LimitN, CFG.EspHz = false, false, true, 12, 20
-			UICFG.AnimCounters, UICFG.AnimToasts, UICFG.AnimPages, UICFG.AnimPulse = false, false, false, false
-			UICFG.AnimIntro, UICFG.AnimText = false, false
 			for _, fn in repaints do fn() end
-			notify("Low-end preset", "Анимации выключены, 12 целей, ESP 20 Гц", false)
+			saveSoon()
+			UIPlus.toast("Low-end preset", "Анимации выкл • 12 целей • ESP 20 Hz", "on")
 		end)
 		new("TextLabel", {
 			Size = U(1, 0, 0, 40), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 5,
@@ -1086,8 +1074,14 @@ return {run = function(env)
 
 		-- ===== Страница Appearance (настройки интерфейса) =====
 		-- Всё применяется в реальном времени. Menu Scale / Transparency / Background — само окно;
-		-- UI Scale — плавающие элементы (кнопка AIM, кнопка меню, HUD, окно ключа).
+		-- UI Scale — плавающие элементы (кнопка AIM, кнопка меню и HUD).
 		local pa = pages.Appearance
+		-- Одна перекраска вида для Appearance: HUD + подписи, ряды и яркость панели.
+		-- Определяется внутри startMain: живёт рядом со страницей, ползунки которой её дёргают.
+		local function liveLook()
+			if GLB.hudStyle then GLB.hudStyle() end
+			applyLook2()
+		end
 		local ao = 0
 		local function nextA() ao += 1 return ao end
 		local function pct(v) return string.format("%d%%", math.floor(v * 100 + 0.5)) end
@@ -1114,11 +1108,31 @@ return {run = function(env)
 			bgImg.ScaleType = FIT_TYPES[UICFG.BgImgFit] or Enum.ScaleType.Crop
 			applyGlass()
 			applyRadius()
+			-- контуры: ползунки Appearance живые, поэтому уже созданные обводки красим здесь.
+			-- Ключ — сам UIStroke; толщина и прозрачность берутся из настроек.
+			for st, base in GLB.strokes do
+				if st.Parent then
+					-- толщина — только у кнопок (поле и обводка карточек остаются тонкой линией),
+					-- прозрачность — у всех: «контуры меню» это единая настройка
+					if st:GetAttribute("BtnStroke") then st.Thickness = UICFG.BtnStroke or 1 end
+					st.Transparency = math.clamp(base * ((UICFG.BtnStrokeAlpha or 95) / 95), 0, 1)
+				else
+					GLB.strokes[st] = nil
+				end
+			end
+			-- поле ввода: своя толщина, чтобы рамка не распухала вместе с кнопками
+			for st in GLB.fields do
+				if st.Parent then st.Thickness = UICFG.FieldStroke or 1 else GLB.fields[st] = nil end
+			end
+			if GLB.menuStroke and GLB.menuStroke.Parent then
+				GLB.menuStroke.Thickness = UICFG.MenuStroke or 1
+				GLB.menuStroke.Transparency = math.clamp(OUT.Window * ((UICFG.MenuStrokeAlpha or 89) / 89), 0, 1)
+			end
 			for s in GLB.floatScales do
 				if not s.Parent then
 					GLB.floatScales[s] = nil
-				elseif not (s:GetAttribute("AnimOwned") and CFG.Anim and UICFG.AnimPulse) then
-					s.Scale = UICFG.UIScale -- у HUD масштабом владеет анимация появления, иначе пружина сбивается
+				else
+					s.Scale = UICFG.UIScale -- масштабом больше не владеет ни одна анимация
 				end
 			end
 		end
@@ -1148,13 +1162,18 @@ return {run = function(env)
 		local themeTabs = {}
 		local function paintThemeTabs()
 			for name, t in themeTabs do
-				local h = THEMES[name].Hi
-				t.dot.BackgroundColor3 = Color3.fromRGB(h[1], h[2], h[3])
+				if name == "Custom" then
+					-- «своя» тема показывает четыре текущих цвета палитры, чтобы её было видно в списке
+					t.dot.BackgroundColor3 = palColor(UICFG.Pal.Hi, defaultPal("Hi"))
+				else
+					local h = THEMES[name].Hi
+					t.dot.BackgroundColor3 = Color3.fromRGB(h[1], h[2], h[3])
+				end
 				colorTabSel(t, UICFG.Theme == name)
 			end
 		end
 		local function setTheme(name)
-			if not THEMES[name] then return end
+			if name ~= "Custom" and not THEMES[name] then return end
 			local old = {}
 			for _, k in GLB.PAL do old[C[k]:ToHex()] = k end
 			UICFG.Theme = name
@@ -1177,6 +1196,8 @@ return {run = function(env)
 			paintAccents()
 			for _, fn in repaints do fn() end
 			paintThemeTabs()
+			if KB and KB.refresh then KB.refresh() end
+			UIPlus.paintStatus()
 		end
 		applyUIAll = function()
 			chrome.maximize(false)
@@ -1201,6 +1222,7 @@ return {run = function(env)
 				elseif type(v) == "table" then AIMCFG[k] = deepCopy(v)
 				else AIMCFG[k] = v end
 			end
+			AIMCFG.Rpx = true -- радиус FOV в пикселях (не пересчитывать как старые % при следующем загрузке)
 			V4.normalizeParts(AIMCFG) -- очередь частей тела как после установки: основная = первая включённая
 			-- 3. Цвета подсветки и Team Colors — заводские
 			for n, t in DEF.col do
@@ -1211,11 +1233,25 @@ return {run = function(env)
 			for k, v in DEF.UI do
 				UICFG[k] = type(v) == "table" and deepCopy(v) or v
 			end
-			-- 5. Сессионные данные: метки игроков, фильтры имён моделей, редактор точки наведения
+			-- 5. Сессионные данные: метки игроков, фильтры имён моделей, редактор точки наведения, триггер, IRTERCore, Keybinds
 			table.clear(pset)
 			table.clear(marks)
 			cur = "Fill"
 			if aim and aim.cancelEdit then aim.cancelEdit() end
+			if TB.setMoving then TB.setMoving(false) end
+			if TB.release then TB.release() end
+			if TB.stats then TB.stats.shots, TB.stats.fires, TB.stats.lastShotT = 0, {}, 0 end
+			if TB.refreshUI then pcall(TB.refreshUI) else
+				if TB.drawPad then TB.drawPad() end
+				if TB.updateHoldBtn then TB.updateHoldBtn() end
+			end
+			if IRTERCore then
+				if IRTERCore.SetDisplayOrder then pcall(function() IRTERCore:SetDisplayOrder(0) end) end
+				if IRTERCore.SetTriggerDisplayOrder then pcall(function() IRTERCore:SetTriggerDisplayOrder(0) end) end
+				if IRTERCore.SetAllModes then IRTERCore:SetAllModes("TopOverlay", true) end
+			end
+			if KB.rebuildRows then KB.rebuildRows() end
+			if KB.refresh then KB.refresh() end
 			parseWords()
 			pruneModels()
 			scanModels()
@@ -1224,18 +1260,44 @@ return {run = function(env)
 			if closeDetail then closeDetail() end
 			for _, fn in repaints do fn() end
 			updAll()
-			applyFps()
+			UIPlus.paintStatus()
+			UIPlus.toast("Сброс выполнен", "Все настройки возвращены к заводским", "on")
 			saveNow()
-			notify("Настройки сброшены", "Все функции выключены", false)
+			pcall(function()
+				game:GetService("StarterGui"):SetCore("SendNotification",
+					{Title = "Enkaisy", Text = "Все настройки сброшены: все функции выключены.", Duration = 3})
+			end)
 		end
 
+		-- Ползунки, которым мало пересчёта окна: они меняют размеры и цвета уже созданных карточек.
+		local LIVE_SLIDERS = {LabelScale = true, RowDensity = true, SideBright = true}
 		local function aSlider(title, key, min, max, step, fmt)
 			local _, paint = sliderCard(pa, title, nextA(), min, max,
 				function() return UICFG[key] end,
-				function(v) UICFG[key] = math.clamp(tonumber(string.format("%.3f", v)), min, max); applyLook() end,
+				function(v)
+					UICFG[key] = math.clamp(tonumber(string.format("%.3f", v)), min, max)
+					applyLook()
+					if LIVE_SLIDERS[key] then liveLook() end -- подписи/ряды/яркость: и уже созданные элементы
+				end,
 				fmt, step)
 			table.insert(repaints, paint)
 		end
+		sectionLabel(pa, "FPS UNLOCKER MENU", nextA())
+		on(button(pa, "Открыть меню FPS Unlocker", {
+			Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
+		}, {primary = true}).Activated, function()
+			GLB.openFPSUtility()
+		end)
+		on(button(pa, "Скрыть всё меню FPS", {
+			Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
+		}).Activated, function()
+			local hideMenu = _G.UnicraseFPS_SetMenuOpen
+			if type(hideMenu) == "function" and hideMenu(false) then
+				UIPlus.toast("FPS Unlocker", "Весь интерфейс скрыт; включённые функции продолжают работать", "on")
+			else
+				UIPlus.toast("FPS Unlocker", "FPS Utility ещё не запущен", "info")
+			end
+		end)
 		sectionLabel(pa, "WINDOW", nextA())
 		aSlider("Menu Scale (zoom)", "MenuScale", 0.7, 1.2, 0.05, function(v) return string.format("%.2fx", v) end)
 		aSlider("Menu Transparency", "MenuAlpha", 0, 0.6, 0.05, pct)
@@ -1243,7 +1305,7 @@ return {run = function(env)
 		local winReset = button(pa, "Reset window size & position", {Size = U(1, 0, 0, 40), LayoutOrder = nextA()})
 		on(winReset.Activated, function()
 			UICFG.PanelW, UICFG.PanelH, UICFG.PanelCX, UICFG.PanelCY = PW, PH, -1, -1
-			chrome.maximize(false)
+			chrome.maximize(false, true)
 		end)
 		new("TextLabel", {
 			Size = U(1, 0, 0, 28), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = nextA(),
@@ -1262,7 +1324,7 @@ return {run = function(env)
 			end
 		end
 		applyBg = function(src, quiet)
-			src = trimS(src)
+			src = GLB.trimS(src)
 			bgToken += 1
 			local my = bgToken
 			if src == "" then
@@ -1277,7 +1339,7 @@ return {run = function(env)
 			bgApplied, bgLoading = src, true
 			setBgStatus("Загрузка…", nil)
 			task.spawn(function()
-				local asset, err = bgFetch(src)
+				local asset, err = GLB.bgFetch(src)
 				if my ~= bgToken or not alive then return end
 				local prev, loaded = bgAsset, false
 				if asset then
@@ -1318,7 +1380,7 @@ return {run = function(env)
 		new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10)}, bgBox)
 		on(bgBox.FocusLost, function()
 			-- вставил ссылку и ушёл с поля — применяется сразу (Enter / Apply не обязательны)
-			if trimS(bgBox.Text) ~= trimS(UICFG.BgImage) then applyBg(bgBox.Text) end
+			if GLB.trimS(bgBox.Text) ~= GLB.trimS(UICFG.BgImage) then applyBg(bgBox.Text) end
 		end)
 		local bgRow = row(pa, 40, 6, nextA())
 		local bgApplyBtn = button(bgRow, "Apply", {Size = U(0.5, -3, 1, 0), LayoutOrder = 1}, {primary = true})
@@ -1345,18 +1407,116 @@ return {run = function(env)
 		end)
 
 		sectionLabel(pa, "SCALE AND SHAPE", nextA())
-		aSlider("UI Scale (buttons, HUD, key)", "UIScale", 0.8, 1.3, 0.05, function(v) return string.format("%.2fx", v) end)
+		aSlider("UI Scale (buttons, HUD)", "UIScale", 0.8, 1.3, 0.05, function(v) return string.format("%.2fx", v) end)
 		aSlider("Corner Radius", "Corner", 0, 16, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
+		aSlider("Text size (labels)", "LabelScale", 0.85, 1.25, 0.05, function(v) return string.format("%.2fx", v) end)
+		aSlider("Row spacing (list density)", "RowDensity", 1, 3, 1, function(v)
+			if v >= 3 then return "Airy" end
+			if v <= 1 then return "Compact" end
+			return "Normal"
+		end)
+		aSlider("Side panel brightness", "SideBright", 0.4, 1, 0.05, function(v)
+			return string.format("%d%%", math.floor(v * 100 + 0.5))
+		end)
+
+		local dimCard, dimPaint = toggleCard(pa, "Dim inactive folders", nextA(), function()
+			return UICFG.DimTabs
+		end, function(v)
+			UICFG.DimTabs = v and true or false
+			for n, t in ptabs do paintTab(t, n == curTab, true) end
+		end, "Приглушает неактивные папки, чтобы открытая была заметнее.")
+		table.insert(repaints, function() dimPaint(false) end)
+		table.insert(repaints, function() liveLook() end) -- тема/акцент меняют панель и подписи
 
 		sectionLabel(pa, "UI THEME", nextA())
 		local themeGrid = chipGrid(pa, nextA())
-		for i, name in THEME_ORDER do
-			themeTabs[name] = colorTab(themeGrid, name, U(1, 0, 1, 0), i, function()
+		local themeList = {}
+		for _, n in GLB.THEME_ORDER do table.insert(themeList, n) end
+		table.insert(themeList, "Custom") -- своя палитра: любые цвета в любых местах меню
+		for i, name in themeList do
+			themeTabs[name] = colorTab(themeGrid, name == "Custom" and "Custom / Своя" or name, U(1, 0, 1, 0), i, function()
 				setTheme(name)
 			end)
 		end
 		paintThemeTabs()
 		table.insert(repaints, paintThemeTabs)
+
+		-- ----- своя палитра: каждая поверхность меню красится отдельно -----
+		-- Тот же выборщик, что у Accent (квадрат S/V, полоса оттенка и поле HEX), но цвет
+		-- сохраняется в UICFG.Pal как HEX: его видно глазами и он не «плывёт» при перезаписи файла.
+		sectionLabel(pa, "CUSTOM PALETTE / СВОЯ ПАЛИТРА", nextA())
+		new("TextLabel", {
+			Size = U(1, 0, 0, 30), BackgroundTransparency = 1, LayoutOrder = nextA(), TextWrapped = true,
+			Text = "Выбери поверхность и покрась её: RGB-квадрат, полоса оттенка или впиши HEX. Тема сама станет Custom.",
+			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Center,
+		}, pa)
+		local palRow = row(pa, 34, 6, nextA())
+		local palTabs, palSwatch = {}, {}
+		local palSel = GLB.PAL_ALL[1]
+		-- Одна рабочая таблица HSV для выборщика: makePicker меняет её поля на месте,
+		-- а HEX-строка в UICFG.Pal обновляется по событию (getC не создаёт новые таблицы).
+		local palHSV = {h = 0, s = 0, v = 0}
+		local palRefresh
+		local function loadPalHSV()
+			local h, sa, v = palColor(UICFG.Pal[palSel], defaultPal(palSel)):ToHSV()
+			palHSV.h, palHSV.s, palHSV.v = h, sa, v
+		end
+		local function paintPalTabs()
+			for k, t in palTabs do colorTabSel(t, k == palSel) end
+			for k in palTabs do
+				local sw = palSwatch[k]
+				if sw then sw.BackgroundColor3 = palColor(UICFG.Pal[k], defaultPal(k)) end
+			end
+		end
+		local function palApply()
+			-- выборщик отдаёт HSV, храним HEX: палитру видно глазами и она не «плывёт»
+			UICFG.Pal[palSel] = "#" .. Color3.fromHSV(palHSV.h, palHSV.s, palHSV.v):ToHex():upper()
+			UICFG.Theme = "Custom"
+			setTheme("Custom")
+		end
+		for i, k in GLB.PAL_ALL do
+			local t = colorTab(palRow, GLB.PAL_RU[k] or GLB.EXTRA_RU[k] or k, U(1, 0, 1, 0), i, function()
+				palSel = k
+				loadPalHSV()
+				if palRefresh then palRefresh() end
+				paintPalTabs()
+			end)
+			palTabs[k] = t
+			-- точка у каждой поверхности — её текущий цвет: видно всю палитру сразу
+			local sw = new("Frame", {Size = O(12, 12), AnchorPoint = V2(0.5, 0.5), Position = S(1, -10), ZIndex = 3,
+				BackgroundColor3 = palColor(UICFG.Pal[k], defaultPal(k)), Active = false}, t.btn)
+			round(sw, 6)
+			outline(sw, OUT.Hover)
+			palSwatch[k] = sw
+		end
+		local palPicker
+		palPicker, palRefresh = makePicker(pa, nextA(), function() return palHSV end, palApply)
+		do
+			local inner = palRefresh
+			palRefresh = function()
+				inner()
+				paintPalTabs()
+			end
+		end
+		loadPalHSV()
+		palRefresh()
+		task.defer(function() -- первый кадр: квадрат и полоса должны получить цвет выбранной поверхности
+			if alive and palRefresh then loadPalHSV(); palRefresh() end
+		end)
+
+		-- ----- контуры: толщина и прозрачность обводок -----
+		sectionLabel(pa, "OUTLINES / КОНТУРЫ", nextA())
+		aSlider("Button outline (px)", "BtnStroke", 0, 3, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
+		aSlider("Button outline transparency", "BtnStrokeAlpha", 0, 100, 1, function(v) return string.format("%d%%", math.floor(v + 0.5)) end)
+		aSlider("Field outline (px)", "FieldStroke", 0, 3, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
+		aSlider("Menu outline (px)", "MenuStroke", 0, 3, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
+		aSlider("Menu outline transparency", "MenuStrokeAlpha", 0, 100, 1, function(v) return string.format("%d%%", math.floor(v + 0.5)) end)
+
+		-- ----- строка диагностики на экране: где стоит и каким цветом -----
+		-- Раньше её место и цвет были зашиты в модуле наводки; теперь это настройки Appearance.
+		sectionLabel(pa, "HUD ON SCREEN / СТРОКА ДИАГНОСТИКИ", nextA())
+		-- Все контролы HUD строит файловая функция: в startMain жёсткий лимит 200 локалей.
+		buildHudSettings(pa, nextA, aSlider, pct, liveLook, repaints)
 
 		sectionLabel(pa, "ACCENT COLOR", nextA())
 		local ACC_PRESETS = {{0, 0, 0.94}, {0.55, 0.7, 1}, {0.38, 0.7, 0.9}, {0.75, 0.6, 1}, {0.08, 0.85, 1}, {0, 0.8, 0.95}}
@@ -1387,7 +1547,7 @@ return {run = function(env)
 		on(fullBtn.Activated, function()
 			if not dialog then return end
 			dialog.confirm("Сбросить все настройки?",
-				"Абсолютно все функции будут выключены: ESP, Aim, Target Lock, Silent Aim, Triggerbot, Multipoint, Hitbox и Hitbox ESP, "
+				"Абсолютно все функции будут выключены: ESP, Aim, Target Lock, Multipoint, Hitbox и Hitbox ESP, "
 					.. "Dynamic FOV, Target Animation, HUD, трассы, скелет, Team Colors, FPS unlock — всё станет OFF. "
 					.. "Цвета, тема, акцент, фон-картинка, размер окна и метки игроков вернутся к заводским. Отменить это нельзя.",
 				"Да, сбросить всё", true, fullReset)
@@ -1399,12 +1559,12 @@ return {run = function(env)
 		}, pa)
 
 
-		-- ===== Папки Aim / Targets / Trigger / Hitbox / FOV =====
-		-- Aim и FOV дополнительно несут оверлеи, а Targets, Trigger и Hitbox — обычные страницы,
+		-- ===== Папки Aim / Targets / Hitbox / FOV =====
+		-- Aim и FOV дополнительно несут оверлеи, а Targets и Hitbox — обычные страницы,
 		-- в которые модуль наводки складывает свои разделы (см. buildAim).
 		local okA, resA = pcall(buildAim, pages.Aim, {
 			menu = function(s) setOpen(s) end,
-			fovPage = pages.FOV, targetsPage = pages.Targets, triggerPage = pages.Trigger, hitboxPage = pages.Hitbox,
+			fovPage = pages.FOV, targetsPage = pages.Targets, hitboxPage = pages.Hitbox,
 		})
 		if okA then
 			aim = resA
@@ -1500,17 +1660,8 @@ return {run = function(env)
 			navUp.Visible, navDn.Visible = any, any
 			if navCount then navCount.Visible = any end
 			if any then
-				-- счётчик совпадений меняется плавно: видно, что стрелка сработала
 				local newText = hitStep .. "/" .. #hits
-				if navCount.Text ~= newText then
-					navCount.Text = newText
-					if CFG.Anim and UICFG.AnimCounters then
-						tween(navCount, TWEEN.snap, {TextTransparency = 0.45})
-						task.delay(0.08, function()
-							if navCount.Parent then tween(navCount, TWEEN.ui, {TextTransparency = 0}) end
-						end)
-					end
-				end
+				if navCount.Text ~= newText then navCount.Text = newText end
 			end
 		end
 		function showHit(i)
@@ -1586,7 +1737,7 @@ return {run = function(env)
 				local b = new("TextButton", {Name = name, Size = O(navW, 24), AnchorPoint = V2(1, 0),
 					Position = U(1, -5, 0, CY + 4 + order * 28), BackgroundColor3 = C.Card, Text = "",
 					AutoButtonColor = false, Visible = false, ZIndex = 26}, panel)
-				rr(b, 7)
+				rr(b, 10)
 				local st = outline(b)
 				icon(glyph, b, 12, C.W)
 				hoverable(b, st, {bg = C.Card, bgHover = C.Sel})
@@ -1616,27 +1767,8 @@ return {run = function(env)
 						if not string.find(searchIndex[n], w, 1, true) then visible = false break end
 					end
 				end
-				-- сколько совпадений внутри папки: видно, куда идти за ответом, ещё до клика
-				local badge = ptabs[n].hits
-				local cnt = 0
-				if visible and #terms > 0 then
-					for _, sig in hits do if sig[1] == n then cnt += 1 end end
-				end
-				local badgeText = cnt > 0 and tostring(cnt) or ""
-				if badge.Text ~= badgeText then
-					badge.Text = badgeText
-					if CFG.Anim and cnt > 0 then
-						badge.BackgroundTransparency = 0.7
-						tween(badge, TWEEN.ui, {BackgroundTransparency = 0.55})
-					end
-				end
-				badge.Visible = cnt > 0
-				local wasHidden = not tab.Visible
 				tab.Visible = visible
 				if visible then
-					if wasHidden and CFG.Anim and UICFG.AnimPages then
-						appear(tab) -- найденная папка проявляется, а не возникает рывком
-					end
 					tab.Position = O(2, y)
 					y += TABH + TGAP
 				end
@@ -1647,17 +1779,8 @@ return {run = function(env)
 
 		-- новое совпадение по мере ввода — к нему и ведём (после того как список папок ужался)
 		local function onQueryChanged()
-			refreshSearch() -- сначала считаем совпадения: по ним filterTabs рисует бейджи на папках
 			filterTabs()
-			-- крестик очистки виден только при непустом запросе и появляется с лёгким «прыжком»
-			local has = #searchTerms() > 0
-			if has ~= clearBtn.Visible then
-				clearBtn.Visible = has
-				if has then
-					clearBtn.Size = O(0, 20)
-					tween(clearBtn, TWEEN.pop, {Size = O(20, 20)})
-				end
-			end
+			refreshSearch()
 		end
 		on(search:GetPropertyChangedSignal("Text"), onQueryChanged)
 		-- Enter на клавиатуре телефона = следующее совпадение
@@ -1670,27 +1793,38 @@ return {run = function(env)
 		paintNav()
 
 		-- ===== События =====
-		movable(openBtn, openBtn, function() setOpen(true) end, function() clampGui(openBtn) end)
+		movable(openBtn, openBtn, function() show("Visual"); setOpen(true) end, function() clampGui(openBtn) end)
+		movable(GLB.FPSLaunchBtn, GLB.FPSLaunchBtn, function() GLB.openFPSUtility() end,
+			function() clampGui(GLB.FPSLaunchBtn) end)
 		movable(titleBar, panel, nil, commitPanel, function() return not chrome.maximized end)
-		on(chrome.min.Activated, function() setOpen(false) end)
-		on(LP:GetPropertyChangedSignal("Team"), function() if CFG.TeamCheck then updAll() else refreshHL() end end)
+		on(chrome.min.Activated, function() setOpen(false); saveNow() end)
+		on(LP:GetPropertyChangedSignal("Team"), function()
+			if CFG.TeamCheck or next(CFG.TeamExclusions) then updAll() else refreshHL() end
+		end)
 		on(RS.Heartbeat, frame)
+		-- Автосохранение не зависит от ESP: ниже пишем при закрытии и сворачивании меню.
+		-- Раньше запись жила только в кадровом цикле ESP и при выключенном ESP не происходила.
 		on(Players.PlayerAdded, track)
 		on(Players.PlayerRemoving, untrack)
 		on(Workspace.DescendantAdded, function(d)
-	        if d:IsA("Model") or d:IsA("Humanoid") or d:IsA("BasePart") then addNpc(d) end
+	        if d:IsA("Model") or d:IsA("Humanoid") or d:IsA("AnimationController")
+	            or d:IsA("BasePart") or d:IsA("NumberValue") or d:IsA("IntValue") then
+	            addNpc(d)
+	        end
 	    end)
 	    local modelTags = game:GetService("CollectionService")
-	    on(modelTags:GetInstanceAddedSignal("AimTarget"), function(d) if d:IsA("Model") then addNpc(d) end end)
-	    on(modelTags:GetInstanceRemovedSignal("AimTarget"), pruneModels)
+	    for _, tagName in ipairs(RIG.ENTITY_TAGS) do
+	        on(modelTags:GetInstanceAddedSignal(tagName), function(d) if d:IsA("Model") then addNpc(d) end end)
+	        on(modelTags:GetInstanceRemovedSignal(tagName), pruneModels)
+	    end
 
 		paintToggle(false)
 		paintSeg(false)
+		if aim and aim.paintInstant then aim.paintInstant() end
 		refreshPicker()
 		show(UICFG.Tab)
 		applyLook()
 		if UICFG.BgImage ~= "" then applyBg(UICFG.BgImage, true) end
-		applyFps()
 		for _, p in Players:GetPlayers() do track(p) end
 		setOpen(true)
 		task.spawn(function()
@@ -1704,701 +1838,61 @@ return {run = function(env)
 		end)
 	end
 
-	-- ===== Заставка после ключа: осколки слетаются в логотип =====
-	-- Чистый UI: без картинок и звука, всё внутри своего ScreenGui и удаляется целиком.
-	-- Сцена ~3.1 с и её НЕЛЬЗЯ пропустить: нет обработчика касаний, фон активен и до конца
-	-- держит ввод (чтобы случайное нажатие не попало в меню под заставкой).
-	-- При выключенных анимациях (CFG.Anim / AnimIntro) заставки нет — экран открывается сразу.
-	local INTRO_WORD = "UNICRASE"
-	local INTRO_SUB = "MOBILE AIM ASSIST"
-	local INTRO_LEN = 3.1
-	-- Шрифт логотипа: широкий техно-гротеск Michroma. Цепочка строго через pcall:
-	-- 1) семейство Michroma, 2) Enum.Font.Michroma (в старых клиентах его может не быть),
-	-- 3) тяжёлый Gotham — чтобы заставка не падала никогда, что бы ни было с клиентом.
-	local INTRO_FONT = Font.fromEnum(Enum.Font.GothamBlack)
-	do
-		local candidates = {
-			function() return Font.new("rbxasset://fonts/families/Michroma.json", Enum.FontWeight.Regular, Enum.FontStyle.Normal) end,
-			function() return Font.fromEnum(Enum.Font.Michroma) end,
-		}
-		for _, pick in candidates do
-			local ok, f = pcall(pick)
-			if ok and typeof(f) == "Font" then
-				INTRO_FONT = f
-				break
-			end
-		end
-	end
-	local function playIntro(after)
-		local done = false
-		local function finish()
-			if done then return end
-			done = true
-			if after then after() end
-		end
-		if not (CFG.Anim and UICFG.AnimIntro) then finish() return end
-		local t0 = os.clock() -- время сцены: все эффекты считаются от него, а не от первого кадра
-		local stage = new("ScreenGui", {Name = "EnkaisyIntro", ResetOnSpawn = false, DisplayOrder = 120,
-			IgnoreGuiInset = true, ZIndexBehavior = Enum.ZIndexBehavior.Sibling}, LP:WaitForChild("PlayerGui"))
-		pcall(function() stage.ScreenInsets = Enum.ScreenInsets.None end)
-		-- фон: чёрный, активный — держит ввод до конца сцены (пропустить нельзя)
-		local bg = new("Frame", {Name = "IntroBg", Size = S(1, 1), BackgroundColor3 = C.B, BackgroundTransparency = 0,
-			Active = true, ZIndex = 1}, stage)
-		-- виньетка: сверху и снизу мягкая тень, чтобы сцена читалась как кадр, а не как пустой экран
-		local function vignette(anchorY, alignY)
-			local v = new("Frame", {Size = U(1, 0, 0.34, 0), AnchorPoint = V2(0.5, anchorY), Position = S(0.5, alignY),
-				BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.35, Active = false, ZIndex = 2}, stage)
-			new("UIGradient", {Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, anchorY == 0 and 0.05 or 1),
-				NumberSequenceKeypoint.new(1, anchorY == 0 and 1 or 0.05),
-			})}, v)
-			return v
-		end
-		vignette(0, 0)
-		vignette(1, 1)
-		-- СВЕТ ИЗ ГЛУБИНЫ: холодный белый взрыв за словом (как в хромовом референсе).
-		-- Десятки тонких лучей бьют из-за текста к камере, вокруг — дымка и яркое ядро.
-		local LIGHT_W, LIGHT_COLD = Color3.fromRGB(255, 255, 255), Color3.fromRGB(214, 224, 240)
-		local corePos = S(0.5, 0.47)
-
-		-- Дымка: концентрические круги с падающей прозрачностью — дешёвый «bloom»
-		local haze = {}
-		for i = 1, 7 do
-			local f = new("Frame", {Name = "Haze" .. i, Size = O(10, 10), AnchorPoint = V2(0.5, 0.5),
-				Position = corePos, BackgroundColor3 = i <= 4 and LIGHT_W or LIGHT_COLD,
-				BackgroundTransparency = 1, ZIndex = 2, Active = false}, stage)
-			rr(f, 400)
-			table.insert(haze, {f = f, k = i / 7})
-		end
-		-- Лучи: закреплены в точке схода за словом, растворяются к краю экрана
-		local rays = {}
-		for i = 1, 48 do
-			local long = (i % 4 == 0)
-			local ray = new("Frame", {Name = "Ray" .. i, Size = U(0, math.random(3, 10), 1, 0), AnchorPoint = V2(0.5, 0),
-				Position = corePos, BackgroundColor3 = (i % 3 == 0) and LIGHT_COLD or LIGHT_W,
-				BackgroundTransparency = 1, Rotation = (i - 1) * (360 / 48) + math.random(-2, 2),
-				ZIndex = 3, Active = false}, stage)
-			new("UIGradient", {Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, math.random(1, 8) / 100),
-				NumberSequenceKeypoint.new(0.35, math.random(30, 50) / 100),
-				NumberSequenceKeypoint.new(1, 1),
-			}), Rotation = 90}, ray)
-			table.insert(rays, {f = ray, w0 = ray.Size.X.Offset, phase = math.random() * math.pi * 2,
-				boost = long and 1.4 or 1, twinkle = 0.6 + math.random() * 0.8})
-		end
-		-- яркое ядро в точке схода
-		local core = new("Frame", {Name = "Core", Size = O(10, 10), AnchorPoint = V2(0.5, 0.5), Position = corePos,
-			BackgroundColor3 = LIGHT_W, BackgroundTransparency = 1, ZIndex = 4, Active = false}, stage)
-		rr(core, 200)
-		-- ПЫЛЬ: мелкие точки, летящие от центра к камере — глубина кадра и «искры в луче»
-		local dust = {}
-		for i = 1, 34 do
-			local a = math.random() * math.pi * 2
-			local dot = new("Frame", {Name = "Dust" .. i, Size = O(math.random(1, 3), math.random(1, 3)),
-				AnchorPoint = V2(0.5, 0.5), Position = corePos, BackgroundColor3 = LIGHT_W,
-				BackgroundTransparency = 1, ZIndex = 7, Active = false}, stage)
-			rr(dot, 2)
-			table.insert(dust, {f = dot, a = a, k = math.random(), speed = 0.35 + math.random() * 0.8})
-		end
-		-- КРИСТАЛЛЫ: осколки-ромбы, летящие на камеру из глубины. Цвет — серебро с белой кромкой,
-		-- поэтому они блестят на свету и дают ощущение объёма, как в референсе.
-		local crystals = {}
-		for i = 1, 18 do
-			local a = math.random() * math.pi * 2
-			local s0 = math.random(10, 26)
-			local shard = new("Frame", {Name = "Crystal" .. i, Size = O(s0, s0 * 2), AnchorPoint = V2(0.5, 0.5),
-				Position = S(0.5 + math.cos(a) * 0.42, 0.5 + math.sin(a) * 0.42), BackgroundColor3 = Color3.fromRGB(206, 214, 228),
-				BackgroundTransparency = 1, Rotation = math.random(0, 359), ZIndex = 8, Active = false}, stage)
-			-- грань ромба: скругление малым радиусом + светлый контур = гранёный кристалл
-			rr(shard, 2)
-			local stroke = new("UIStroke", {Color = Color3.fromRGB(255, 255, 255), Thickness = 1.5,
-				Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, shard)
-			new("UIGradient", {Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-				ColorSequenceKeypoint.new(0.45, Color3.fromRGB(198, 206, 220)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(96, 104, 120)),
-			}), Rotation = 35}, shard)
-			table.insert(crystals, {f = shard, st = stroke, a = a, k = math.random() * 0.5,
-				spin = (math.random() - 0.5) * 260, size = s0, speed = 0.5 + math.random() * 0.7})
-		end
-		-- свечение позади слова: мягкий ореол вокруг источника
-		local halo = new("Frame", {Name = "Halo", Size = S(1, 1), AnchorPoint = V2(0.5, 0.5), Position = S(0.5, 0.47),
-			BackgroundColor3 = LIGHT_W, BackgroundTransparency = 1, Active = false, ZIndex = 3}, stage)
-		rr(halo, 400)
-		local haloGrad = new("UIGradient", {Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.15), NumberSequenceKeypoint.new(1, 1),
-		})}, halo)
-		-- ударные кольца: две тонкие окружности, расходящиеся в момент сборки
-		local rings = {}
-		for i = 1, 2 do
-			local r = new("Frame", {Name = "Ring" .. i, Size = O(10, 10), AnchorPoint = V2(0.5, 0.5), Position = S(0.5, 0.5),
-				BackgroundTransparency = 1, Active = false, ZIndex = 4}, stage)
-			rr(r, 300)
-			local st = new("UIStroke", {Color = i == 1 and C.W or C.Acc, Thickness = i == 1 and 3 or 2,
-				Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, r)
-			table.insert(rings, {f = r, st = st})
-		end
-		-- осколки: вытянутые «стёкла» с градиентом, летят к центру, вращаясь и истончаясь
-		local shards = {}
-		for i = 1, 30 do
-			local a = (i / 30) * math.pi * 2 + (math.random() - 0.5) * 0.22
-			local tall = i % 3 ~= 0
-			local w = tall and math.random(2, 4) or math.random(5, 8)
-			local h = tall and math.random(16, 42) or math.random(6, 10)
-			local f = new("Frame", {Name = "Shard", Size = O(w, h), AnchorPoint = V2(0.5, 0.5),
-				Position = S(0.5 + math.cos(a) * 0.62, 0.5 + math.sin(a) * 0.58), BackgroundColor3 = C.W,
-				BackgroundTransparency = 1, Rotation = math.deg(a), Active = false, ZIndex = 6}, stage)
-			rr(f, 3)
-			new("UIGradient", {Color = ColorSequence.new(C.Acc, C.W),
-				Transparency = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, 0.05), NumberSequenceKeypoint.new(1, 0.9),
-				}), Rotation = 90}, f)
-			local st = outline(f, 1)
-			table.insert(shards, {f = f, st = st, a = a, spin = (math.random() - 0.5) * 180,
-				delay = math.random() * 0.3, dur = 0.55 + math.random() * 0.3, w = w, h = h})
-		end
-		-- Слово собираем БЕЗ UIListLayout и без ручного расчёта ширин.
-		-- Каждый TextLabel измеряет себя сам (AutomaticSize), поэтому шрифт может быть любым:
-		-- раньше ширины считались через GetTextSize, а рендерился другой шрифт — слово «плыло» вправо.
-		local word = new("Frame", {Name = "Word", Size = O(0, 0), AnchorPoint = V2(0.5, 0.5), Position = S(0.5, 0.47),
-			BackgroundTransparency = 1, Active = false, ZIndex = 10}, stage)
-		local letters = {}
-		-- ХРОМ: у каждой буквы металлическая «голова» (белая кромка + серое тело + тёмный низ),
-		-- глянцевая передняя грань с узким бликом и несколько копий-подложек, уходящих в глубину.
-		-- Так буквы читаются как объёмный металл, как в референсе.
-		local CHROME_HI, CHROME_MID, CHROME_LOW = Color3.fromRGB(255, 255, 255),
-			Color3.fromRGB(186, 194, 208), Color3.fromRGB(74, 80, 92)
-		local FACE_TOP, FACE_FLASH, FACE_LOW = Color3.fromRGB(236, 240, 248),
-			Color3.fromRGB(255, 255, 255), Color3.fromRGB(96, 104, 118)
-		local shimmer = {} -- градиенты лицевых граней: по ним бежит перелив
-		local function mkLetter(ch, color, z)
-			local o = new("TextLabel", {Size = O(0, 0), AutomaticSize = Enum.AutomaticSize.XY,
-				AnchorPoint = V2(0.5, 0.5), Position = O(0, 0), BackgroundTransparency = 1, Text = ch,
-				TextColor3 = color, FontFace = INTRO_FONT, TextSize = 40, TextTransparency = 1,
-				TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
-				ZIndex = z, Active = false}, word)
-			return o
-		end
-		-- голова буквы: тело из хрома + светлая кромка сверху/по контуру
-		local function chrome(ch, z)
-			local o = mkLetter(ch, CHROME_MID, z)
-			new("UIGradient", {Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0.00, CHROME_HI),
-				ColorSequenceKeypoint.new(0.30, CHROME_MID),
-				ColorSequenceKeypoint.new(0.62, CHROME_HI),
-				ColorSequenceKeypoint.new(1.00, CHROME_LOW),
-			}), Rotation = 90}, o)
-			o.TextStrokeColor3 = CHROME_HI
-			o.TextStrokeTransparency = 1
-			return o
-		end
-		-- передняя грань: светлее и с ярким бликом посередине
-		local function face(ch, z, shift)
-			local o = mkLetter(ch, FACE_TOP, z)
-			local g = new("UIGradient", {Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0.00, FACE_TOP),
-				ColorSequenceKeypoint.new(0.34, FACE_FLASH),
-				ColorSequenceKeypoint.new(0.52, FACE_LOW),
-				ColorSequenceKeypoint.new(0.70, FACE_FLASH),
-				ColorSequenceKeypoint.new(1.00, FACE_TOP),
-			}), Rotation = 90}, o)
-			table.insert(shimmer, {g = g, shift = shift})
-			return o
-		end
-		for i = 1, #INTRO_WORD do
-			local ch = INTRO_WORD:sub(i, i)
-			-- подложки уходят вниз-вправо, темнея: так буква получает толщину
-			local depths = {}
-			for d = 4, 1, -1 do
-				local shade = mkLetter(ch, CHROME_LOW, 9)
-				shade.TextTransparency = 1
-				table.insert(depths, {o = shade, k = d})
-			end
-			local body = chrome(ch, 10)
-			local lbl = face(ch, 11, i * 0.6)
-			local sc = new("UIScale", {Scale = 1}, lbl)
-			table.insert(letters, {i = i, lbl = lbl, body = body, depths = depths, sc = sc, cx = 0, w = 0})
-		end
-		-- блик: белая полоса проезжает по слову на «выдержке», обрезается своим контейнером
-		local shineClip = new("Frame", {Name = "ShineClip", Size = O(0, 0), AnchorPoint = V2(0.5, 0.5),
-			Position = O(0, 0), BackgroundTransparency = 1, Active = false, ClipsDescendants = true, ZIndex = 12}, word)
-		local shine = new("Frame", {Name = "Shine", Size = U(0.2, 0, 1, 0), AnchorPoint = V2(0.5, 0.5),
-			BackgroundColor3 = C.W, BackgroundTransparency = 1, Rotation = 16, Active = false, ZIndex = 12}, shineClip)
-		new("UIGradient", {Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.55), NumberSequenceKeypoint.new(1, 1),
-		})}, shine)
-		-- подпись под словом + акцентная линия под ней
-		local sub = new("TextLabel", {Name = "Sub", Size = U(1, 0, 0.05, 0), Position = S(0.5, 0.60), AnchorPoint = V2(0.5, 0),
-			BackgroundTransparency = 1, Text = INTRO_SUB, TextColor3 = C.Mut, TextTransparency = 1,
-			TextSize = 12, TextXAlignment = Enum.TextXAlignment.Center, ZIndex = 12}, stage)
-		local rule = new("Frame", {Name = "Rule", Size = O(0, 2), AnchorPoint = V2(0.5, 0.5), Position = S(0.5, 0.675),
-			BackgroundColor3 = C.Acc, BackgroundTransparency = 1, Active = false, ZIndex = 12}, stage)
-		rr(rule, 1)
-		-- базовые размеры для кадровых эффектов (иначе умножение в кадре накапливается)
-		local baseHal, baseWordW = 0, 0
-		local layoutGen = 0
-		-- Раскладка: задаём кегль, ждём один кадр (AutomaticSize пересчитывает ширины),
-		-- читаем реальные ширины и расставляем буквы от центра. Если слово шире потолка —
-		-- уменьшаем кегль и повторяем. Никаких предположений о метриках шрифта.
-		local function layoutWord()
-			layoutGen += 1
-			local my = layoutGen
-			local a = stage.AbsoluteSize
-			if a.X < 50 then return end
-			local maxW = math.clamp(a.X * 0.84, 140, 820)
-			local h = math.clamp(math.floor(a.X * 0.185), 18, 180)
-			local gap = 0
-			local total = 0
-			for _ = 1, 5 do
-				-- кегль задаём и грани, и телу, и подложкам: иначе толщина не совпадёт с буквой
-				for _, l in letters do
-					l.lbl.TextSize = h
-					l.body.TextSize = h
-					for _, d in l.depths do d.o.TextSize = h end
-				end
-				-- трекинг 16% от кегля: у Michroma буквы широкие, при меньшем зазоре они слипаются
-				gap = math.max(1, math.floor(h * 0.16))
-				task.wait() -- кадр на пересчёт AutomaticSize
-				if layoutGen ~= my or not stage.Parent then return end
-				total = 0
-				for _, l in letters do
-					local w = l.lbl.AbsoluteSize.X
-					if w <= 1 then w = h * 0.62 end -- ещё не измерилось: грубая оценка по кеглю
-					l.w = w
-					total += w
-				end
-				total += gap * math.max(0, #letters - 1)
-				if total <= maxW or h <= 18 then break end
-				-- шире потолка: ужимаем кегль пропорционально и пробуем снова
-				h = math.max(18, math.floor(h * math.clamp(maxW / total, 0.5, 0.95)))
-			end
-			-- расстановка: центр каждой буквы относительно центра слова
-			local depth = math.max(1, math.floor(h * 0.055)) -- толщина хрома в пикселях
-			local x = -total / 2
-			for _, l in letters do
-				l.cx = x + l.w / 2
-				l.lbl.Position = O(l.cx, 0)
-				l.body.Position = O(l.cx, 0)
-				l.body.TextSize = h
-				for _, d in l.depths do
-					d.o.TextSize = h
-					d.o.Position = O(l.cx + depth * d.k, depth * d.k)
-				end
-				x += l.w + gap
-			end
-			local lineH = math.ceil(h * 1.25)
-			word.Size = O(0, 0) -- размер слова не нужен: буквы позиционируются от центра
-			shineClip.Size = O(total + gap * 2, lineH)
-			shine.Size = O(math.max(24, h * 0.8), lineH * 2.6)
-			sub.TextSize = math.clamp(math.floor(h * 0.2), 9, 20)
-			sub.Size = O(total, math.ceil(h * 0.4))
-			baseHal, baseWordW = total * 1.5, total
-			halo.Size = O(baseHal, baseHal)
-		end
-		on(stage:GetPropertyChangedSignal("AbsoluteSize"), function() pcall(layoutWord) end)
-		pcall(layoutWord)
-
-		-- подпись стартует узкой: ширину задаст раскладка (иначе она растянется на весь экран)
-		sub.Size = O(0, 0)
-		-- стартовое состояние: буквы мельче, немного повёрнуты и прозрачны
-		for _, l in letters do
-			l.sc.Scale = 0.68
-			l.lbl.Rotation = -7
-			l.body.Rotation = -7
-			for _, d in l.depths do d.o.Rotation = -7 end
-		end
-		-- появление букв: пружина с перелётом + проявление; вызывается из таймлайна, не из кадра
-		local function revealLetter(l, delay)
-			task.delay(delay, function()
-				if not stage.Parent then return end
-				spring(l.sc, {Scale = 1}, TWEEN.pop)
-				tween(l.lbl, TweenInfo.new(0.45, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-					{TextTransparency = 0, Rotation = 0})
-				tween(l.body, TweenInfo.new(0.65, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-					{TextTransparency = 0, Rotation = 0})
-				for _, d in l.depths do
-					-- подложки выезжают из-под буквы: сначала прозрачные, потом проявляются в тени
-					tween(d.o, TweenInfo.new(0.7, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-						{TextTransparency = math.clamp(0.35 + d.k * 0.1, 0, 1), Rotation = 0})
-				end
-				tween(l.lbl, TweenInfo.new(0.55), {TextStrokeTransparency = 0.55})
-			end)
-		end
-		for _, l in letters do
-			revealLetter(l, 1.02 + l.i * 0.055)
-		end
-		-- подпись и линия появляются после сборки слова
-		task.delay(2.02, function()
-			if not stage.Parent then return end
-			tween(sub, TweenInfo.new(0.4, Enum.EasingStyle.Quint), {TextTransparency = 0})
-			tween(rule, TweenInfo.new(0.35, Enum.EasingStyle.Quint), {BackgroundTransparency = 0.1, Size = O(baseWordW * 0.5, 2)})
-		end)
-		-- блик по слову на выдержке
-		task.delay(2.25, function()
-			if not stage.Parent then return end
-			shine.Position = U(-0.15, 0, 0.5, 0)
-			tween(shine, TweenInfo.new(0.55, Enum.EasingStyle.Sine), {Position = U(1.15, 0, 0.5, 0), BackgroundTransparency = 0.45})
-		end)
-
-		local rb
-		local function step(dt)
-			local t = os.clock() - t0
-			-- осколки: летят к центру с ускорением, вращаются, истончаются и гаснут на сборке
-			for _, sh in shards do
-				local k = math.clamp((t - sh.delay) / sh.dur, 0, 1)
-				local ease = k * k -- влёт медленно, к центру быстро
-				local d = 0.62 * (1 - ease)
-				sh.f.Position = S(0.5 + math.cos(sh.a) * d, 0.5 + math.sin(sh.a) * d * 0.94)
-				sh.f.Rotation = math.deg(sh.a) + sh.spin * ease
-				local thin = 1 - ease * 0.85
-				sh.f.Size = O(math.max(1, sh.w * thin), math.max(2, sh.h * (1 - ease * 0.5)))
-				-- проявление в начале, растворение к центру
-				local vis = math.clamp(k * 3, 0, 1)
-				sh.f.BackgroundTransparency = math.clamp(1 - vis * 0.9 + ease * 0.9, 0, 1)
-				sh.st.Transparency = math.clamp(1 - vis + ease, 0, 1)
-			end
-			-- СВЕТ: взрыв света к моменту сборки букв, затем ровное «горение» до ухода.
-			-- Яркость считается от времени, поэтому взрыв читается: вспышка → выдержка → затухание.
-			local blast = math.clamp(t / 1.15, 0, 1)          -- разгорание к сборке
-			local decay = 1 - math.clamp((t - 2.45) / 0.55, 0, 1)
-			local lightK = (0.22 + blast * 0.78) * decay
-			local diag = math.max(stage.AbsoluteSize.X, stage.AbsoluteSize.Y) * 1.45
-			-- лучи: длина и яркость дышат, у каждого свой ритм — пучок «живой», а не статичный
-			for _, r in rays do
-				r.f.Rotation = r.f.Rotation + dt * 2.2 * r.twinkle * (1.2 - blast * 0.4)
-				local len = math.floor(diag * r.boost * (0.68 + math.sin(t * r.twinkle * 2.4 + r.phase) * 0.12))
-				local wide = math.max(1, r.w0 * (0.85 + math.sin(t * 1.7 + r.phase) * 0.3))
-				r.f.Size = U(0, wide, 0, math.max(20, len))
-				r.f.BackgroundTransparency = math.clamp(1 - lightK * (0.9 + math.sin(t * 3.1 + r.phase) * 0.1), 0, 1)
-			end
-			-- дымка: мягкие круги, растут с вспышкой
-			for _, hz in haze do
-				local size = diag * (0.10 + hz.k * 0.55) * (0.9 + blast * 0.35)
-				hz.f.Size = O(math.floor(size), math.floor(size))
-				hz.f.BackgroundTransparency = math.clamp(1 - lightK * (1.05 - hz.k * 0.75), 0, 1)
-			end
-			-- ПЫЛЬ: точки летят от центра наружу, ускоряясь, и гаснут у края — ощущение глубины
-			for _, d in dust do
-				local k = (t * d.speed + d.k) % 1
-				local r = 0.04 + k * 0.62
-				d.f.Position = S(0.5 + math.cos(d.a) * r, 0.47 + math.sin(d.a) * r * 0.9)
-				d.f.BackgroundTransparency = math.clamp(1 - math.sin(k * math.pi) * 0.85, 0, 1) * decay
-			end
-			-- КРИСТАЛЛЫ: ромбы летят на камеру (растут), вращаются и вспыхивают на свету
-			for _, c in crystals do
-				local k = (t * c.speed * 0.55 + c.k) % 1
-				local r = 0.45 * (1 - k * 0.85) -- сходятся к центру, пока растут
-				c.f.Position = S(0.5 + math.cos(c.a) * r, 0.47 + math.sin(c.a) * r * 0.9)
-				c.f.Rotation = c.f.Rotation + dt * c.spin * (0.4 + k)
-				local s2 = c.size * (0.5 + k * 2.1)
-				c.f.Size = O(math.floor(s2), math.floor(s2 * 1.7))
-				-- блик: кристалл проявляется в середине полёта и гаснет у камеры
-				local glowK = math.sin(k * math.pi)
-				c.f.BackgroundTransparency = math.clamp(1 - glowK * 0.85, 0, 1)
-				c.st.Transparency = math.clamp(1 - glowK * 1.1, 0, 1)
-			end
-			-- ядро: маленькое и плотное, на вспышке раскрывается
-			local coreK = math.clamp((t - 0.25) / 0.85, 0, 1) * decay
-			local cs = math.floor(18 + coreK * 120 + math.sin(t * 6.5) * 4)
-			core.Size = O(cs, cs)
-			core.BackgroundTransparency = math.clamp(1 - coreK * 0.92, 0, 1)
-			-- СЕРЕБРЯНЫЙ ПЕРЕЛИВ: у каждой буквы градиент едет по вертикали с разным сдвигом —
-			-- по слову бежит волна, как по полированному металлу
-			for _, sh in shimmer do
-				-- Offset ограничен [-1, 1], поэтому перелив — мягкое покачивание, а не бесконечный бег
-				sh.g.Offset = V2(0, math.clamp(math.sin(t * 1.15 + sh.shift) * 0.9, -1, 1))
-			end
-			-- свечение: нарастает к моменту сборки, потом мягко дышит
-			local pulse = math.clamp((t - 0.55) / 0.6, 0, 1)
-			local breathe = 1 + math.sin((t - 1.1) * 3) * 0.02
-			haloGrad.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.5, math.clamp(0.92 - pulse * 0.75, 0, 1)),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-			halo.Rotation = t * 22
-			if baseHal > 0 then halo.Size = O(baseHal * breathe, baseHal * breathe) end
-			-- кольца: расходятся от сборки
-			for i, r in rings do
-				local kr = math.clamp((t - (1.02 + i * 0.09)) / 0.75, 0, 1)
-				if kr > 0 and kr < 1 then
-					local size = 40 + kr * 620
-					r.f.Size = O(size, size)
-					r.st.Transparency = 1 - (1 - kr) * 0.85
-				elseif kr >= 1 then
-					r.st.Transparency = 1
-				end
-			end
-			-- выдержка и уход: слово чуть подрастает и всё гаснет вместе с фоном
-			if t > 2.62 then
-				local out = math.clamp((t - 2.62) / 0.45, 0, 1)
-				for _, l in letters do
-					l.lbl.TextTransparency = out
-					l.body.TextTransparency = out
-					for _, d in l.depths do d.o.TextTransparency = math.max(0.35, out + d.k * 0.08) end
-				end
-				sub.TextTransparency = out
-				rule.BackgroundTransparency = math.max(0.1, out)
-				bg.BackgroundTransparency = out
-				for _, r in rays do r.f.BackgroundTransparency = math.max(r.f.BackgroundTransparency, out) end
-				for _, hz in haze do hz.f.BackgroundTransparency = math.max(hz.f.BackgroundTransparency, out) end
-				for _, d in dust do d.f.BackgroundTransparency = math.max(d.f.BackgroundTransparency, out) end
-				for _, c in crystals do
-					c.f.BackgroundTransparency = math.max(c.f.BackgroundTransparency, out)
-					c.st.Transparency = math.max(c.st.Transparency, out)
-				end
-				core.BackgroundTransparency = math.max(core.BackgroundTransparency, out)
-				-- уход: буквы чуть разлетаются от центра и гаснут вместе с фоном
-				for _, l in letters do
-					local nx = l.cx * (1 + out * 0.06)
-					local depth = math.max(1, math.floor((l.lbl.TextSize or 40) * 0.055))
-					l.lbl.Position = O(nx, 0)
-					l.body.Position = O(nx, 0)
-					for _, d in l.depths do d.o.Position = O(nx + depth * d.k, depth * d.k) end
-				end
-			end
-		end
-		local function stop()
-			if rb then rb:Disconnect() rb = nil end
-			if stage.Parent then stage:Destroy() end
-			finish()
-		end
-		rb = RS.RenderStepped:Connect(function(dt)
-			if not stage.Parent then stop() return end
-			-- сцену нельзя сократить касанием: единственный выход — конец таймлайна или страховка
-			if not pcall(step, dt) then stop() end
-			if os.clock() - t0 > INTRO_LEN then stop() end
-		end)
-		pcall(step, 0)
-		-- страховка: что бы ни случилось, сцена не держит экран дольше 3.6 с
-		task.delay(INTRO_LEN + 0.5, stop)
-	end
-
-	-- ===== Экран ключа =====
-	-- Та же шапка и материалы, что у основного окна. Масштаб и сдвиг под клавиатуру
-	-- считаются от размеров карточки; логика проверки ключа от оформления не зависит.
-	local function keyScreen(done)
-		local KW, KH = 406, 302
-		pcall(function() gui.ScreenInsets = Enum.ScreenInsets.None end) -- центр = точный центр экрана, без отступа выреза
-		blur = new("BlurEffect", {Size = 0}, GLB.Lighting)
-		tween(blur, slow, {Size = GLB.KEY_BLUR})
-		local dim = new("Frame", {Size = S(1, 1), BackgroundColor3 = C.B, BackgroundTransparency = 1, Active = true, ZIndex = 10}, gui)
-		tween(dim, slow, {BackgroundTransparency = GLB.KEY_DIM})
-		local card = new("CanvasGroup", {
-			Name = "KeyWindow", Size = O(KW, KH), AnchorPoint = V2(0.5, 0.5), Position = U(0.5, 0, 0.5, 0),
-			BackgroundColor3 = C.Win, GroupTransparency = 1,
-		}, dim)
-		rr(card, 14)
-		outline(card, OUT.Window)
-		local function keyScale()
-			local a = gui.AbsoluteSize
-			local maxK = math.max(0.4, math.min((a.X - 24) / KW, (a.Y - 24) / KH))
-			return math.min(maxK, UICFG.UIScale)
-		end
-		local sc = new("UIScale", {Scale = keyScale() * 0.92}, card)
-		tween(card, slow, {GroupTransparency = 0}) tween(sc, slow, {Scale = keyScale()})
-		local closed = false
-		local header = Skin.header(card)
-		Skin.badge(header, "v" .. GLB.BUILD .. " · Mobile", 138, 78)
-		local xBtn = Skin.iconButton(header, "Close", 6)
-		local keyIcon = icon("Key", card, 18, C.W)
-		keyIcon.Position = O(24, Skin.Header + 23)
-		new("TextLabel", {Size = U(1, -60, 0, 24), Position = O(42, Skin.Header + 11), BackgroundTransparency = 1,
-			Text = "Ключ доступа", TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL}, card)
-		local section = sectionLabel(card, "АВТОРИЗАЦИЯ")
-		section.Size, section.Position = U(1, -28, 0, 18), O(14, 96)
-		local form = new("Frame", {Size = U(1, -28, 0, 97), Position = O(14, 120), BackgroundColor3 = C.Card}, card)
-		rr(form, Skin.Radius)
-		outline(form)
-		new("TextLabel", {Size = U(1, -28, 0, 18), Position = O(14, 8), BackgroundTransparency = 1,
-			Text = "Ключ активации", TextColor3 = C.W, FontFace = GM, TextSize = 14, TextXAlignment = XL}, form)
-		local sub = new("TextLabel", {Size = U(1, -28, 0, 16), Position = O(14, 26), BackgroundTransparency = 1,
-			Text = "Введите ключ, чтобы открыть меню Enkaisy.", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, TextXAlignment = XL}, form)
-		local box = new("TextBox", {Name = "AccessKey", Size = U(1, -24, 0, 42), Position = O(12, 46), BackgroundColor3 = C.Side,
-			Text = "", PlaceholderText = "Ваш ключ", TextColor3 = C.W, PlaceholderColor3 = C.Mut,
-			FontFace = GM, TextSize = 15, TextXAlignment = XL, ClearTextOnFocus = false}, form)
-		new("UIPadding", {PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12)}, box)
-		Skin.field(box)
-		local btn = button(card, "Активировать", {Size = U(1, -28, 0, 44), Position = O(14, 226), TextSize = 14}, {primary = true})
-		local nextIcon = icon("Next", btn, 14, C.AccTx)
-		nextIcon.Position = U(1, -18, 0.5, 0)
-		local status = new("TextLabel", {Name = "Status", Size = U(1, -28, 0, 18), Position = O(14, 276), BackgroundTransparency = 1,
-			Text = "Ожидание ключа", TextColor3 = C.Mut, FontFace = GM, TextSize = 12, TextXAlignment = XL}, card)
-
-		-- фон-картинка из Appearance: та же ссылка / ID, прозрачность картинки, режим и прозрачность карточек
-		do
-			local src = trimS(UICFG.BgImage)
-			if src ~= "" then
-				local FIT = {Crop = Enum.ScaleType.Crop, Fit = Enum.ScaleType.Fit, Stretch = Enum.ScaleType.Stretch}
-				local img = new("ImageLabel", {
-					Name = "KeyBgImage", Size = S(1, 1), BackgroundTransparency = 1, Image = "", Visible = false, Active = false,
-					ZIndex = 0, ScaleType = FIT[UICFG.BgImgFit] or Enum.ScaleType.Crop, ImageTransparency = 1,
-				}, card)
-				local glassItems = {form, box}
-				task.spawn(function()
-					local asset = bgFetch(src)
-					if not asset or closed or not img.Parent then return end
-					img.Image, img.Visible = asset, true
-					pcall(GLB.CP.PreloadAsync, GLB.CP, {img})
-					if closed or not img.Parent then return end
-					if not img.IsLoaded then img.Visible, img.Image = false, "" return end
-					tween(img, slow, {ImageTransparency = UICFG.BgImgAlpha})
-					header.BackgroundTransparency = UICFG.BgAlpha
-					for _, o in glassItems do tween(o, slow, {BackgroundTransparency = UICFG.CardAlpha}) end
-					sub.TextColor3 = C.W
-				end)
-			end
-		end
-
-		-- положение по центру; при экранной клавиатуре — сдвиг вверх на минимально нужную величину
-		local shiftY = 0
-		local function place(anim)
-			shiftY = 0
-			if box:IsFocused() and UIS.OnScreenKeyboardVisible then
-				local a = gui.AbsoluteSize
-				local half = KH * sc.Scale / 2
-				local bottom = a.Y / 2 + half
-				local top = UIS.OnScreenKeyboardPosition.Y
-				shiftY = math.clamp(bottom - top + 12, 0, math.max(0, a.Y / 2 - half - 8))
-			end
-			local pos = U(0.5, 0, 0.5, -shiftY)
-			if anim then tween(card, fast, {Position = pos}) else card.Position = pos end
-		end
-		local rc = on(gui:GetPropertyChangedSignal("AbsoluteSize"), function()
-			if dim.Parent then
-				sc.Scale = keyScale()
-				place(false)
-			end
-		end)
-		on(UIS:GetPropertyChangedSignal("OnScreenKeyboardVisible"), function()
-			if dim.Parent then place(true) end
-		end)
-
-		local busy, tries = false, 0
-		-- ключ проверяется здесь, в клиенте: сравниваем djb2 введённого текста без пробелов с KEY_HASH
-		local function submit()
-			if busy then return end
-			busy = true
-			if hashKey((box.Text:gsub("%s", ""))) == KEY_HASH then
-				status.TextColor3, status.Text = C.W, "Ключ принят"
-				-- карточка ключа уходит, а поверх играет заставка «осколки → UNICRASE»
-				-- (имя видно уже на входе, поэтому меню открывается как продолжение сцены)
-				pcall(function() pulse(btn, nil) end)
-				tween(card, fast, {GroupTransparency = 1})
-				tween(card, fast, {Position = U(0.5, 0, 0.5, -shiftY - 24)}) -- карточка «всплывает» и тает
-				task.wait(0.22)
-				if closed then return end
-				rc:Disconnect()
-				-- заставка не должна уметь отменить открытие меню: любая её ошибка — просто пропуск сцены
-				local function afterIntro()
-					if closed then return end
-					dim:Destroy() blur:Destroy() blur = nil
-					pcall(function() gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
-					done()
-				end
-				-- страховка двойная: pcall вокруг запуска и таймер, который откроет меню, если сцена не позвала callback
-				local opened = false
-				local function safeAfter()
-					if opened then return end
-					opened = true
-					afterIntro()
-				end
-				local okIntro = pcall(playIntro, safeAfter)
-				task.delay(INTRO_LEN + 1.2, function() pcall(safeAfter) end)
-				if not okIntro then
-					pcall(function() if dim.Parent then dim:Destroy() end if blur then blur:Destroy() blur = nil end end)
-					pcall(safeAfter)
-				end
-				return
-			end
-			tries += 1
-			status.TextColor3, status.Text = C.Danger, "Неверный ключ"
-			if CFG.Anim then
-				-- тряска карточки: амплитуда гаснет; при repeat — сильнее (ошибка)
-				shake(form, 9, 7)
-				shake(box, 3, 5)
-				local st = TS:Create(status, TweenInfo.new(0.08), {TextTransparency = 0.4})
-				st:Play()
-				st.Completed:Once(function()
-					if status.Parent then TS:Create(status, TweenInfo.new(0.2), {TextTransparency = 0}):Play() end
-				end)
-				task.wait(0.34)
-			end
-			if tries >= 5 then
-				for i = 10, 1, -1 do
-					if closed then return end
-					status.Text = "Подождите " .. i .. " c"
-					task.wait(1)
-				end
-				if closed then return end
-				tries, status.Text, status.TextColor3 = 0, "Ожидание ключа", C.Mut
-			end
-			box.Text, busy = "", false
-		end
-		on(xBtn.Activated, function()
-			closed = true
-			stop()
-		end)
-		on(btn.Activated, submit)
-		-- пульс кнопки: пока в поле есть текст, «Активировать» мягко подсвечивается — видно, куда нажимать
-		local pulsing = false
-		local function updatePulse()
-			local want = not closed and box.Text:gsub("%s", "") ~= ""
-			if want == pulsing then return end
-			pulsing = want
-			pulse(btn, want and 0.04 or nil)
-		end
-		on(box:GetPropertyChangedSignal("Text"), updatePulse)
-		updatePulse()
-		on(box.Focused, function()
-			task.delay(0.3, function()
-				if not closed and dim.Parent then place(true) end
-			end)
-		end)
-		on(box.FocusLost, function(enter)
-			if dim.Parent then place(true) end
-			if enter then submit() end
-		end)
-	end
-
+	local stopped = false
 	stop = function()
+		if stopped then return end
+		stopped = true
 		alive = false
-		saveNow()
+		pcall(saveNow)
+		pcall(GLB.TWEEN.stopAll)
+		pcall(unlockSF)
+		table.clear(dragMoves)
+		table.clear(dragEnds)
 		if aim then pcall(aim.destroy) aim = nil end
+		pcall(function() TB.stop() end)
+		pcall(function() KB.stop() end)
+		pcall(function() IRTERCore:Stop() end)
+		pcall(UIPlus.stop)
+		GLB.menuOpen = false
+		pcall(GLB.TWEEN.stopAll)
+		if GLB.clearUiRegistries then GLB.clearUiRegistries() end
+		if RIG._partCache then table.clear(RIG._partCache) end
+		if RIG._skelCache then table.clear(RIG._skelCache) end
 		_G.TH_Stop = nil
+		_G.IRTERCore = nil
 		plrHook = nil
 		statusFn = nil
-		if GLB.canFps then pcall(setfpscap, 60) end
-		for _, c in conns do c:Disconnect() end
-		for _, c in npcConn do c:Disconnect() end
+		GLB.aimRefresh = nil
+		GLB.hud = nil
+		-- Выгружаем интегрированный FPS Utility целиком: его Stop вернёт сохранённые FFlags/графику.
+		local utilityStopped = false
+		if type(_G.UnicraseFPS_Stop) == "function" then
+			utilityStopped = pcall(_G.UnicraseFPS_Stop, true)
+		end
+		-- Если отдельный модуль не запускался, сохраняем прежний безопасный откат FPS-функции Enkaisy.
+		if not utilityStopped then
+			if canFps then pcall(fpsSetter, 60) end
+			pcall(function() fpsFflagSet(60) end)
+		end
+		for _, c in conns do pcall(function() c:Disconnect() end) end
+		table.clear(conns)
+		for _, c in npcConn do pcall(function() c:Disconnect() end) end
 		table.clear(npcConn)
 		table.clear(npcs)
-		for p in pconn do untrack(p) end
-		for ch in esp do unhl(ch) end
-		-- подстраховка: тела всех целей возвращаются к исходным материалам
-		for char in chamsLights do
-			if char and char.Parent then pcall(chamsClear, char) end
-		end
-		chamsOrig, chamsLights = setmetatable({}, {__mode = "k"}), setmetatable({}, {__mode = "k"})
-		-- Выгрузка с «затуханием»: интерфейс тает за 0.2 с, а не исчезает одним кадром.
-		-- При выключенных анимациях удаление происходит сразу.
-		if CFG.Anim and gui.Parent then
-			local fade = new("Frame", {Name = "FadeOut", Size = S(1, 1), BackgroundColor3 = C.B,
-				BackgroundTransparency = 1, Active = true, ZIndex = 200}, gui)
-			tween(fade, TWEEN.ui, {BackgroundTransparency = 0.5})
-			task.wait(0.2)
-		end
-		if blur then blur:Destroy() end
-		if TC.gui then TC.gui:Destroy() end
-		gui:Destroy()
-		Brand.release()
+		local pList = {}
+		for p in pconn do table.insert(pList, p) end
+		for _, p in ipairs(pList) do pcall(untrack, p) end
+		local eList = {}
+		for ch in esp do table.insert(eList, ch) end
+		for _, ch in ipairs(eList) do pcall(unhl, ch) end
+		if TC.gui then pcall(TC.gui.Destroy, TC.gui); TC.gui = nil end
+		if gui and gui.Parent then pcall(gui.Destroy, gui) end
+		pcall(Brand.release)
 	end
 	_G.TH_Stop = stop
-	if script then script.Destroying:Connect(stop) end
-	keyScreen(function()
-		local ok, e = pcall(startMain)
-		if not ok then
-			pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy error", Text = tostring(e):sub(1, 120), Duration = 15}) end)
-		end
-	end)
+	if script then on(script.Destroying, stop) end
+	local ok, e = pcall(startMain)
+	if not ok then
+		pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy error", Text = tostring(e):sub(1, 120), Duration = 15}) end)
+	end
 end}

@@ -1,53 +1,45 @@
-"""Regression guards for the audit fixes (v4.3).
+"""Regression guards for audit fixes and preserved gameplay paths.
 
 Covered here:
-  * the access key is checked in the client by hash (KEY_HASH), nothing accepted on the server;
+  * the obsolete client-only key menu is absent and startup is direct;
   * head hitbox uses its own size (falls back to the body size when it is 0);
   * weapon cooldowns are tracked per Tool (server + client + triggerbot);
   * the triggerbot reaches as far as the weapon Range, not "Aim max distance";
   * the ESP update-rate slider really throttles, including 60 Hz on faster screens.
 """
-import re
 import unittest
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "Enkaisy_Combined_UI_v4_2.lua"
 TEXT = SOURCE.read_text(encoding="utf-8")
 
-ACCESS_KEY = "61937"
-
-
-def djb2(value):
-    h = 5381
-    for byte in value.encode():
-        h = (h * 33 + byte) % 4294967296
-    return h
-
-
 def between(start, end):
     return TEXT.split(start, 1)[1].split(end, 1)[0]
 
 
-class AccessKey(unittest.TestCase):
-    def test_key_is_checked_in_the_client(self):
-        screen = between("local function keyScreen(done)", "stop = function()")
-        self.assertIn('hashKey((box.Text:gsub("%s", ""))) == KEY_HASH', screen)
-        self.assertNotIn("InvokeServer", screen, "окно ключа не должно ходить на сервер")
+class NoAccessKeyMenu(unittest.TestCase):
+    def test_key_gate_and_key_screen_are_removed(self):
+        code = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("--"))
+        for marker in ("KEY_HASH", "keyScreen", "AccessKey", "Ключ активации"):
+            self.assertNotIn(marker, code)
 
-    def test_server_does_not_know_the_key(self):
+    def test_main_menu_starts_directly_with_error_handling(self):
+        self.assertIn("local ok, e = pcall(startMain)", TEXT)
+        self.assertIn('Title = "Enkaisy error"', TEXT)
+
+    def test_hash_helper_remains_only_for_local_image_cache(self):
+        self.assertIn("local function hashKey(s)", TEXT)
+        self.assertIn('local base = "TH_bg_" .. hashKey(src)', TEXT)
+        code = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("--"))
+        self.assertNotIn("KEY_HASH", code)
+
+    def test_server_has_no_key_remote_or_server_auth(self):
         server = TEXT.split("if RS:IsServer() then", 1)[1].split("\n    return\nend", 1)[0]
         self.assertNotIn("AUTH_HASH", server)
         self.assertNotIn("OnServerInvoke", server)
         self.assertNotIn("RemoteFunction", server)
 
-    def test_key_is_not_stored_as_plain_text(self):
-        self.assertNotIn(f'"{ACCESS_KEY}"', TEXT, "ключ не должен лежать в файле текстом")
-
-    def test_current_key_still_matches_the_hash(self):
-        key_hash = int(re.search(r"local KEY_HASH = (\d+)", TEXT).group(1))
-        self.assertEqual(key_hash, djb2(ACCESS_KEY))
-
-    def test_shots_do_not_depend_on_the_key(self):
+    def test_shot_path_does_not_reference_key_gate(self):
         shot = between("local function handleShot(", "-- 1. Типы данных")
         self.assertNotIn("not activated", shot)
         self.assertNotIn("authorized", shot)

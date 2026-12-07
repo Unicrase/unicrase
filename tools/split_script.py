@@ -6,7 +6,7 @@
 файлами и грузятся loadstring'ом.
 
 Схема:
-  build/Enkaisy_Combined_UI_v4_2.lua  — точка входа: сервер, ключ, заставка
+  build/Enkaisy_Combined_UI_v4_2.lua  — точка входа: сервер и запуск UI
   build/parts/main.lua                — клиентская часть интерфейса (бывший хвост файла)
   build/parts/aim.lua                 — панель Aim (buildAim)
 
@@ -95,7 +95,7 @@ end""" % RAW
     # хвост — от startMain до конца файла. Каждой части свой лимит 200.
     mid_start = src.index("-- ===== Главное меню =====")
     tail_start = src.index("local function startMain()")
-    # всё от keyScreen и до конца — главный интерфейс и запуск
+    # всё от startMain и до конца — главный интерфейс и запуск
     head = src[:mid_start]
     mid = src[mid_start:tail_start]
     tail = src[tail_start:]
@@ -117,19 +117,19 @@ end""" % RAW
     main_src = "\n".join([
         "-- ЧАСТЬ: главное окно и запуск. Отдельный кусок — свой лимит 200.",
         "return {run = function(env)",
-        "\tlocal gui, stop, startMain, keyScreen = env.gui, env.stop, env.startMain, env.keyScreen",
+        "\tlocal gui, stop = env.gui, env.stop",
     ] + ["\t" + l if l.strip() else l for l in tail_lines] + ["end}"])
     open(os.path.join(OUT, "parts", "main.lua"), "w", encoding="utf-8").write(main_src + "\n")
 
-    src = head + """-- ===== Экран ключа и запуск интерфейса =====
+    src = head + """-- ===== Запуск интерфейса =====
 -- Эта часть — отдельный кусок кода. Отдельный файл нужен, чтобы её локали не считались
--- в лимите 200 вместе с сервером и ключом.
+-- в лимите 200 вместе с сервером.
 local mainPart = nil
 local function startMain()
 \tlocal ok, e = pcall(function()
 \t\tmainPart = mainPart or GLB.loadPart("main")
 \t\tif not mainPart then error(e or "часть main не загрузилась") end
-\t\tmainPart.run({gui = gui, stop = stop, startMain = startMain, keyScreen = keyScreen})
+\t\tmainPart.run({gui = gui, stop = stop})
 \tend)
 \tif not ok then
 \t\tpcall(function()
@@ -139,7 +139,7 @@ local function startMain()
 \tend
 end
 
-keyScreen(function() startMain() end)
+startMain()
 """
 
     os.makedirs(OUT, exist_ok=True)

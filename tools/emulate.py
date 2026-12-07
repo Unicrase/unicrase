@@ -2,9 +2,8 @@
 
 Зачем: статические проверки (компиляция, тесты) видят только текст. Реальные падения
 вида «удалили поле — осталась строка math.clamp(AIMCFG.SilentR)» ловятся только
-исполнением. Здесь скрипт действительно запускается: строится экран ключа, «нажимается»
-кнопка активации, собирается всё меню, включаются все функции и прокручивается
-кадровый цикл (наводка, триггер, ESP, FOV, хитбоксы).
+исполнением. Скрипт запускается напрямую, собирается меню, включаются тестовые функции
+и прокручивается кадровый цикл (наводка, триггер, ESP, FOV, хитбоксы).
 
 Запуск:  python3 tools/emulate.py [файл]      (нужен пакет lupa: pip install lupa)
 Успех:   STARTMAIN OK + «кадровый цикл ... OK» и отсутствие STARTMAIN ERROR.
@@ -1071,8 +1070,6 @@ def main():
     norm = "\n".join(_fix)
     norm = split_inline_for(norm)
     norm = normalize_generic_for(norm)
-    # эмулятор не знает правильного ключа: подменяем только проверку хэша, чтобы прогнать всё меню
-    norm = norm.replace('if hashKey((box.Text:gsub("%s", ""))) == KEY_HASH then', 'if true then')
     # ошибку startMain скрипт глушит через pcall + SendNotification: в эмуляции печатаем её прямо
     norm = norm.replace('local ok, e = pcall(startMain)', 'local ok, e = xpcall(startMain, debug.traceback) if not ok then print("STARTMAIN ERROR: " .. tostring(e)) else print("STARTMAIN OK") end')
     norm = norm.replace('local ok, e = pcall(GLB.selfTest)', 'local ok, e = pcall(GLB.selfTest)')
@@ -1099,34 +1096,10 @@ def main():
                   "внутренние замыкания, поэтому проверим остальной файл отдельно)")
         return
     print("COMPILE OK")
-    # 1) имитируем ввод верного ключа: ищем TextBox ключа и кнопку активации
-    def call(fn_owner, kind, *args):
-        ev = globals().get("_fire")
-        return None
-
     try:
         fn()
         print("RUN OK (скрипт дошёл до конца без ошибок)")
-        # 2) нажимаем кнопки экрана ключа (Activated) — это открывает меню
-        click = L.eval("""
-function()
-    -- кнопки экрана ключа: первая — «Активировать» (submit), вторая — закрыть
-    local list = {}
-    for owner, evs in pairs(FIRE) do
-        if evs.Activated then table.insert(list, owner) end
-    end
-    local n = 0
-    for _, owner in ipairs(list) do
-        if owner.Text == "Активировать" or (type(owner.Text) == "string" and owner.Text:find("ктив")) then
-            n = n + 1
-            local ok, e = pcall(fireAll, owner, "Activated")
-            if not ok then print("CLICK ERROR: " .. tostring(e)) end
-        end
-    end
-    return n
-end""")
-        print("нажато кнопок активации:", click())
-        # лог печатается до клика, поэтому показать всё, что накопилось (включая ошибки startMain)
+        print("KEY SCREEN REMOVED: проверяется прямой запуск меню")
         for line in log:
             print("  ", line)
         # 3) кадровый цикл: наводка, триггер, ESP, FOV — всё, что висит на RenderStepped
