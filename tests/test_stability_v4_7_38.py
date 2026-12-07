@@ -58,6 +58,12 @@ class StabilityOverhaulV4738(unittest.TestCase):
         self.assertIn("if alive then saveNow() end", TEXT)
         self.assertIn("_G.IRTERCore = nil", TEXT)
 
+    def test_script_destroying_connection_is_released_on_manual_stop(self):
+        self.assertIn("if script then on(script.Destroying, stop) end", TEXT)
+        stop_start = TEXT.index("stop = function()")
+        stop_end = TEXT.index("_G.TH_Stop = stop", stop_start)
+        self.assertIn("for _, c in conns do pcall(function() c:Disconnect() end) end", TEXT[stop_start:stop_end])
+
 
 if __name__ == "__main__":
     unittest.main()

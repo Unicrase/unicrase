@@ -13164,7 +13164,7 @@ stop = function()
 	pcall(Brand.release)
 end
 _G.TH_Stop = stop
-if script then script.Destroying:Connect(stop) end
+if script then on(script.Destroying, stop) end
 keyScreen(function()
 	local ok, e = pcall(startMain)
 	if not ok then
