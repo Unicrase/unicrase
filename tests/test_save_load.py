@@ -35,6 +35,15 @@ class SaveIsReliable(unittest.TestCase):
         self.assertIn('GLB.SaveError = "writefile не сработал"', save)
         self.assertIn("нет writefile/readfile", save)
         self.assertIn("savedPath", save, "запоминаем путь, который реально сработал")
+        self.assertIn("pcall(getworkspace)", save, "ошибка API пути не должна прерывать сохранение")
+
+    def test_loader_checks_the_full_path_used_by_executor_fallback(self):
+        load = between("if canFile then\n\tpcall(function()", "local function deepCopy")
+        self.assertIn("local paths = {FILE}", load)
+        self.assertIn("pcall(getworkspace)", load)
+        self.assertIn("pcall(isfile, path)", load)
+        self.assertIn("pcall(readfile, path)", load)
+        self.assertIn("d, savedPath = decoded, path", load)
 
     def test_unchanged_state_is_not_rewritten(self):
         save = between("local function saveNow()", "local function deepCopy")
@@ -49,7 +58,7 @@ class SaveIsReliable(unittest.TestCase):
 
     def test_load_happens_before_normalisation(self):
         """Чтение сейва должно идти до нормализации, иначе значения затираются дефолтами."""
-        load = TEXT.index("HttpService:JSONDecode(readfile(FILE))")
+        load = TEXT.index("local paths = {FILE}")
         clamp = TEXT.index("AIMCFG.FovR = radiusPx(")
         self.assertLess(load, clamp)
 
