@@ -76,12 +76,10 @@ class AuditAndAnimationsV4744(unittest.TestCase):
         # KB smooth collapse/expand + ClipsDescendants
         self.assertIn("ClipsDescendants = true", TEXT)
         self.assertIn("tween(box, GLB.TWEEN.smooth, {Size = targetSz})", TEXT)
-        # Server authorization gate is restored; menu startup is in the accepted branch only.
+        # The authorization overlay is removed; startup goes directly into the menu.
         code = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("--"))
-        self.assertNotIn("local function keyScreen", code)
-        self.assertIn("local function showAuthorization()", code)
-        self.assertIn("if okCall and granted == true then", code)
-        self.assertIn("local ok, err = pcall(startMain)", code)
+        self.assertNotIn("local function showAuthorization()", code)
+        self.assertIn("local ok, e = pcall(startMain)", code)
 
 
 if __name__ == "__main__":

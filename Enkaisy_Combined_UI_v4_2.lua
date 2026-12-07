@@ -10,7 +10,6 @@ GLB.BUILD = "4.9.0" -- версия сборки: показывается в ш
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
-local AUTH_NAME = "EnkaisyAuth"
 -- ===== Виртуальные хитбоксы (Hitbox / Head hitbox): общий код клиента и сервера =====
 -- Хитбокс = каждая часть тела цели, раздутая на N студов во все стороны (у головы — свой размер).
 -- Настоящие парты не меняются: расширенные боксы проверяются математически (луч против повёрнутого бокса).
@@ -93,8 +92,6 @@ end
 -- СЕРВЕРНАЯ ЧАСТЬ
 ----------------------------------------------------------------
 if RS:IsServer() then
-    local AUTH_SALT = "enkaisy.v4.2:"
-    local AUTH_HASH = 4229176949 -- server-side legacy key verifier; rotate deliberately for deployments
     local CS = game:GetService("CollectionService")
     local DEFAULT_RANGE = 500
     local DEFAULT_COOLDOWN = 0.15
@@ -117,37 +114,6 @@ if RS:IsServer() then
     remote:SetAttribute("HitboxMaxBody", HITBOX_ALLOWED and HITBOX_MAX_BODY or 0) -- клиент ограничивает ползунки хитбоксов
     remote:SetAttribute("HitboxMaxHead", HITBOX_ALLOWED and HITBOX_MAX_HEAD or 0)
     remote.Parent = ReplicatedStorage
-
-    -- Server-authoritative key gate. A client-side screen alone is not access control.
-    local authorized, authTries = {}, {}
-    local AUTH_MAX_TRIES, AUTH_WINDOW = 5, 60
-    local authRemote = Instance.new("RemoteFunction")
-    authRemote.Name = AUTH_NAME
-    authRemote.OnServerInvoke = function(plr, key)
-        if authorized[plr] then return true end
-        local now = os.clock()
-        local st = authTries[plr]
-        if not st or now - st.t > AUTH_WINDOW then
-            st = {n = 0, t = now}
-            authTries[plr] = st
-        end
-        if st.n >= AUTH_MAX_TRIES then
-            return false, "wait", math.max(1, math.ceil(AUTH_WINDOW - (now - st.t)))
-        end
-        st.n += 1
-        if type(key) ~= "string" or #key < 1 or #key > 64 then return false, "bad" end
-        local norm = key:lower():gsub("%s+", "")
-        if hashKey(AUTH_SALT .. norm) == AUTH_HASH then
-            authorized[plr] = true
-            plr:SetAttribute("EnkaisyAccess", true)
-            return true
-        end
-        return false, "wrong"
-    end
-    authRemote.Parent = ReplicatedStorage
-    Players.PlayerRemoving:Connect(function(plr)
-        authorized[plr], authTries[plr] = nil, nil
-    end)
 
     -- Client Scripts не запускаются из ReplicatedStorage: выдаём копию каждому PlayerScripts.
     local function installClient(plr)
@@ -228,7 +194,6 @@ if RS:IsServer() then
 
     -- обработка выстрела; возвращает короткий код результата (клиент показывает его в HUD)
     local function handleShot(plr, tool, origin, direction, aimDir, hbB, hbH)
-        if authorized[plr] ~= true or plr:GetAttribute("EnkaisyAccess") ~= true then return "not activated" end
         -- 1. Типы данных
         if typeof(tool) ~= "Instance" or not tool:IsA("Tool") then return "bad data" end
         if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then return "bad data" end
@@ -9882,67 +9847,7 @@ stop = function()
 end
 _G.TH_Stop = stop
 if script then on(script.Destroying, stop) end
-local function showAuthorization()
-	local shade = new("Frame", {Name = "AuthorizationGate", Size = S(1, 1), BackgroundColor3 = C.B, BackgroundTransparency = 0.18, ZIndex = 20}, gui)
-	local card = new("Frame", {Name = "AuthorizationCard", Size = O(360, 222), AnchorPoint = V2(0.5, 0.5), Position = U(0.5, 0, 0.5, 0), BackgroundColor3 = C.Win, ZIndex = 21}, shade)
-	local authScale = new("UIScale", {Scale = 1}, card)
-	local function fitAuthCard()
-		local size = gui.AbsoluteSize
-		authScale.Scale = math.max(0.55, math.min(1, (size.X - 24) / 360, (size.Y - 24) / 222))
-	end
-	fitAuthCard()
-	on(gui:GetPropertyChangedSignal("AbsoluteSize"), fitAuthCard)
-	rr(card, 14)
-	outline(card)
-	local title = new("TextLabel", {Size = U(1, -32, 0, 30), Position = O(16, 16), BackgroundTransparency = 1, Text = "Enkaisy · Server authorization", TextColor3 = C.W, FontFace = GB, TextSize = 17, TextXAlignment = XL, ZIndex = 22}, card)
-	local hint = new("TextLabel", {Size = U(1, -32, 0, 34), Position = O(16, 52), BackgroundTransparency = 1, Text = "Enter your access key. The server verifies it; access remains locked if the server is unavailable.", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, TextWrapped = true, TextXAlignment = XL, ZIndex = 22}, card)
-	local box = new("TextBox", {Name = "AccessKey", Size = U(1, -32, 0, 42), Position = O(16, 98), BackgroundColor3 = C.Input, Text = "", PlaceholderText = "Access key", TextColor3 = C.W, PlaceholderColor3 = C.Mut, FontFace = GM, TextSize = 15, ClearTextOnFocus = false, ZIndex = 22}, card)
-	rr(box, 9)
-	Skin.field(box)
-	local function placeAuthCard()
-		local shift = 0
-		if box:IsFocused() and UIS.OnScreenKeyboardVisible then
-			local screen = gui.AbsoluteSize
-			local half = 111 * authScale.Scale
-			local keyboardTop = UIS.OnScreenKeyboardPosition.Y
-			shift = math.clamp(screen.Y / 2 + half - keyboardTop + 12, 0, math.max(0, screen.Y / 2 - half - 8))
-		end
-		card.Position = U(0.5, 0, 0.5, -shift)
-	end
-	on(box.Focused, function() task.delay(0.25, placeAuthCard) end)
-	on(box.FocusLost, placeAuthCard)
-	on(UIS:GetPropertyChangedSignal("OnScreenKeyboardVisible"), placeAuthCard)
-	on(UIS:GetPropertyChangedSignal("OnScreenKeyboardPosition"), placeAuthCard)
-	on(gui:GetPropertyChangedSignal("AbsoluteSize"), placeAuthCard)
-	local status = new("TextLabel", {Size = U(1, -32, 0, 18), Position = O(16, 145), BackgroundTransparency = 1, Text = "Waiting for server verification", TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL, ZIndex = 22}, card)
-	local submit = button(card, "Verify key", {Size = U(1, -32, 0, 42), Position = O(16, 169), TextSize = 14, ZIndex = 22}, {primary = true})
-	local busy = false
-	local function verify()
-		if busy or stopped then return end
-		busy = true
-		status.Text, status.TextColor3 = "Contacting server…", C.Mut
-		task.spawn(function()
-			local rf = ReplicatedStorage:FindFirstChild(AUTH_NAME) or ReplicatedStorage:WaitForChild(AUTH_NAME, 8)
-			local okCall, granted, reason, waitSec = false, false, nil, nil
-			if rf and rf:IsA("RemoteFunction") then
-				okCall, granted, reason, waitSec = pcall(function() return rf:InvokeServer(box.Text) end)
-			end
-			if stopped or not shade.Parent then return end
-			if okCall and granted == true then
-				shade:Destroy()
-				local ok, err = pcall(startMain)
-				if not ok then pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy error", Text = tostring(err):sub(1, 120), Duration = 15}) end) end
-				return
-			end
-			if reason == "wait" then
-				status.Text = "Too many attempts. Wait " .. tostring(waitSec or 60) .. " seconds."
-			else
-				status.Text = (not okCall or not rf) and "Server authorization unavailable; access denied." or "Key rejected. Try again."
-			end
-			status.TextColor3, box.Text, busy = C.Danger, "", false
-		end)
-	end
-	on(submit.Activated, verify)
-	on(box.FocusLost, function(enterPressed) if enterPressed then verify() end end)
+local ok, e = pcall(startMain)
+if not ok then
+	pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy error", Text = tostring(e):sub(1, 120), Duration = 15}) end)
 end
-showAuthorization()

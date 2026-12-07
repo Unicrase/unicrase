@@ -20,27 +20,21 @@ class ReleaseV49(unittest.TestCase):
         self.assertIn('GLB.BUILD = "4.9.0"', release)
         self.assertIn("-- v4.9.0:", release.splitlines()[1])
 
-    def test_generated_build_is_synced_and_server_gated(self):
+    def test_generated_build_is_synced_without_authorization_overlay(self):
         build = ROOT / "build/Enkaisy_Combined_UI_v4_2.lua"
         self.assertEqual(build.read_text(encoding="utf-8"), MAIN.read_text(encoding="utf-8"))
         text = build.read_text(encoding="utf-8")
-        self.assertIn('authRemote.OnServerInvoke = function(plr, key)', text)
-        self.assertIn('return "not activated"', text)
+        self.assertNotIn("showAuthorization", text)
+        self.assertIn("local ok, e = pcall(startMain)", text)
 
-    def test_server_enforces_auth_before_processing_any_shot(self):
+    def test_server_authorization_and_client_gate_are_removed(self):
         source = MAIN.read_text(encoding="utf-8")
-        gate = 'if authorized[plr] ~= true or plr:GetAttribute("EnkaisyAccess") ~= true then return "not activated" end'
+        for token in ("EnkaisyAuth", "OnServerInvoke", "AUTH_HASH", "EnkaisyAccess", "authRemote", "showAuthorization"):
+            self.assertNotIn(token, source)
         handler = source.index("local function handleShot(")
-        self.assertLess(source.index(gate, handler), source.index("-- 1. Типы данных", handler))
-        self.assertIn('authRemote.Name = AUTH_NAME', source)
-        self.assertIn('authRemote.OnServerInvoke = function(plr, key)', source)
-        self.assertIn('local AUTH_MAX_TRIES, AUTH_WINDOW = 5, 60', source)
-        self.assertIn('authorized[plr] = true', source)
-        self.assertIn('plr:SetAttribute("EnkaisyAccess", true)', source)
-        self.assertIn('Players.PlayerRemoving:Connect(function(plr)', source)
-        self.assertIn('rf:InvokeServer(box.Text)', source)
-        self.assertIn('if okCall and granted == true then', source)
-        self.assertIn('not okCall or not rf', source)  # fail closed if auth service is unavailable
+        validation = source.index("-- 1. Типы данных", handler)
+        self.assertLess(handler, validation)
+        self.assertNotIn("not activated", source[handler:validation])
 
     def test_fps_utility_is_immutable_and_integrity_checked_before_compile(self):
         source = MAIN.read_text(encoding="utf-8")
