@@ -10,7 +10,7 @@ TEXT = MAIN.read_text(encoding="utf-8")
 
 class AuditAndAnimationsV4744(unittest.TestCase):
     def test_build_version_and_loadstring_sync(self):
-        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.8\.0"')
+        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.9\.0"')
         self.assertEqual(MAIN.read_bytes(), LOADSTRING.read_bytes())
 
     def test_tween_engine_cancels_conflicts_and_respects_anim_flag(self):
@@ -76,10 +76,12 @@ class AuditAndAnimationsV4744(unittest.TestCase):
         # KB smooth collapse/expand + ClipsDescendants
         self.assertIn("ClipsDescendants = true", TEXT)
         self.assertIn("tween(box, GLB.TWEEN.smooth, {Size = targetSz})", TEXT)
-        # the obsolete key screen is gone; the menu starts directly after script setup
+        # Server authorization gate is restored; menu startup is in the accepted branch only.
         code = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("--"))
         self.assertNotIn("local function keyScreen", code)
-        self.assertIn("local ok, e = pcall(startMain)", code)
+        self.assertIn("local function showAuthorization()", code)
+        self.assertIn("if okCall and granted == true then", code)
+        self.assertIn("local ok, err = pcall(startMain)", code)
 
 
 if __name__ == "__main__":

@@ -17,32 +17,37 @@ def between(start, end):
     return TEXT.split(start, 1)[1].split(end, 1)[0]
 
 
-class NoAccessKeyMenu(unittest.TestCase):
-    def test_key_gate_and_key_screen_are_removed(self):
+class ServerAuthorization(unittest.TestCase):
+    def test_access_screen_and_remote_are_present(self):
         code = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("--"))
-        for marker in ("KEY_HASH", "keyScreen", "AccessKey", "Ключ активации"):
-            self.assertNotIn(marker, code)
+        self.assertIn("showAuthorization()", code)
+        self.assertIn('Name = "AccessKey"', code)
+        self.assertIn('authRemote.Name = AUTH_NAME', code)
+        self.assertIn("rf:InvokeServer(box.Text)", code)
 
-    def test_main_menu_starts_directly_with_error_handling(self):
-        self.assertIn("local ok, e = pcall(startMain)", TEXT)
-        self.assertIn('Title = "Enkaisy error"', TEXT)
+    def test_main_menu_starts_only_after_server_grant(self):
+        self.assertIn("if okCall and granted == true then", TEXT)
+        self.assertIn("local ok, err = pcall(startMain)", TEXT)
+        self.assertIn("Server authorization unavailable; access denied.", TEXT)
 
-    def test_hash_helper_remains_only_for_local_image_cache(self):
+    def test_server_rate_limits_and_records_access(self):
+        server = TEXT.split("if RS:IsServer() then", 1)[1].split("\n    return\nend", 1)[0]
+        self.assertIn('local AUTH_MAX_TRIES, AUTH_WINDOW = 5, 60', server)
+        self.assertIn('authRemote.OnServerInvoke = function(plr, key)', server)
+        self.assertIn('AUTH_SALT .. norm', server)
+        self.assertIn('authorized[plr] = true', server)
+        self.assertIn('plr:SetAttribute("EnkaisyAccess", true)', server)
+        self.assertIn('Players.PlayerRemoving:Connect(function(plr)', server)
+
+    def test_hash_helper_supports_local_cache_and_server_verifier(self):
         self.assertIn("local function hashKey(s)", TEXT)
         self.assertIn('local base = "TH_bg_" .. hashKey(src)', TEXT)
-        code = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("--"))
-        self.assertNotIn("KEY_HASH", code)
+        self.assertIn("hashKey(AUTH_SALT .. norm) == AUTH_HASH", TEXT)
 
-    def test_server_has_no_key_remote_or_server_auth(self):
-        server = TEXT.split("if RS:IsServer() then", 1)[1].split("\n    return\nend", 1)[0]
-        self.assertNotIn("AUTH_HASH", server)
-        self.assertNotIn("OnServerInvoke", server)
-        self.assertNotIn("RemoteFunction", server)
-
-    def test_shot_path_does_not_reference_key_gate(self):
+    def test_shot_path_rejects_unauthorized_players_first(self):
         shot = between("local function handleShot(", "-- 1. Типы данных")
-        self.assertNotIn("not activated", shot)
-        self.assertNotIn("authorized", shot)
+        self.assertIn('authorized[plr] ~= true', shot)
+        self.assertIn('return "not activated"', shot)
 
 
 class HeadHitbox(unittest.TestCase):

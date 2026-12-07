@@ -2034,7 +2034,7 @@ return function(page, api)
 		local axis = dirNow:Cross(dirWant)
 		local sticker = math.clamp(A.Sticker, 0, 1)
 		-- ручной увод: насколько игрок сам повернул камеру с прошлого кадра (интерполяция чужих
-		-- персонажей и отдача сюда не попадают — только настоящее движение мыши/пальца)
+		-- анимация персонажей сюда не попадает — только настоящее движение мыши/пальца)
 		if NX.aimPrev then
 			local dy = math.atan2(dirNow.X, dirNow.Z)
 			local prevY, prevP = math.atan2(NX.aimPrev.X, NX.aimPrev.Z), math.asin(math.clamp(NX.aimPrev.Y, -1, 1))
@@ -2051,7 +2051,7 @@ return function(page, api)
 		-- INSTANT AIM: цель в круге — камера сразу встаёт на неё, без плавного доворота.
 		-- Доворачиваем ровно на текущую ошибку и не больше: перелёта быть не может, потому что
 		-- следующий кадр начинает с нуля, а не с накопленной скорости (NX.turn обнуляется).
-		-- Предел InstantAimMax: большая ошибка (сильная отдача, разворот на 180°) идёт обычным
+		-- Предел InstantAimMax: большой угол поворота идёт обычным
 		-- плавным путём — камера не «щёлкает» через пол-экрана и не теряет управление.
 		if A.InstantAim then
 			local limit = math.rad(math.clamp(A.InstantAimMax, 1, 180))
@@ -2090,7 +2090,7 @@ return function(page, api)
 		NX.turnT = now
 		local step = math.min(angle, NX.turn * dts)
 		-- STICKER: сопротивление ручному уводу. Камеру возвращаем на часть того пути, который
-		-- игрок прошёл сам (вбок — сильнее, по вертикали слабее: там же живёт отдача).
+		-- игрок прошёл сам (вбок — сильнее, по вертикали слабее).
 		if sticker > 0 and (NX.userYaw ~= 0 or NX.userPitch ~= 0) then
 			local cfU = camera.CFrame
 			local rotU = cfU - cfU.Position

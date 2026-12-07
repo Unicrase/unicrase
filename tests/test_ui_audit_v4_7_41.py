@@ -83,7 +83,9 @@ class TestUIAuditV4741(unittest.TestCase):
     def test_loadstring_and_generated_build_match_stable_source(self):
         ls = (ROOT / "loadstring.lua").read_text(encoding="utf-8")
         self.assertEqual(SRC, ls)
-        self.assertIn("4.8.0", (ROOT / "build/Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8"))
+        build = (ROOT / "build/Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
+        self.assertIn('GLB.BUILD = "4.9.0"', build)
+        self.assertEqual(build, (ROOT / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

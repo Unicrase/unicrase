@@ -1,15 +1,16 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.8.0: legacy automatic actions removed; Aim, ESP, manual activation, and responsive UI retained.
+-- v4.9.0: legacy automatic actions removed; Aim, ESP, manual activation, and responsive UI retained.
 -- FPS cap controls use executor setters only, offer bounded targets, and distinguish requested from verified caps.
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.8.0" -- версия сборки: показывается в шапке меню
+GLB.BUILD = "4.9.0" -- версия сборки: показывается в шапке меню
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
+local AUTH_NAME = "EnkaisyAuth"
 -- ===== Виртуальные хитбоксы (Hitbox / Head hitbox): общий код клиента и сервера =====
 -- Хитбокс = каждая часть тела цели, раздутая на N студов во все стороны (у головы — свой размер).
 -- Настоящие парты не меняются: расширенные боксы проверяются математически (луч против повёрнутого бокса).
@@ -92,6 +93,8 @@ end
 -- СЕРВЕРНАЯ ЧАСТЬ
 ----------------------------------------------------------------
 if RS:IsServer() then
+    local AUTH_SALT = "enkaisy.v4.2:"
+    local AUTH_HASH = 4229176949 -- server-side legacy key verifier; rotate deliberately for deployments
     local CS = game:GetService("CollectionService")
     local DEFAULT_RANGE = 500
     local DEFAULT_COOLDOWN = 0.15
@@ -114,6 +117,37 @@ if RS:IsServer() then
     remote:SetAttribute("HitboxMaxBody", HITBOX_ALLOWED and HITBOX_MAX_BODY or 0) -- клиент ограничивает ползунки хитбоксов
     remote:SetAttribute("HitboxMaxHead", HITBOX_ALLOWED and HITBOX_MAX_HEAD or 0)
     remote.Parent = ReplicatedStorage
+
+    -- Server-authoritative key gate. A client-side screen alone is not access control.
+    local authorized, authTries = {}, {}
+    local AUTH_MAX_TRIES, AUTH_WINDOW = 5, 60
+    local authRemote = Instance.new("RemoteFunction")
+    authRemote.Name = AUTH_NAME
+    authRemote.OnServerInvoke = function(plr, key)
+        if authorized[plr] then return true end
+        local now = os.clock()
+        local st = authTries[plr]
+        if not st or now - st.t > AUTH_WINDOW then
+            st = {n = 0, t = now}
+            authTries[plr] = st
+        end
+        if st.n >= AUTH_MAX_TRIES then
+            return false, "wait", math.max(1, math.ceil(AUTH_WINDOW - (now - st.t)))
+        end
+        st.n += 1
+        if type(key) ~= "string" or #key < 1 or #key > 64 then return false, "bad" end
+        local norm = key:lower():gsub("%s+", "")
+        if hashKey(AUTH_SALT .. norm) == AUTH_HASH then
+            authorized[plr] = true
+            plr:SetAttribute("EnkaisyAccess", true)
+            return true
+        end
+        return false, "wrong"
+    end
+    authRemote.Parent = ReplicatedStorage
+    Players.PlayerRemoving:Connect(function(plr)
+        authorized[plr], authTries[plr] = nil, nil
+    end)
 
     -- Client Scripts не запускаются из ReplicatedStorage: выдаём копию каждому PlayerScripts.
     local function installClient(plr)
@@ -194,6 +228,7 @@ if RS:IsServer() then
 
     -- обработка выстрела; возвращает короткий код результата (клиент показывает его в HUD)
     local function handleShot(plr, tool, origin, direction, aimDir, hbB, hbH)
+        if authorized[plr] ~= true or plr:GetAttribute("EnkaisyAccess") ~= true then return "not activated" end
         -- 1. Типы данных
         if typeof(tool) ~= "Instance" or not tool:IsA("Tool") then return "bad data" end
         if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then return "bad data" end
@@ -418,7 +453,7 @@ Speed = 0.16, Smoothness = 0.5, Sticker = 0.7, Prediction = 0.1, MaxDistance = 5
 -- Мгновенная наводка: цель в круге → камера сразу встаёт на неё (Speed/Smoothness не работают),
 -- но строго на упреждённую точку: перелёта нет. Sticker продолжает удерживать цель.
 -- InstantAimMax — предел мгновенного доворота в градусах: дальше этой ошибки доворот идёт
--- обычным плавным путём (сильная отдача/разворот не «щёлкают» камерой через пол-экрана).
+-- обычным плавным путём (большой поворот не «щёлкает» камерой через пол-экрана).
 InstantAim = false, InstantAimMax = 30,
 	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
 TargetLock = false,
@@ -3593,7 +3628,7 @@ helpUI.info = {
  ["Manual predict (sec)"] = {"Ручное упреждение в секундах.", "Manual prediction time in seconds."},
  ["Auto predict bias (ms)"] = {"Поправка автоматического упреждения в миллисекундах.", "Automatic prediction bias in milliseconds."},
  ["Instant aim"] = {"Мгновенная наводка: как только цель попала в круг, прицел сразу встаёт на неё, без плавного доворота. Speed и Smoothness при этом не работают, перелёта нет. Ниже — угол, в пределах которого доворот мгновенный. Sticker продолжает удерживать цель.", "Instant aim: as soon as a target enters the circle the crosshair snaps onto it, no smooth turn. Speed and Smoothness are ignored, and there is no overshoot. Sticker still holds the target."},
- ["Instant aim angle (deg)"] = {"Предел мгновенного доворота: если цель ближе этого угла — прицел встаёт на неё сразу; если дальше (например, после сильной отдачи) — доводит обычным плавным путём.", "Instant turn limit: within this angle the crosshair snaps onto the target at once; beyond it (e.g. after heavy recoil) it turns smoothly as usual."},
+ ["Instant aim angle (deg)"] = {"Предел мгновенного доворота: если цель ближе этого угла — прицел встаёт на неё сразу; если дальше — доводит обычным плавным путём.", "Instant turn limit: within this angle the crosshair snaps onto the target at once; beyond it, it turns smoothly as usual."},
  ["Sticker (hold on target)"] = {"Сила удержания: выше — прицел плотнее держится за цель, сильнее сопротивляется уводу и не перескакивает на соседние цели. 0 — легко срывается с цели.", "Hold strength: higher keeps the crosshair on the target, resists your own drag and never jumps to neighbours. 0 releases the target easily."},
  ["Aim max distance"] = {"Максимальная дистанция цели для наводки, студы.", "Maximum target distance for aim assist, in studs."},
  ["ESP max distance"] = {"Максимальная дистанция, на которой ESP показывает цели.", "Maximum distance at which ESP shows targets."},
@@ -7050,7 +7085,7 @@ local function buildAim(page, api)
 		local axis = dirNow:Cross(dirWant)
 		local sticker = math.clamp(A.Sticker, 0, 1)
 		-- ручной увод: насколько игрок сам повернул камеру с прошлого кадра (интерполяция чужих
-		-- персонажей и отдача сюда не попадают — только настоящее движение мыши/пальца)
+		-- анимация персонажей сюда не попадает — только настоящее движение мыши/пальца)
 		if NX.aimPrev then
 			local dy = math.atan2(dirNow.X, dirNow.Z)
 			local prevY, prevP = math.atan2(NX.aimPrev.X, NX.aimPrev.Z), math.asin(math.clamp(NX.aimPrev.Y, -1, 1))
@@ -7067,7 +7102,7 @@ local function buildAim(page, api)
 		-- INSTANT AIM: цель в круге — камера сразу встаёт на неё, без плавного доворота.
 		-- Доворачиваем ровно на текущую ошибку и не больше: перелёта быть не может, потому что
 		-- следующий кадр начинает с нуля, а не с накопленной скорости (NX.turn обнуляется).
-		-- Предел InstantAimMax: большая ошибка (сильная отдача, разворот на 180°) идёт обычным
+		-- Предел InstantAimMax: большой угол поворота идёт обычным
 		-- плавным путём — камера не «щёлкает» через пол-экрана и не теряет управление.
 		if A.InstantAim then
 			local limit = math.rad(math.clamp(A.InstantAimMax, 1, 180))
@@ -7106,7 +7141,7 @@ local function buildAim(page, api)
 		NX.turnT = now
 		local step = math.min(angle, NX.turn * dts)
 		-- STICKER: сопротивление ручному уводу. Камеру возвращаем на часть того пути, который
-		-- игрок прошёл сам (вбок — сильнее, по вертикали слабее: там же живёт отдача).
+		-- игрок прошёл сам (вбок — сильнее, по вертикали слабее).
 		if sticker > 0 and (NX.userYaw ~= 0 or NX.userPitch ~= 0) then
 			local cfU = camera.CFrame
 			local rotU = cfU - cfU.Position
@@ -8295,7 +8330,8 @@ local function startMain()
 
 	-- Полный мобильный FPS Utility из отдельного модуля: всё его меню можно скрыть,
 	-- а включённые FPS/графика/сеть продолжают работать и сохраняются самим модулем.
-	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
+	-- Immutable commit URL; download is checked against the reviewed source fingerprint before compile.
+	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/4d752393e568f78c2033484bc849782b50d53ad7/FPS_Unlocker_Mobile_v2_2.lua"
 	function GLB.openFPSUtility()
 		local currentMenuController = _G.UnicraseFPS_SetMenuOpen
 		if type(currentMenuController) == "function" then
@@ -8311,11 +8347,17 @@ local function startMain()
 			saveSoon()
 		end
 		local okSource, source = pcall(function() return game:HttpGet(GLB.FPSUtilityURL) end)
-		if not okSource or type(source) ~= "string" or #source < 50000 then
+		if not okSource or type(source) ~= "string" or #source ~= 191819 then
 			okSource, source = pcall(function() return HttpService:GetAsync(GLB.FPSUtilityURL) end)
 		end
-		if not okSource or type(source) ~= "string" or #source < 50000 then
-			UIPlus.toast("FPS Utility", "Не удалось загрузить полный FPS cap utility", "info")
+		if not okSource or type(source) ~= "string" or #source ~= 191819 then
+			UIPlus.toast("FPS Utility", "Загрузка недоступна или версия не совпадает с закреплённой", "info")
+			return false
+		end
+		local fingerprint = 5381
+		for i = 1, #source do fingerprint = (fingerprint * 33 + string.byte(source, i)) % 4294967296 end
+		if fingerprint ~= 3939597989 then
+			UIPlus.toast("FPS Utility", "Проверка целостности FPS Utility не пройдена", "info")
 			return false
 		end
 		local compiler
@@ -9840,7 +9882,67 @@ stop = function()
 end
 _G.TH_Stop = stop
 if script then on(script.Destroying, stop) end
-local ok, e = pcall(startMain)
-if not ok then
-	pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy error", Text = tostring(e):sub(1, 120), Duration = 15}) end)
+local function showAuthorization()
+	local shade = new("Frame", {Name = "AuthorizationGate", Size = S(1, 1), BackgroundColor3 = C.B, BackgroundTransparency = 0.18, ZIndex = 20}, gui)
+	local card = new("Frame", {Name = "AuthorizationCard", Size = O(360, 222), AnchorPoint = V2(0.5, 0.5), Position = U(0.5, 0, 0.5, 0), BackgroundColor3 = C.Win, ZIndex = 21}, shade)
+	local authScale = new("UIScale", {Scale = 1}, card)
+	local function fitAuthCard()
+		local size = gui.AbsoluteSize
+		authScale.Scale = math.max(0.55, math.min(1, (size.X - 24) / 360, (size.Y - 24) / 222))
+	end
+	fitAuthCard()
+	on(gui:GetPropertyChangedSignal("AbsoluteSize"), fitAuthCard)
+	rr(card, 14)
+	outline(card)
+	local title = new("TextLabel", {Size = U(1, -32, 0, 30), Position = O(16, 16), BackgroundTransparency = 1, Text = "Enkaisy · Server authorization", TextColor3 = C.W, FontFace = GB, TextSize = 17, TextXAlignment = XL, ZIndex = 22}, card)
+	local hint = new("TextLabel", {Size = U(1, -32, 0, 34), Position = O(16, 52), BackgroundTransparency = 1, Text = "Enter your access key. The server verifies it; access remains locked if the server is unavailable.", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, TextWrapped = true, TextXAlignment = XL, ZIndex = 22}, card)
+	local box = new("TextBox", {Name = "AccessKey", Size = U(1, -32, 0, 42), Position = O(16, 98), BackgroundColor3 = C.Input, Text = "", PlaceholderText = "Access key", TextColor3 = C.W, PlaceholderColor3 = C.Mut, FontFace = GM, TextSize = 15, ClearTextOnFocus = false, ZIndex = 22}, card)
+	rr(box, 9)
+	Skin.field(box)
+	local function placeAuthCard()
+		local shift = 0
+		if box:IsFocused() and UIS.OnScreenKeyboardVisible then
+			local screen = gui.AbsoluteSize
+			local half = 111 * authScale.Scale
+			local keyboardTop = UIS.OnScreenKeyboardPosition.Y
+			shift = math.clamp(screen.Y / 2 + half - keyboardTop + 12, 0, math.max(0, screen.Y / 2 - half - 8))
+		end
+		card.Position = U(0.5, 0, 0.5, -shift)
+	end
+	on(box.Focused, function() task.delay(0.25, placeAuthCard) end)
+	on(box.FocusLost, placeAuthCard)
+	on(UIS:GetPropertyChangedSignal("OnScreenKeyboardVisible"), placeAuthCard)
+	on(UIS:GetPropertyChangedSignal("OnScreenKeyboardPosition"), placeAuthCard)
+	on(gui:GetPropertyChangedSignal("AbsoluteSize"), placeAuthCard)
+	local status = new("TextLabel", {Size = U(1, -32, 0, 18), Position = O(16, 145), BackgroundTransparency = 1, Text = "Waiting for server verification", TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL, ZIndex = 22}, card)
+	local submit = button(card, "Verify key", {Size = U(1, -32, 0, 42), Position = O(16, 169), TextSize = 14, ZIndex = 22}, {primary = true})
+	local busy = false
+	local function verify()
+		if busy or stopped then return end
+		busy = true
+		status.Text, status.TextColor3 = "Contacting server…", C.Mut
+		task.spawn(function()
+			local rf = ReplicatedStorage:FindFirstChild(AUTH_NAME) or ReplicatedStorage:WaitForChild(AUTH_NAME, 8)
+			local okCall, granted, reason, waitSec = false, false, nil, nil
+			if rf and rf:IsA("RemoteFunction") then
+				okCall, granted, reason, waitSec = pcall(function() return rf:InvokeServer(box.Text) end)
+			end
+			if stopped or not shade.Parent then return end
+			if okCall and granted == true then
+				shade:Destroy()
+				local ok, err = pcall(startMain)
+				if not ok then pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy error", Text = tostring(err):sub(1, 120), Duration = 15}) end) end
+				return
+			end
+			if reason == "wait" then
+				status.Text = "Too many attempts. Wait " .. tostring(waitSec or 60) .. " seconds."
+			else
+				status.Text = (not okCall or not rf) and "Server authorization unavailable; access denied." or "Key rejected. Try again."
+			end
+			status.TextColor3, box.Text, busy = C.Danger, "", false
+		end)
+	end
+	on(submit.Activated, verify)
+	on(box.FocusLost, function(enterPressed) if enterPressed then verify() end end)
 end
+showAuthorization()
