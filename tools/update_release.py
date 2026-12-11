@@ -48,7 +48,7 @@ def sync(version: str, note: str, branch: str) -> None:
                          f'local EXPECTED_SHA256 = "{digest}"', "loader SHA-256")
     loader = replace_one(loader, r"local EXPECTED_LENGTH = \d+.*$",
                          f"local EXPECTED_LENGTH = {len(source_bytes)} -- generated from the synchronized payload", "loader length")
-    loader = re.sub(r'"Enkaisy_v\d+\.\d+\.lua"', f'"Enkaisy_v{version}.lua"', loader)
+    loader = re.sub(r'"Enkaisy_v\d+\.\d+\.\d+\.lua"', f'"Enkaisy_v{version}.lua"', loader)
     loader = re.sub(r'verified v\d+\.\d+\.\d+ release', f'verified v{version} release', loader)
     LOADER.write_text(loader, encoding="utf-8")
 

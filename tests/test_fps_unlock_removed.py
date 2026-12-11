@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ACTIVE_PAYLOADS = (
     ROOT / "Enkaisy_Combined_UI_v4_2.lua",
-    ROOT / "Enkaisy_v4.9.1.lua",
+    ROOT / "Enkaisy_v4.9.5.lua",
     ROOT / "build/Enkaisy_Combined_UI_v4_2.lua",
     ROOT / "loadstring.lua",
 )

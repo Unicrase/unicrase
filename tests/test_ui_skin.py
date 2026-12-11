@@ -48,6 +48,14 @@ class SkinTests(unittest.TestCase):
                 self.assertGreaterEqual((colors["Mut"] + 0.05) / (colors[surface] + 0.05), 4.5,
                                         f"{theme}: muted text on {surface}")
 
+    def test_section_headings_share_accent_and_divider_hierarchy(self):
+        headings = between("local function sectionLabel(", "-- Карточки в одну колонку")
+        self.assertIn('Name = "SectionHeading"', headings)
+        self.assertIn('Name = "HeadingAccent"', headings)
+        self.assertIn('Name = "HeadingRule"', headings)
+        self.assertIn('accent(marker, "BackgroundColor3")', headings)
+        self.assertIn('PaddingLeft = UDim.new(0, 10)', headings)
+
     def test_text_fields_share_focus_treatment(self):
         fields = set(re.findall(r'local (\w+) = new\("TextBox",', SOURCE))
         styled = set(re.findall(r'Skin\.field\((\w+)\)', SOURCE.split("local function row(", 1)[1]))

@@ -15,9 +15,9 @@ class MobileUiInputSafety(unittest.TestCase):
     def test_ui_uses_native_user_interaction_signals(self):
         self.assertIn("function KB.bindTap(", CODE)
         tap = CODE.split("function KB.bindTap(", 1)[1].split("function KB.clearRows()", 1)[0]
-        self.assertIn("InputBegan", tap)
-        self.assertIn("InputEnded", tap)
         self.assertIn("Activated", tap)
+        self.assertNotIn("InputBegan", tap)
+        self.assertNotIn("InputEnded", tap)
 
     def test_aim_fov_and_keybind_menu_stay_available_on_touch(self):
         self.assertIn("UIS.TouchEnabled", CODE)

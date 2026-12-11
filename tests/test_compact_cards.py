@@ -59,8 +59,11 @@ class CardIsCompact(unittest.TestCase):
         self.assertLessEqual(top + height, ROW, "ползунок не влезает в компактную карточку")
         self.assertGreaterEqual(height, 24, "зона касания меньше 24 px — по ней трудно попасть пальцем")
 
-    def test_section_label_is_lower(self):
-        self.assertIn("Size = U(1, 0, 0, 16), AutomaticSize = Enum.AutomaticSize.Y", TEXT)
+    def test_section_label_has_compact_shared_hierarchy(self):
+        self.assertIn('Name = "SectionHeading"', TEXT)
+        self.assertIn("Size = U(1, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.Y", TEXT)
+        self.assertIn('Name = "HeadingAccent"', TEXT)
+        self.assertIn('Name = "HeadingRule"', TEXT)
 
     def test_density_still_scales(self):
         """Плотность из Appearance продолжает работать: Compact/Normal/Airy."""

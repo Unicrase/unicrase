@@ -63,11 +63,29 @@ class KeybindsMenu(unittest.TestCase):
         self.assertIn("function KB.stop()", TEXT)
         self.assertIn("function KB.bindTap(", TEXT)
         tap_fn = TEXT.split("function KB.bindTap(", 1)[1].split("function KB.clearRows()", 1)[0]
-        self.assertIn("InputBegan", tap_fn)
-        self.assertIn("InputEnded", tap_fn)
         self.assertIn("Activated", tap_fn)
+        self.assertNotIn("InputBegan", tap_fn)
+        self.assertNotIn("InputEnded", tap_fn)
+        self.assertNotIn("lastFire", tap_fn)
         self.assertNotIn("function TB.findButtonAt(", TEXT)
         self.assertNotIn("firesignal", TEXT)
+
+    def test_keybind_activation_and_hotkey_dispatch_are_single_and_text_safe(self):
+        tap_fn = TEXT.split("function KB.bindTap(", 1)[1].split("function KB.activate(", 1)[0]
+        keyboard = TEXT.split("UIS.InputBegan:Connect(function(i)", 1)[1].split("KB.rebuildRows()", 1)[0]
+        self.assertIn("btn.Activated:Connect(fire)", tap_fn)
+        self.assertIn("function KB.activate(id, source, keyName)", TEXT)
+        self.assertIn("KB.activate(item.id, \"keyboard\", name)", keyboard)
+        self.assertIn("UIS:GetFocusedTextBox()", keyboard)
+        self.assertNotIn("if gp then return end", keyboard)
+        self.assertIn("break", keyboard)
+
+    def test_keybinds_have_dedicated_visual_key_badges_and_unique_assignments(self):
+        rows = TEXT.split("function KB.rebuildRows()", 1)[1].split("function KB.refresh()", 1)[0]
+        self.assertIn("local keyBadge = new(\"TextLabel\"", rows)
+        self.assertIn("setp(r.key, \"Text\", kname ~= \"\" and kname or \"—\")", TEXT)
+        self.assertIn("if otherId ~= id and bound == name then UICFG.KbKeys[otherId] = nil end", TEXT)
+        self.assertIn("-- Remove duplicate mappings from older saved settings deterministically.", TEXT)
 
     def test_keybinds_list_is_touch_scrollable_and_rebuild_resets_offset(self):
         kb_build = TEXT.split("function KB.init(og)", 1)[1].split("function KB.stop()", 1)[0]

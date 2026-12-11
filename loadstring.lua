@@ -1,11 +1,11 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.1: validate HEX input and harden release integrity
+-- v4.9.5: Adjustable ESP overlay outline width
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.9.1" -- версия сборки: показывается в шапке меню
+GLB.BUILD = "4.9.5" -- версия сборки: показывается в шапке меню
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -355,7 +355,7 @@ local CFG = {
 	On = true, Mode = "Players",
 	Hl = true, Names = false, HP = false, Pct = false,
 	TeamCheck = false, HideDead = true, Rainbow = false, Disp = false,
-	Fill = 0.45, Outline = 1, NameSize = 16, NameLen = 14,
+	Fill = 0.32, Outline = 0.92, OutlineWidth = 1.5, NameSize = 16, NameLen = 14,
 	Dist = false, HPColor = false, Limit = true, LimitN = 30, MaxDist = DIST_MAX,
 	-- Далёкая цель занимает на экране пару пикселей, и Highlight физически не виден.
 	-- Маркер — рамка вокруг силуэта в экранных координатах: видна на любой дистанции.
@@ -946,6 +946,7 @@ CFG.NameSize = math.clamp(CFG.NameSize, 10, 30)
 CFG.NameLen = math.clamp(CFG.NameLen, 3, 20)
 CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
+CFG.OutlineWidth = math.clamp(tonumber(CFG.OutlineWidth) or 1.5, 0.5, 4)
 if not table.find({60, 30, 20, 10}, CFG.EspHz) then CFG.EspHz = 60 end
 -- HoldToAim оставлен только как внутренний флаг для ПК-окружений: на сенсоре он всегда выключен,
 -- а в меню его нет — иначе это была бы настройка, которая ничего не делает.
@@ -2283,8 +2284,10 @@ local function markPaint(o, a, b, dist, color)
 	local m = o.mk
 	if not (m and m.Parent) then
 		m = new("Frame", {Name = "THMark", AnchorPoint = V2(0.5, 0.5), BorderSizePixel = 0,
-			BackgroundTransparency = 1, Active = false}, TC.layer())
-		new("UIStroke", {Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border}, m)
+			BackgroundColor3 = color, BackgroundTransparency = 0.96, Active = false}, TC.layer())
+		round(m, 6)
+		new("UIStroke", {Color = color, Thickness = math.clamp(CFG.OutlineWidth or 1.5, 0.5, 4), Transparency = 0.16,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Round}, m)
 		o.mk = m
 	end
 	local h = math.abs(b.Y - a.Y)
@@ -2292,12 +2295,14 @@ local function markPaint(o, a, b, dist, color)
 	m.Position = O((a.X + b.X) / 2, (a.Y + b.Y) / 2)
 	m.Size = O(math.max(w + TC.MARK_PAD * 2, TC.MARK_MIN), math.max(h + TC.MARK_PAD * 2, TC.MARK_MIN))
 	m.Visible = true
+	m.BackgroundColor3 = color
 	local st = m:FindFirstChildOfClass("UIStroke")
-	if st then st.Color = color end
+	if st then st.Color, st.Transparency, st.Thickness = color, 0.16, math.clamp(CFG.OutlineWidth or 1.5, 0.5, 4) end
 end
 function TC.line(f, a, b, c)
 	local d = b - a
-	f.Position, f.Size, f.Rotation = O((a.X + b.X) / 2, (a.Y + b.Y) / 2), O(d.Magnitude, 1.5), math.deg(math.atan2(d.Y, d.X))
+	f.Position, f.Size, f.Rotation = O((a.X + b.X) / 2, (a.Y + b.Y) / 2),
+		O(d.Magnitude, math.clamp(CFG.OutlineWidth or 1.5, 0.5, 4)), math.deg(math.atan2(d.Y, d.X))
 	f.BackgroundColor3, f.Visible = c, true
 end
 function TC.draw(o, char, vis, cam)
@@ -3023,20 +3028,34 @@ local function dohl(char, plr)
 			AlwaysOnTop = true, Enabled = false,
 		}, char)
 		o.nl = new("TextLabel", {
-			Size = S(1, 1), BackgroundTransparency = 1,
-			FontFace = GB, TextStrokeTransparency = 0.3,
+			Name = "Nameplate", Size = S(1, 1), BackgroundColor3 = C.Win, BackgroundTransparency = 0.28,
+			FontFace = GB, TextStrokeColor3 = C.B, TextStrokeTransparency = 0.78,
+			TextColor3 = C.W, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
 		}, o.nb)
+		round(o.nl, 7)
+		o.nlStroke = stroke(o.nl, C.Line, 0.46, CFG.OutlineWidth or 1.5)
+		new("UIPadding", {PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 7)}, o.nl)
+		o.nlAccent = new("Frame", {
+			Name = "NameAccent", Size = O(2, 10), AnchorPoint = V2(0, 0.5), Position = U(0, 5, 0.5, 0),
+			BackgroundColor3 = C.Acc, BorderSizePixel = 0, Active = false,
+		}, o.nl)
+		round(o.nlAccent, 2)
 		o.hb = new("BillboardGui", {
 			Adornee = root, Size = S(2.4, 5.2), StudsOffset = Vector3.new(2.9, 0, 0),
 			AlwaysOnTop = true, Enabled = false,
 		}, char)
-		o.bg = new("Frame", {Size = S(0.12, 1), BackgroundColor3 = C.B, BackgroundTransparency = 0.3, BorderSizePixel = 0}, o.hb)
+		o.bg = new("Frame", {Size = S(0.12, 1), BackgroundColor3 = C.B, BackgroundTransparency = 0.22, BorderSizePixel = 0}, o.hb)
+		round(o.bg, 5)
+		stroke(o.bg, C.Line, 0.35, 1)
 		o.bar = new("Frame", {AnchorPoint = V2(0, 1), Position = S(0, 1), BorderSizePixel = 0}, o.bg)
+		round(o.bar, 5)
 		o.pct = new("TextLabel", {
-			Size = S(1, 0.3), Position = S(0, 0.35), BackgroundTransparency = 1,
-			TextScaled = true, FontFace = GB, TextXAlignment = XL,
-			TextStrokeTransparency = 0.3,
+			Size = S(1, 0.3), Position = S(0, 0.35), BackgroundColor3 = C.Win, BackgroundTransparency = 0.24,
+			TextScaled = true, FontFace = GB, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Center,
+			TextStrokeColor3 = C.B, TextStrokeTransparency = 0.78,
 		}, o.hb)
+		round(o.pct, 6)
+		stroke(o.pct, C.Line, 0.46, 1)
 		if hum then hum.Died:Once(function()
 			if CFG.HideDead and esp[char] == o then unhl(char, true) end
 		end) end
@@ -3289,10 +3308,21 @@ local function frame()
 					-- размер надписи зависит от расстояния: ближе — крупнее
 					local k = CFG.DistScale and math.clamp(1.15 - dist / 300, 0.5, 1.15) or 1
 					local sz = math.floor(CFG.NameSize * k + 0.5)
+					local nameColor = pcol(o.plr, "Name") or TC.get(o.plr, "Name") or hsv(col.Name)
 					setp(o.nl, "Text", txt)
 					setp(o.nl, "TextSize", sz)
-					setp(o.nl, "TextColor3", pcol(o.plr, "Name") or TC.get(o.plr, "Name") or hsv(col.Name))
-					setp(o.nb, "Size", O(200, sz + 10))
+					setp(o.nl, "TextColor3", nameColor)
+					setp(o.nlAccent, "BackgroundColor3", nameColor)
+					if o.nlStroke then
+						setp(o.nlStroke, "Color", nameColor)
+						setp(o.nlStroke, "Thickness", CFG.OutlineWidth)
+					end
+					-- Tight, content-aware nameplate width avoids a floating 200px slab for short names.
+					local chars = #txt
+					pcall(function() chars = utf8.len(txt) or chars end)
+					local measured = o.nl.TextBounds.X or 0
+					local width = math.clamp(math.ceil(math.max(measured + 22, chars * sz * 0.58 + 26)), 62, 220)
+					setp(o.nb, "Size", O(width, sz + 10))
 				end
 				local hpOn = pv(o.plr, "HP", CFG.HP)
 				local showHB = hasHp and (hpOn or CFG.Pct) and vis
@@ -3428,12 +3458,23 @@ end
 -- ===== Общие элементы интерфейса (единый стиль: тёмная карточка + тонкая белая обводка) =====
 local function sectionLabel(parent, text, order)
 	local l = new("TextLabel", {
-		Size = U(1, 0, 0, 16), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Text = string.upper(text),
+		Name = "SectionHeading", Size = U(1, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, Text = string.upper(text),
 		TextColor3 = C.Mut, FontFace = GB, TextSize = labelSize(10), TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
 		TextWrapped = true, LayoutOrder = order or 0,
 	}, parent)
 	GLB.labels[l] = 10
-	new("UIPadding", {PaddingLeft = UDim.new(0, 2), PaddingBottom = UDim.new(0, 1)}, l)
+	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingBottom = UDim.new(0, 3)}, l)
+	local marker = new("Frame", {
+		Name = "HeadingAccent", Size = O(3, 10), AnchorPoint = V2(0, 1), Position = U(0, 2, 1, -2),
+		BackgroundColor3 = C.Acc, BorderSizePixel = 0, Active = false,
+	}, l)
+	accent(marker, "BackgroundColor3")
+	rr(marker, 2)
+	local rule = new("Frame", {
+		Name = "HeadingRule", Size = U(1, -16, 0, 1), Position = U(0, 12, 1, -1),
+		BackgroundColor3 = C.Line, BackgroundTransparency = 0.22, BorderSizePixel = 0, Active = false,
+	}, l)
 	return l
 end
 
@@ -3516,6 +3557,7 @@ helpUI.info = {
  ["Friends"] = {"Выбирает, как отображать друзей; в режиме Color используется выбранный цвет друзей.", "Chooses how friends are displayed; Color mode uses the chosen friend color."},
  ["Fill strength"] = {"Настраивает силу заливки подсветки.", "Adjusts highlight fill strength."},
  ["Outline opacity"] = {"Настраивает непрозрачность контура.", "Adjusts outline opacity."},
+ ["Outline width"] = {"Толщина контуров 2D ESP: дальняя рамка, имя, скелет и трассеры. Roblox Highlight не предоставляет настройку ширины собственного контура.", "Controls 2D ESP contour width: far marker, nameplate, skeleton and tracers. Roblox Highlight does not expose native outline thickness."},
  ["Name size"] = {"Изменяет размер имени.", "Changes the name text size."},
  ["Name length"] = {"Ограничивает длину имени.", "Limits the length of names."},
  ["Max distance"] = {"Ограничивает расстояние до цели.", "Limits target distance."},
@@ -4080,35 +4122,61 @@ function KB.getKey(id)
 end
 
 function KB.setKey(id, name)
+	if not KB.BY_ID[id] then return false end
 	if type(UICFG.KbKeys) ~= "table" then UICFG.KbKeys = {} end
 	if type(name) == "string" and name ~= "" then
+		-- A key has one owner. Rebinding it replaces the previous assignment instead of
+		-- unpredictably toggling multiple features from one press.
+		for otherId, bound in pairs(UICFG.KbKeys) do
+			if otherId ~= id and bound == name then UICFG.KbKeys[otherId] = nil end
+		end
 		UICFG.KbKeys[id] = name
 	else
 		UICFG.KbKeys[id] = nil
 	end
+	return true
 end
 
--- Надёжное нажатие на телефоне и ПК: реагирует и на касание (с допуском 24 px), и на Activated, без двойного срабатывания
-function KB.bindTap(btn, connList, fn)
-	local downInput, downPos, lastFire = nil, nil, 0
-	local function fire()
-		local now = os.clock()
-		if now - lastFire < 0.12 then return end
-		lastFire = now
-		GLB.TWEEN.pulse(btn, 0.94, GLB.TWEEN.pop)
-		fn()
-	end
-	table.insert(connList, btn.InputBegan:Connect(function(i)
-		if press(i) then downInput, downPos = i, i.Position end
-	end))
-	table.insert(connList, btn.InputEnded:Connect(function(i)
-		if downInput and (i == downInput or i.UserInputType == UT.MouseButton1) then
-			local okDist = (not downPos) or ((i.Position - downPos).Magnitude < 24)
-			downInput, downPos = nil, nil
-			if okDist then fire() end
+-- Remove duplicate mappings from older saved settings deterministically.
+do
+	local owners = {}
+	for _, item in ipairs(KB.ITEMS) do
+		local name = KB.getKey(item.id)
+		if name ~= "" then
+			if owners[name] then UICFG.KbKeys[item.id] = nil else owners[name] = item.id end
 		end
-	end))
+	end
+end
+
+-- TextButton.Activated is Roblox's unified mouse/touch/gamepad activation event.
+-- Use it once, without a time debounce that could swallow deliberate rapid taps.
+function KB.bindTap(btn, connList, fn)
+	local function fire()
+		if not btn.Parent then return end
+		GLB.TWEEN.pulse(btn, 0.94, GLB.TWEEN.pop)
+		local ok, err = pcall(fn)
+		if not ok then warn("[Enkaisy] Keybind panel action failed: " .. tostring(err)) end
+	end
 	table.insert(connList, btn.Activated:Connect(fire))
+end
+
+function KB.activate(id, source, keyName)
+	local item = KB.BY_ID[id]
+	if not item then return false end
+	local ok, err = pcall(item.toggle)
+	KB.refresh()
+	if not ok then
+		warn("[Enkaisy] Keybind toggle failed for " .. item.label .. ": " .. tostring(err))
+		return false
+	end
+	if UIPlus and UIPlus.paintStatus then pcall(UIPlus.paintStatus) end
+	if source == "keyboard" and item.id ~= "CircleMode" and UIPlus and UIPlus.toast then
+		local okState, enabled = pcall(item.get)
+		local stateText = okState and enabled and "ON" or "OFF"
+		pcall(UIPlus.toast, item.label .. " " .. stateText, "Keybind: " .. tostring(keyName or ""),
+			okState and enabled and "on" or "off")
+	end
+	return true
 end
 
 function KB.clearRows()
@@ -4167,16 +4235,25 @@ function KB.rebuildRows()
 		}, b)
 		round(dot, 4)
 		local lbl = new("TextLabel", {
-			Size = U(0.58, -14, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
+			Size = U(0.38, -14, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
 			Text = item.label, TextColor3 = C.Mut, FontFace = GM, TextSize = 11,
+			TextTruncate = Enum.TextTruncate.AtEnd,
 			TextXAlignment = XL, Active = false, ZIndex = 13,
 		}, b)
 		local st = new("TextLabel", {
-			Size = U(0.42, -8, 1, 0), Position = U(0.58, 0, 0, 0), BackgroundTransparency = 1,
-			Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 10,
+			Size = U(0.56, -50, 1, 0), Position = U(0.44, 0, 0, 0), BackgroundTransparency = 1,
+			Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 9,
 			TextXAlignment = Enum.TextXAlignment.Right, Active = false, ZIndex = 13,
 		}, b)
-		KB.rows[item.id] = {btn = b, dot = dot, lbl = lbl, state = st, stroke = stObj}
+		local keyBadge = new("TextLabel", {
+			Size = U(0, 38, 0, 20), Position = U(1, -8, 0.5, 0), AnchorPoint = V2(1, 0.5),
+			BackgroundColor3 = C.Input, BackgroundTransparency = 0.15, Text = "—",
+			TextColor3 = C.AccTx, FontFace = GB, TextSize = 9, TextTruncate = Enum.TextTruncate.AtEnd,
+			TextXAlignment = Enum.TextXAlignment.Center, Active = false, ZIndex = 13,
+		}, b)
+		rr(keyBadge, 6)
+		stroke(keyBadge, C.Line, 0.35, 1)
+		KB.rows[item.id] = {btn = b, dot = dot, lbl = lbl, state = st, key = keyBadge, stroke = stObj}
 		if KB.editing then
 			KB.bindTap(b, KB.rowConns, function()
 				GLB.TWEEN.pulse(b, 0.95, GLB.TWEEN.pop)
@@ -4184,9 +4261,7 @@ function KB.rebuildRows()
 			end)
 		else
 			KB.bindTap(b, KB.rowConns, function()
-				GLB.TWEEN.pulse(b, 0.95, GLB.TWEEN.pop)
-				item.toggle()
-				if UIPlus and UIPlus.paintStatus then UIPlus.paintStatus() end
+				KB.activate(item.id, "panel")
 			end)
 		end
 	end
@@ -4264,8 +4339,11 @@ function KB.refresh()
 				put(r.btn, {BackgroundColor3 = added and C.Sel or C.Card}, animRow)
 				put(r.dot, {BackgroundColor3 = added and C.Acc or C.Mut}, animRow)
 				put(r.lbl, {TextColor3 = added and C.W or C.Mut}, animRow)
+				setp(r.state, "Size", U(0.56, -10, 1, 0))
+				setp(r.state, "Position", U(0.44, 0, 0, 0))
 				setp(r.state, "Text", added and "✓ Убрать" or "+ Добавить")
 				put(r.state, {TextColor3 = added and C.On or C.Mut}, animRow)
+				setp(r.key, "Visible", false)
 				if r.stroke then put(r.stroke, {Color = added and C.Acc or C.Line}, animRow) end
 			else
 				local onNow = item.get() == true
@@ -4273,12 +4351,17 @@ function KB.refresh()
 				r._prevOn, r._prevEdit = onNow, nil
 				local kname = KB.getKey(item.id)
 				local stateTxt = item.badge and item.badge() or (onNow and "ON" or "OFF")
-				local badge = (kname ~= "" and ("[" .. kname .. "] ") or "") .. stateTxt
 				put(r.btn, {BackgroundColor3 = onNow and C.Sel or C.Card}, animRow)
 				put(r.dot, {BackgroundColor3 = onNow and C.On or C.Mut}, animRow)
 				put(r.lbl, {TextColor3 = onNow and C.W or C.Mut}, animRow)
-				setp(r.state, "Text", badge)
+				setp(r.state, "Size", U(0.56, -50, 1, 0))
+				setp(r.state, "Position", U(0.44, 0, 0, 0))
+				setp(r.state, "Text", stateTxt)
 				put(r.state, {TextColor3 = onNow and C.On or C.Mut}, animRow)
+				setp(r.key, "Text", kname ~= "" and kname or "—")
+				setp(r.key, "TextColor3", kname ~= "" and C.AccTx or C.Mut)
+				setp(r.key, "BackgroundColor3", kname ~= "" and C.Sel or C.Input)
+				setp(r.key, "Visible", true)
 				if r.stroke then put(r.stroke, {Color = onNow and C.On or C.Line}, animRow) end
 			end
 		end
@@ -4447,7 +4530,7 @@ function KB.init(og)
 	end))
 
 	-- Горячие клавиши на клавиатуре (работают для всех 12 функций из каталога)
-	table.insert(KB.conns, UIS.InputBegan:Connect(function(i, gp)
+	table.insert(KB.conns, UIS.InputBegan:Connect(function(i)
 		if i.UserInputType ~= UT.Keyboard or i.KeyCode == Enum.KeyCode.None then return end
 		if KB.listening then
 			local id = KB.listening
@@ -4461,16 +4544,16 @@ function KB.init(og)
 			saveSoon()
 			return
 		end
-		if gp then return end
+		-- Game-processed key events are still valid global shortcuts. Only suppress them
+		-- when the player is typing in a focused text field (e.g. search/chat input).
+		local focused
+		pcall(function() focused = UIS:GetFocusedTextBox() end)
+		if focused then return end
 		local name = i.KeyCode.Name
 		for _, item in ipairs(KB.ITEMS) do
-			local bound = KB.getKey(item.id)
-			if bound ~= "" and bound == name then
-				item.toggle()
-				if item.id ~= "CircleMode" then
-					local onNow = item.get()
-					UIPlus.toast(item.label .. " " .. (onNow and "ON" or "OFF"), "Keybind: " .. name, onNow and "on" or "off")
-				end
+			if KB.getKey(item.id) == name then
+				KB.activate(item.id, "keyboard", name)
+				break
 			end
 		end
 	end))
@@ -8498,6 +8581,7 @@ local function startMain()
 	end
 	slider("Fill strength", "Fill", 0, 1, true)
 	slider("Outline opacity", "Outline", 0, 1, true)
+	slider("Outline width", "OutlineWidth", 0.5, 4, true, function(v) return string.format("%.1f px", v) end)
 	slider("Name size", "NameSize", 10, 30)
 	slider("Name length", "NameLen", 3, 20)
 	slider("ESP max distance", "MaxDist", 50, DIST_MAX, false, function(v) return v >= DIST_MAX and "∞" or v .. "m" end)
