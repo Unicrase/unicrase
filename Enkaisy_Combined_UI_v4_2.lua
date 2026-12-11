@@ -1,11 +1,11 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.6: Fix ESP section layout ordering
+-- v4.9.7: Fix scaled section heading overlap
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.9.6" -- версия сборки: показывается в шапке меню
+GLB.BUILD = "4.9.7" -- версия сборки: показывается в шапке меню
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -3457,25 +3457,30 @@ end
 
 -- ===== Общие элементы интерфейса (единый стиль: тёмная карточка + тонкая белая обводка) =====
 local function sectionLabel(parent, text, order)
-	local l = new("TextLabel", {
+	-- Keep decoration outside the text object: UIPadding on TextLabels can render
+	-- differently in scaled mobile viewports, allowing the accent to cover the first glyph.
+	local wrap = new("Frame", {
 		Name = "SectionHeading", Size = U(1, 0, 0, 18), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, LayoutOrder = order or 0,
+	}, parent)
+	local title = new("TextLabel", {
+		Name = "HeadingText", Size = U(1, -20, 0, 16), Position = O(12, 0), AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1, Text = string.upper(text),
 		TextColor3 = C.Mut, FontFace = GB, TextSize = labelSize(10), TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
-		TextWrapped = true, LayoutOrder = order or 0,
-	}, parent)
-	GLB.labels[l] = 10
-	new("UIPadding", {PaddingLeft = UDim.new(0, 10), PaddingBottom = UDim.new(0, 3)}, l)
+		TextWrapped = true, Active = false,
+	}, wrap)
+	GLB.labels[title] = 10
 	local marker = new("Frame", {
-		Name = "HeadingAccent", Size = O(3, 10), AnchorPoint = V2(0, 1), Position = U(0, 2, 1, -2),
+		Name = "HeadingAccent", Size = O(2, 9), AnchorPoint = V2(0, 1), Position = U(0, 2, 1, -3),
 		BackgroundColor3 = C.Acc, BorderSizePixel = 0, Active = false,
-	}, l)
+	}, wrap)
 	accent(marker, "BackgroundColor3")
-	rr(marker, 2)
-	local rule = new("Frame", {
+	rr(marker, 1)
+	new("Frame", {
 		Name = "HeadingRule", Size = U(1, -16, 0, 1), Position = U(0, 12, 1, -1),
 		BackgroundColor3 = C.Line, BackgroundTransparency = 0.22, BorderSizePixel = 0, Active = false,
-	}, l)
-	return l
+	}, wrap)
+	return wrap
 end
 
 -- Карточки в одну колонку на телефоне и в две в широком окне.

@@ -51,10 +51,11 @@ class SkinTests(unittest.TestCase):
     def test_section_headings_share_accent_and_divider_hierarchy(self):
         headings = between("local function sectionLabel(", "-- Карточки в одну колонку")
         self.assertIn('Name = "SectionHeading"', headings)
+        self.assertIn('Name = "HeadingText"', headings)
         self.assertIn('Name = "HeadingAccent"', headings)
         self.assertIn('Name = "HeadingRule"', headings)
         self.assertIn('accent(marker, "BackgroundColor3")', headings)
-        self.assertIn('PaddingLeft = UDim.new(0, 10)', headings)
+        self.assertIn('Size = U(1, -20, 0, 16), Position = O(12, 0)', headings)
 
     def test_text_fields_share_focus_treatment(self):
         fields = set(re.findall(r'local (\w+) = new\("TextBox",', SOURCE))
