@@ -84,7 +84,7 @@ class TestUIAuditV4741(unittest.TestCase):
         ls = (ROOT / "loadstring.lua").read_text(encoding="utf-8")
         self.assertEqual(SRC, ls)
         build = (ROOT / "build/Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
-        self.assertIn('GLB.BUILD = "4.9.8"', build)
+        self.assertIn('GLB.BUILD = "4.9.9"', build)
         self.assertEqual(build, (ROOT / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8"))
 
 

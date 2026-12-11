@@ -17,7 +17,7 @@ class AimContinuityAndTbStopV4751Test(unittest.TestCase):
         self.src = read_src()
 
     def test_01_build_version_v480(self):
-        self.assertIn('GLB.BUILD = "4.9.8"', self.src)
+        self.assertIn('GLB.BUILD = "4.9.9"', self.src)
 
     def test_02_camera_continuity_engine_exists_and_wired(self):
         for sym in (

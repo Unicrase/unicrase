@@ -15,10 +15,19 @@ def between(start, end):
 
 
 class CustomPalette(unittest.TestCase):
+    def test_silver_is_the_new_neutral_default_and_migrates_stock_saves(self):
+        self.assertIn('Theme = "Silver"', SOURCE)
+        self.assertIn('Accent = {h = 0.60, s = 0.05, v = 0.79}', SOURCE)
+        self.assertIn('Silver = {Win = {9, 9, 10}, Side = {12, 12, 13}, Card = {21, 21, 23}', SOURCE)
+        self.assertIn('On = {191, 195, 201}, Off = {112, 116, 123}', SOURCE)
+        self.assertIn('if stockPalette then', SOURCE)
+        self.assertIn('UICFG.Theme = "Silver"', SOURCE)
+        self.assertIn('UICFG.Accent = {h = DEF.UI.Accent.h', SOURCE)
+
     def test_custom_theme_exists(self):
         order = between("GLB.THEME_ORDER = {", "}")
-        # Ocean и Sand добавились в 4.7.19; после отката к 4.7.18 их нет.
-        base = ["Dark", "Midnight", "Amoled", "Forest", "Crimson"]
+        # Silver — новая тема по умолчанию; прежние варианты остаются доступными.
+        base = ["Silver", "Dark", "Midnight", "Amoled", "Forest", "Crimson"]
         extra = ["Ocean", "Sand"] if "Ocean" in SOURCE else []
         for name in base + extra:
             self.assertIn('"%s"' % name, order, name)

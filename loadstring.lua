@@ -1,11 +1,11 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.8: Add configurable friend fill and outline colors
+-- v4.9.9: Apply silver premium UI theme
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.9.8" -- версия сборки: показывается в шапке меню
+GLB.BUILD = "4.9.9" -- версия сборки: показывается в шапке меню
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -372,10 +372,10 @@ local CFG = {
 local col = {
 	Fill = {h = 0, s = 0.75, v = 0.92},
 	Outline = {h = 0, s = 0, v = 1},
-	FriendOutline = {h = 0, s = 0, v = 1},
+	FriendOutline = {h = 0.60, s = 0.05, v = 0.79}, -- #BFC3C9
 	Name = {h = 0, s = 0, v = 1},
 	NPC = {h = 0.12, s = 0.85, v = 1},
-	Friend = {h = 0.33, s = 0.8, v = 0.95},
+	Friend = {h = 0.595, s = 0.074, v = 0.737}, -- #AEB4BC
 	Mark = {h = 0.55, s = 0.85, v = 1},
 }
 -- ===== v4.1 TEAM COLORS =====
@@ -578,7 +578,7 @@ end
 -- Внешний вид меню (вкладка Appearance). MenuScale/MenuAlpha/BgAlpha — окно; UIScale — плавающие элементы.
 local UICFG = {
 	MenuScale = 1, MenuAlpha = 0, BgAlpha = 0, UIScale = 1, Corner = 8,
-	Theme = "Custom", Accent = {h = 0, s = 0, v = 0.94},
+	Theme = "Silver", Accent = {h = 0.60, s = 0.05, v = 0.79},
 	-- Своя палитра: Theme = "Custom" включает цвета ниже вместо готовой темы.
 	-- Ключи совпадают с GLB.PAL (поверхности меню). Хранится как HEX: цвет читаем глазами,
 	-- а восстановление из файла не зависит от округления HSV.
@@ -613,8 +613,9 @@ local GOOD, MID, BAD
 -- Остальные цвета интерфейса тоже живут в палитре: раньше это были фиксированные константы,
 -- теперь их можно красить в Appearance. Значения по умолчанию совпадают с прежними.
 GLB.EXTRA = {
-	On = {120, 225, 155}, Off = {215, 85, 85}, Danger = {226, 159, 159}, DangerBg = {70, 43, 46},
-	Good = {226, 226, 230}, Mid = {214, 190, 120}, Bad = {222, 100, 100},
+	-- Нейтральные состояния: статус различается яркостью и подписью, без RGB-светофора.
+	On = {191, 195, 201}, Off = {112, 116, 123}, Danger = {185, 187, 191}, DangerBg = {42, 43, 46},
+	Good = {191, 195, 201}, Mid = {153, 157, 164}, Bad = {112, 116, 123},
 }
 GLB.EXTRA_RU = {
 	On = "Включено (ON)", Off = "Выключено (OFF)", Danger = "Текст ошибки", DangerBg = "Фон ошибки",
@@ -622,13 +623,14 @@ GLB.EXTRA_RU = {
 }
 -- Палитры тем (Dark / Midnight / Amoled / Forest / Crimson). Win всегда равен Dark (тёмный текст на акценте).
 local THEMES = {
+	Silver = {Win = {9, 9, 10}, Side = {12, 12, 13}, Card = {21, 21, 23}, Input = {29, 29, 32}, Line = {47, 48, 51}, Sel = {41, 42, 46}, Hi = {58, 60, 64}, Mut = {166, 170, 177}, W = {226, 229, 234}},
 	Dark = {Win = {14, 14, 16}, Side = {12, 12, 14}, Card = {25, 25, 28}, Input = {30, 30, 34}, Line = {33, 33, 37}, Sel = {36, 36, 40}, Hi = {47, 47, 53}, Mut = {158, 158, 167}, W = {240, 240, 243}},
 	Midnight = {Win = {8, 11, 20}, Side = {12, 16, 28}, Card = {18, 24, 40}, Input = {24, 32, 52}, Line = {34, 44, 70}, Sel = {30, 40, 66}, Hi = {48, 62, 96}, Mut = {133, 145, 177}, W = {234, 240, 252}},
 	Amoled = {Win = {0, 0, 0}, Side = {6, 6, 7}, Card = {13, 13, 15}, Input = {21, 21, 24}, Line = {31, 31, 35}, Sel = {27, 27, 31}, Hi = {46, 46, 52}, Mut = {136, 136, 144}, W = {244, 244, 246}},
 	Forest = {Win = {9, 14, 12}, Side = {12, 19, 16}, Card = {18, 28, 23}, Input = {24, 37, 30}, Line = {34, 52, 43}, Sel = {30, 46, 38}, Hi = {48, 72, 60}, Mut = {135, 157, 144}, W = {236, 245, 239}},
 	Crimson = {Win = {14, 9, 10}, Side = {20, 12, 14}, Card = {30, 18, 21}, Input = {40, 24, 28}, Line = {58, 34, 40}, Sel = {52, 30, 36}, Hi = {80, 48, 56}, Mut = {160, 137, 146}, W = {247, 238, 240}},
 }
-GLB.THEME_ORDER = {"Dark", "Midnight", "Amoled", "Forest", "Crimson"}
+GLB.THEME_ORDER = {"Silver", "Dark", "Midnight", "Amoled", "Forest", "Crimson"}
 GLB.PAL = {"Win", "Side", "Card", "Input", "Line", "Sel", "Hi", "Mut", "W"}
 -- Полный список токенов, которые можно покрасить: поверхности меню + служебные цвета
 GLB.PAL_ALL = {}
@@ -653,7 +655,7 @@ local function palColor(hex, fallback)
 	return parseHexColor(tostring(hex or "")) or fallback
 end
 local function defaultPal(k)
-	local t = THEMES.Dark[k] or GLB.EXTRA[k]
+	local t = THEMES.Silver[k] or GLB.EXTRA[k]
 	if t then return Color3.fromRGB(t[1], t[2], t[3]) end
 	return PURE
 end
@@ -814,6 +816,18 @@ if canFile then
 					if type(t[k]) == "number" then col[n][k] = math.clamp(t[k], 0, 1) end
 				end
 			end
+		end
+		-- Only replace the shipped v4.9.8 defaults; preserve colors the user actually customized.
+		local savedColors = type(d.col) == "table" and d.col or {}
+		local oldFriend = savedColors.Friend
+		if type(oldFriend) == "table" and math.abs((tonumber(oldFriend.h) or -1) - 0.33) < 0.001
+			and math.abs((tonumber(oldFriend.s) or -1) - 0.8) < 0.001 and math.abs((tonumber(oldFriend.v) or -1) - 0.95) < 0.001 then
+			col.Friend = {h = 0.595, s = 0.074, v = 0.737}
+		end
+		local oldFriendOutline = savedColors.FriendOutline
+		if type(oldFriendOutline) == "table" and math.abs(tonumber(oldFriendOutline.h) or -1) < 0.001
+			and math.abs(tonumber(oldFriendOutline.s) or -1) < 0.001 and math.abs((tonumber(oldFriendOutline.v) or -1) - 1) < 0.001 then
+			col.FriendOutline = {h = 0.60, s = 0.05, v = 0.79}
 		end
 		for id, t in d.pset or {} do
 			if type(t) == "table" then
@@ -1041,8 +1055,33 @@ UICFG.PanelH = math.clamp(math.floor(UICFG.PanelH), WIN_MIN_H, WIN_MAX_H)
 if not (UICFG.PanelCX >= 0 and UICFG.PanelCX <= 1 and UICFG.PanelCY >= 0 and UICFG.PanelCY <= 1) then
 	UICFG.PanelCX, UICFG.PanelCY = -1, -1
 end
-if UICFG.Theme ~= "Custom" and not THEMES[UICFG.Theme] then UICFG.Theme = "Dark" end
--- Старые сейвы: Pal может быть пустым/битым — подставляем цвета Dark только на чтении (см. palColor)
+if UICFG.Theme ~= "Custom" and not THEMES[UICFG.Theme] then UICFG.Theme = "Silver" end
+-- Миграция штатного оформления до v4.9.9: сейвил Custom с нетронутой палитрой Dark,
+-- поэтому просто смена Theme по умолчанию не меняла уже существовавшее меню.
+do
+	local legacy = {
+		Win = "#0E0E10", Side = "#0C0C0E", Card = "#19191C", Input = "#1E1E22",
+		Line = "#212125", Sel = "#242428", Hi = "#2F2F35", Mut = "#9E9EA7", W = "#F0F0F3",
+	}
+	local stockPalette = UICFG.Theme == "Custom"
+	for k, hex in legacy do
+		local value = UICFG.Pal and UICFG.Pal[k]
+		if type(value) == "string" and string.upper(value) ~= hex then stockPalette = false break end
+	end
+	if stockPalette then
+		UICFG.Theme = "Silver"
+		for _, k in GLB.PAL_ALL do
+			local c = defaultPal(k)
+			UICFG.Pal[k] = "#" .. c:ToHex():upper()
+		end
+	end
+	local accent = UICFG.Accent
+	if type(accent) == "table" and math.abs((tonumber(accent.h) or -1)) < 0.001
+		and math.abs((tonumber(accent.s) or -1)) < 0.001 and math.abs((tonumber(accent.v) or -1) - 0.94) < 0.001 then
+		UICFG.Accent = {h = DEF.UI.Accent.h, s = DEF.UI.Accent.s, v = DEF.UI.Accent.v}
+	end
+end
+-- Старые сейвы: Pal может быть пустым/битым — подставляем цвета Silver только на чтении.
 if type(UICFG.Pal) ~= "table" then UICFG.Pal = {} end
 for _, k in GLB.PAL_ALL do
 	if type(UICFG.Pal[k]) ~= "string" then UICFG.Pal[k] = "#" .. defaultPal(k):ToHex():upper() end

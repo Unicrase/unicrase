@@ -25,7 +25,7 @@ class MobileControlsAfterAutomationRemoval(unittest.TestCase):
         self.assertIn('"FPS / ping"', CODE)  # passive telemetry remains available
 
     def test_build_version_is_present(self):
-        self.assertRegex(TEXT, r'GLB\.BUILD\s*=\s*"4\.9\.8"')
+        self.assertRegex(TEXT, r'GLB\.BUILD\s*=\s*"4\.9\.9"')
 
 
 if __name__ == "__main__":
