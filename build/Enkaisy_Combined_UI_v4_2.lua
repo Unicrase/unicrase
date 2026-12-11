@@ -1,5 +1,5 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.1: remove performance cap controls and harden release integrity
+-- v4.9.1: validate HEX input and harden release integrity
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
@@ -638,11 +638,18 @@ GLB.PAL_RU = {
 	Win = "Окно (фон меню)", Side = "Панель вкладок", Card = "Карточки", Input = "Поля и кнопки",
 	Line = "Разделители", Sel = "Выбранное", Hi = "Наведение", Mut = "Второстепенный текст", W = "Основной текст",
 }
--- Своя палитра: строка "#RRGGBB" -> Color3. Мусор и старые сохранения не ломают меню.
+-- Своя палитра: принимаем только #RRGGBB (решётка необязательна), иначе оставляем fallback.
+-- Проверка до Color3.fromHex предотвращает исключения на повреждённом сейве/вводе пользователя.
+local function parseHexColor(value)
+	if type(value) ~= "string" then return nil end
+	local hex = value:match("^%s*(.-)%s*$")
+	if hex:sub(1, 1) ~= "#" then hex = "#" .. hex end
+	if not hex:match("^#%x%x%x%x%x%x$") then return nil end
+	local ok, colorValue = pcall(Color3.fromHex, hex)
+	return ok and typeof(colorValue) == "Color3" and colorValue or nil
+end
 local function palColor(hex, fallback)
-	local ok, c = pcall(Color3.fromHex, tostring(hex or ""))
-	if ok and typeof(c) == "Color3" then return c end
-	return fallback
+	return parseHexColor(tostring(hex or "")) or fallback
 end
 local function defaultPal(k)
 	local t = THEMES.Dark[k] or GLB.EXTRA[k]
@@ -3882,8 +3889,8 @@ local function makePicker(parent, order, getC, onEdit, extra)
 		function() saveSoon() end)
 	drag(hueBar, function(x) getC(true).h = x; onEdit(); refresh() end, nil, function() saveSoon() end)
 	on(hex.FocusLost, function()
-		local ok, c3 = pcall(Color3.fromHex, hex.Text)
-		if ok then
+		local c3 = parseHexColor(hex.Text)
+		if c3 then
 			local h, s, v = c3:ToHSV()
 			local c = getC(true)
 			if s > 0.001 and v > 0.001 then c.h = h end

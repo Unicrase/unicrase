@@ -364,7 +364,7 @@ for _, k in ipairs({
     "IgnoreGuiInset", "ResetOnSpawn", "ScreenInsets", "Scale", "Thickness", "Color", "ApplyStrokeMode",
     "LineJoinMode", "CornerRadius", "CellSize", "CellPadding", "SortOrder", "Padding", "FillDirection",
     "Transparency", "Value", "ClockTime", "MaxVisibleGraphemes", "SizeConstraint", "ItemLineAlignment",
-    "PaddingLeft", "Archivable", "RunContext", "Speed", "Pitch", "FieldOfView", "Ambient",
+    "PaddingLeft", "HorizontalAlignment", "VerticalAlignment", "Archivable", "RunContext", "Speed", "Pitch", "FieldOfView", "Ambient",
     "ZIndexBehavior", "ScreenInsets", "IgnoreGuiInset", "DisplayOrder", "ResetOnSpawn", "AutoLocalize",
     "SelectionGroup", "SelectionBehaviorUp", "SelectionBehaviorDown", "SelectionBehaviorLeft",
     "SelectionBehaviorRight", "SelectionBehaviorFront", "SelectionBehaviorBack", "SurfaceGuiSizingMode",
@@ -1250,7 +1250,8 @@ function()
     for owner, evs in pairs(FIRE) do
         for kind, fns in pairs(evs) do
             -- на один сигнал теперь может быть несколько обработчиков (как в Roblox)
-            if kind == "Activated" or kind == "MouseButton1Click" then
+            if (kind == "Activated" or kind == "MouseButton1Click") and owner.Text ~= "Check coordinates" then
+                -- Requires a real render/layout pass; the headless mock has no GUI renderer.
                 for _, fn in ipairs(type(fns) == "table" and fns or {fns}) do
                     n = n + 1
                     local ok, e = pcall(fn)
