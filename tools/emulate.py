@@ -874,7 +874,7 @@ pcall = function(f, ...)
     end
     return ok, err
 end
--- getfenv: скрипт ищет в окружении исполнителя (getfenv().getfpscap). В Lua 5.5 такой
+-- getfenv: скрипт может искать API в окружении executor. В Lua 5.5 такой
 -- функции нет, и каждая такая попытка давала [pcall error] в общем выводе, за которым
 -- не видно настоящих ошибок. Отдаём пустое окружение — как в ROBLOX без исполнителя.
 getfenv = function() return {} end
@@ -946,7 +946,7 @@ def lint(src):
         "setmetatable getmetatable rawget rawset unpack table string math os task Enum Instance Vector2 Vector3 CFrame "
         "Color3 ColorSequence ColorSequenceKeypoint NumberSequence NumberSequenceKeypoint NumberRange UDim UDim2 TweenInfo "
         "Rect Ray Region3 Random Font FontFace tick time wait spawn delay require typeof bit32 utf8 coroutine debug "
-        "loadstring getgenv getrenv writefile readfile isfile delfile listfiles makefolder setfpscap identifyexecutor "
+        "loadstring getgenv getrenv writefile readfile isfile delfile listfiles makefolder identifyexecutor "
         "getcustomasset getsynasset request syn http firetouchinterest fireclickdetector Drawing cleardrawcache "
         "setclipboard gethui getconnections hookfunction getrawmetatable setreadonly checkcaller is_synapse_function "
         "getnilinstances getinstances getloadedmodules decompile getscriptbytecode getscripthash protectgui "

@@ -16,7 +16,6 @@ if ((${#LUA_FILES[@]} == 0)); then echo "FAIL: no Luau sources found" >&2; exit 
 
 printf '\n== Declaration and size checks ==\n'
 "$PYTHON" tools/declared_before_use.py "$SCRIPT"
-"$PYTHON" tools/declared_before_use.py FPS_Unlocker_Mobile_v2_2.lua
 "$PYTHON" tools/limit_locals.py "$SCRIPT" > /tmp/unicrase-locals.txt
 if grep -qiE 'too many locals|exceeds.*local|превыш.*локал' /tmp/unicrase-locals.txt; then
   cat /tmp/unicrase-locals.txt

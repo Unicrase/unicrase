@@ -19,10 +19,10 @@ class MobileControlsAfterAutomationRemoval(unittest.TestCase):
         self.assertIn("Activated", CODE)
         self.assertIn("UIS.TouchEnabled", CODE)
 
-    def test_fps_cap_choices_are_bounded_and_do_not_advertise_unlimited_values(self):
-        self.assertIn("local FPS_STEPS = {30, 45, 60}", CODE)
-        self.assertNotIn("FpsCap = 360", CODE)
-        self.assertNotIn("9999", CODE)
+    def test_no_fps_unlocker_or_cap_setter_remains(self):
+        for marker in ("FpsUnlock", "FpsCap", "setfpscap", "getfpscap", "FPSUtility"):
+            self.assertNotIn(marker.lower(), CODE.lower())
+        self.assertIn('"FPS / ping"', CODE)  # passive telemetry remains available
 
     def test_build_version_is_present(self):
         self.assertRegex(TEXT, r'GLB\.BUILD\s*=\s*"4\.9\.1"')

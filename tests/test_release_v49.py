@@ -7,7 +7,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "Enkaisy_Combined_UI_v4_2.lua"
 RELEASE = ROOT / "Enkaisy_v4.9.1.lua"
-FPS = ROOT / "FPS_Unlocker_Mobile_v2_2.lua"
 
 
 class ReleaseV491(unittest.TestCase):
@@ -30,16 +29,6 @@ class ReleaseV491(unittest.TestCase):
         source = MAIN.read_text(encoding="utf-8")
         for token in ("EnkaisyAuth", "OnServerInvoke", "AUTH_HASH", "EnkaisyAccessKey", "authRemote", "showAuthorization"):
             self.assertNotIn(token, source)
-
-    def test_fps_utility_payload_has_sha256_and_size_pin_before_compile(self):
-        source = MAIN.read_text(encoding="utf-8")
-        digest = hashlib.sha256(FPS.read_bytes()).hexdigest()
-        self.assertIn(f'local FPS_UTILITY_SHA256 = "{digest}"', source)
-        self.assertIn(f"local FPS_UTILITY_LENGTH = {FPS.stat().st_size}", source)
-        verify = source.index("fingerprint ~= FPS_UTILITY_SHA256")
-        compile_at = source.index("local okCompile, chunk = pcall(compiler, source)")
-        self.assertLess(verify, compile_at)
-        self.assertNotIn("3939597989", source)
 
     def test_bootstrap_executes_only_sha256_pinned_release(self):
         loader = (ROOT / "loader.lua").read_text(encoding="utf-8")

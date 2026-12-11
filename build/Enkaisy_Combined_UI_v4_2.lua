@@ -1,6 +1,5 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.1: remove legacy automation, harden release integrity, and use a bounded documented FPS cap
--- FPS cap controls use executor setters only, offer bounded targets, and distinguish requested from verified caps.
+-- v4.9.1: remove performance cap controls and harden release integrity
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
@@ -365,7 +364,7 @@ local CFG = {
 	TeamExclusions = {}, -- [Team.Name] = {Aim=true, WH=true}
 	AllModels = true, CustomPlayers = true,
 	TeamColors = true, DistScale = true, Anim = true, ShowStats = true,
-	FpsUnlock = false, FpsCap = 60, EspHz = 60,
+	EspHz = 60,
 	-- v4.1 Team Colors: включатели сторон, "всё цветом Team", трассы / скелет, имена пресетов
 	TcFriend = false, TcEnemy = false, TcNPC = false, TcAll = false, Tracers = false, Skeleton = false,
 	TcFP = "Blue", TcEP = "Red", TcPair = "Blue / Red",
@@ -679,41 +678,6 @@ end
 -- Idle — покой, Hover — наведение/нажатие, Active — выбранное, Soft — информационные плашки
 local OUT = {Idle = 0.95, Hover = 0.84, Active = 0.74, Soft = 0.96, Window = 0.89, Focus = 0.5}
 -- статусы FPS / пинга: белый = хорошо, приглушённые жёлтый и красный = хуже
-
--- ===== FPS unlocker =====
--- Use only executor FPS-cap setters; do not write undocumented FFlags or claim control over game/display limits.
--- Targets are bounded to common display rates. If the setter is unavailable, or no getter can verify
--- the applied cap, the UI reports that limitation instead of claiming an unlock succeeded.
-local FPS_STEPS = {30, 45, 60}
-local fpsSetter, fpsGetter, fpsSetterName
-do
-	local names = {"executesetfpscap", "setfpscap", "set_fps_cap", "setfpcap"}
-	for _, n in names do
-		local okF, fn = pcall(function() return getfenv()[n] end)
-		if not fpsSetter and okF and type(fn) == "function" then
-			fpsSetter, fpsSetterName = fn, n
-		end
-	end
-	for _, n in {"getfpscap", "get_fps_cap"} do
-		local okG, fn = pcall(function() return getfenv()[n] end)
-		if not fpsGetter and okG and type(fn) == "function" then fpsGetter = fn end
-	end
-end
-local canFps = fpsSetter ~= nil
-local function applyFps()
-	local target = CFG.FpsUnlock and CFG.FpsCap or 60
-	local accepted = false
-	if canFps then accepted = pcall(fpsSetter, target) end
-	GLB.FpsApplied = accepted and target or nil
-	GLB.FpsMethod = not CFG.FpsUnlock and "off" or accepted and (fpsSetterName or "setfpscap") or "none"
-	local actualCap
-	if fpsGetter then
-		local okG, got = pcall(fpsGetter)
-		if okG and type(got) == "number" and got > 0 then actualCap = got end
-	end
-	GLB.FpsCapNow = actualCap
-	GLB.FpsCapVerified = actualCap ~= nil and math.abs(actualCap - target) < 1
-end
 local fast = TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local slow = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local esp, pconn, conns = {}, {}, {}
@@ -975,7 +939,6 @@ CFG.NameSize = math.clamp(CFG.NameSize, 10, 30)
 CFG.NameLen = math.clamp(CFG.NameLen, 3, 20)
 CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
-if not table.find(FPS_STEPS, CFG.FpsCap) then CFG.FpsCap = 60 end
 if not table.find({60, 30, 20, 10}, CFG.EspHz) then CFG.EspHz = 60 end
 -- HoldToAim оставлен только как внутренний флаг для ПК-окружений: на сенсоре он всегда выключен,
 -- а в меню его нет — иначе это была бы настройка, которая ничего не делает.
@@ -3360,16 +3323,7 @@ local function frame()
 	if statsCard and CFG.ShowStats and now - lastStat > 0.5 then
 		lastStat = now
 		local fr, pg = math.floor(fps + 0.5), math.floor(getPing() + 0.5)
-		-- в подписи видно, работает ли снятие лимита: «FPS / лимит»
-		local capTxt = ""
-		if CFG.FpsUnlock then
-			if GLB.FpsMethod == "none" then
-				capTxt = " (нет доступа)" -- подходящий FPS-cap setter unavailable
-			else
-				capTxt = " / цель " .. tostring(GLB.FpsApplied) .. (GLB.FpsCapVerified and "" or " (не подтверждён)")
-			end
-		end
-		statsFps.Text = fr .. " FPS" .. capTxt
+		statsFps.Text = fr .. " FPS"
 		statsPing.Text = pg .. " ms"
 		statsFps.TextColor3 = fr >= 50 and GOOD or fr >= 30 and MID or BAD
 		statsPing.TextColor3 = pg <= 100 and GOOD or pg <= 200 and MID or BAD
@@ -3561,7 +3515,6 @@ helpUI.info = {
  ["Limit count"] = {"Ограничивает количество целей.", "Limits the number of targets."},
  ["Show Tracers"] = {"Показывает линии к целям.", "Shows lines to targets."},
  ["Show Skeleton"] = {"Показывает скелет целей.", "Shows target skeletons."},
- ["FPS cap"] = {"Ограничивает частоту кадров, если доступно.", "Limits the frame rate when supported."},
  ["ESP update rate"] = {"Изменяет частоту обновления ESP.", "Changes the ESP update rate."},
  ["Image fit"] = {"Выбирает способ размещения фоновой картинки.", "Chooses how the background image fits."},
  ["Multipoint"] = {"Ищет видимую точку на краях хитбокса.", "Searches for a visible point around the hitbox edges."},
@@ -3655,7 +3608,6 @@ helpUI.info = {
  ["Size by dist"] = {"Меняет размер меток в зависимости от расстояния.", "Changes label size with distance."},
  ["Animations"] = {"Включает анимации интерфейса.", "Enables interface animations."},
  ["FPS / ping"] = {"Показывает частоту кадров и задержку в боковой панели.", "Shows frame rate and ping in the sidebar."},
- ["FPS cap"] = {"Применяет выбранный ограничитель через доступный executor-сеттер (30–60 FPS). Без сеттера настройка не применяется; если API чтения лимита нет, результат помечается как неподтверждённый. Фактическая частота также зависит от устройства, игры и частоты экрана.", "Applies the selected cap through an available executor setter (30–60 FPS). Without a setter, no change is applied; without a getter, the result is marked unverified. Actual frame rate also depends on the device, game, and display refresh rate."},
  ["Menu Scale (zoom)"] = {"Масштабирует главное окно с учётом размера экрана.", "Scales the main window while fitting it to the screen."},
  ["Text size (labels)"] = {"Размер подписей настроек и заголовков разделов: крупнее — легче читать на телефоне.", "Size of setting labels and section titles: bigger is easier to read on a phone."},
  ["Row spacing (list density)"] = {"Плотность списков: Compact — больше настроек на экране, Normal — как обычно, Airy — просторнее и удобнее для пальца.", "List density: Compact fits more settings on screen, Airy is roomier and easier to tap."},
@@ -8017,14 +7969,6 @@ local function startMain()
 	local _, openStroke = logo(44, openBtn)
 	hoverable(openBtn, openStroke, {base = OUT.Window})
 	UIPlus.enhanceOpenBtn(openBtn)
-	GLB.FPSLaunchBtn = new("TextButton", {
-		Name = "FPSUtilityLauncher", Size = O(54, 40), AnchorPoint = V2(1, 0),
-		Position = U(1, -70, 0, 82), BackgroundColor3 = C.Acc, Text = "FPS", TextColor3 = C.AccTx,
-		FontFace = GB, TextSize = 12, AutoButtonColor = false, Visible = false, ZIndex = 10,
-	}, gui)
-	rr(GLB.FPSLaunchBtn, 12)
-	hoverable(GLB.FPSLaunchBtn, outline(GLB.FPSLaunchBtn))
-	GLB.floatScales[new("UIScale", {Scale = UICFG.UIScale}, GLB.FPSLaunchBtn)] = true
 
 	-- окно (CanvasGroup: Menu Transparency = GroupTransparency, плавное появление)
 	local panel = new("CanvasGroup", {
@@ -8248,7 +8192,6 @@ local function startMain()
 	local function setOpen(s)
 		isOpen = s
 		GLB.menuOpen = s and true or false
-		if GLB.FPSLaunchBtn then GLB.FPSLaunchBtn.Visible = not s end
 		chrome.openGen = (chrome.openGen or 0) + 1
 		local myGen = chrome.openGen
 		if not s then saveNow() end -- сворачивание окна = сохранить сразу, не дожидаясь кадра ESP
@@ -8293,128 +8236,6 @@ local function startMain()
 		applySize()
 		clampGui(openBtn)
 	end)
-
-	local function fpsUtilitySha256(message)
-		if type(bit32) ~= "table" then return nil end
-		local band, bxor, bnot = bit32.band, bit32.bxor, bit32.bnot
-		local rshift, rrotate = bit32.rshift, bit32.rrotate
-		local K = {
-			0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
-			0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
-			0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
-			0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
-			0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
-			0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
-			0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
-			0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
-		}
-		local H = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19}
-		local bitLength = #message * 8
-		local data = message .. string.char(0x80)
-		local pad = (56 - (#data % 64)) % 64
-		data = data .. string.rep("\0", pad)
-		local high, low = math.floor(bitLength / 4294967296), bitLength % 4294967296
-		local function word(n)
-			return string.char(math.floor(n / 16777216) % 256, math.floor(n / 65536) % 256, math.floor(n / 256) % 256, n % 256)
-		end
-		data = data .. word(high) .. word(low)
-		for offset = 1, #data, 64 do
-			local W = {}
-			for i = 0, 15 do
-				local a,b,c,d = data:byte(offset + i*4, offset + i*4 + 3)
-				W[i] = a*16777216 + b*65536 + c*256 + d
-			end
-			for i = 16, 63 do
-				local x,y = W[i-15], W[i-2]
-				local s0 = bxor(rrotate(x,7), rrotate(x,18), rshift(x,3))
-				local s1 = bxor(rrotate(y,17), rrotate(y,19), rshift(y,10))
-				W[i] = (W[i-16] + s0 + W[i-7] + s1) % 4294967296
-			end
-			local a,b,c,d,e,f,g,h = table.unpack(H)
-			for i = 0, 63 do
-				local S1 = bxor(rrotate(e,6), rrotate(e,11), rrotate(e,25))
-				local ch = bxor(band(e,f), band(bnot(e),g))
-				local t1 = (h + S1 + ch + K[i+1] + W[i]) % 4294967296
-				local S0 = bxor(rrotate(a,2), rrotate(a,13), rrotate(a,22))
-				local maj = bxor(band(a,b), band(a,c), band(b,c))
-				local t2 = (S0 + maj) % 4294967296
-				h,g,f,e,d,c,b,a = g,f,e,(d+t1)%4294967296,c,b,a,(t1+t2)%4294967296
-			end
-			local v = {a,b,c,d,e,f,g,h}
-			for i = 1, 8 do H[i] = (H[i] + v[i]) % 4294967296 end
-		end
-		local out = {}
-		for i = 1, 8 do out[i] = string.format("%08x", H[i]) end
-		return table.concat(out)
-	end
-
-	-- Полный мобильный FPS Utility из отдельного модуля: всё его меню можно скрыть,
-	-- а включённые FPS/графика/сеть продолжают работать и сохраняются самим модулем.
-	-- The payload may be fetched from the active release branch; SHA-256 and length are pinned below.
-	GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/28748f86-unicrase/FPS_Unlocker_Mobile_v2_2.lua"
-	local FPS_UTILITY_SHA256 = "1433f480aea7838c874f5e4478fa61ad3a86e16ab70a6508468a42ffd7f79a93"
-	local FPS_UTILITY_LENGTH = 146456
-	function GLB.openFPSUtility()
-		local currentMenuController = _G.UnicraseFPS_SetMenuOpen
-		if type(currentMenuController) == "function" then
-			local okVisible, isAlive = pcall(currentMenuController, true)
-			if okVisible and isAlive then
-				setOpen(false)
-				return true
-			end
-		end
-		if CFG.FpsUnlock then
-			CFG.FpsUnlock = false
-			applyFps()
-			saveSoon()
-		end
-		local okSource, source = pcall(function() return game:HttpGet(GLB.FPSUtilityURL) end)
-		if not okSource or type(source) ~= "string" or #source ~= FPS_UTILITY_LENGTH then
-			okSource, source = pcall(function() return HttpService:GetAsync(GLB.FPSUtilityURL) end)
-		end
-		if not okSource or type(source) ~= "string" or #source ~= FPS_UTILITY_LENGTH then
-			UIPlus.toast("FPS Utility", "Загрузка недоступна или версия не совпадает с закреплённой", "info")
-			return false
-		end
-		local okHash, fingerprint = pcall(fpsUtilitySha256, source)
-		if not okHash or fingerprint ~= FPS_UTILITY_SHA256 then
-			UIPlus.toast("FPS Utility", "Проверка целостности FPS Utility не пройдена", "info")
-			return false
-		end
-		local compiler
-		pcall(function() compiler = loadstring end)
-		if type(compiler) ~= "function" then
-			pcall(function() compiler = getfenv().loadstring end)
-		end
-		if type(compiler) ~= "function" then
-			UIPlus.toast("FPS Utility", "В этом окружении недоступен loadstring", "info")
-			return false
-		end
-		local okCompile, chunk = pcall(compiler, source)
-		if not okCompile or type(chunk) ~= "function" then
-			UIPlus.toast("FPS Utility", "Не удалось скомпилировать FPS Utility", "info")
-			return false
-		end
-		local previousFpsTheme = _G.UnicraseFPS_MainTheme
-		_G.UnicraseFPS_MainTheme = {
-			Win = C.Win, Side = C.Side, Card = C.Card, Input = C.Input, Line = C.Line, Sel = C.Sel,
-			Hi = C.Hi, Mut = C.Mut, W = C.W, On = C.On, Mid = C.Mid, Acc = C.Acc, AccTx = C.AccTx,
-			Danger = C.Danger, DangerBg = C.DangerBg, Outline = C.Line,
-			Bg = C.Win, CardAlt = C.Sel, Stroke = C.Line, Accent = C.Acc, AccentDim = C.Hi,
-			Green = C.On, Yellow = C.Mid, Red = C.Danger, Text = C.W, Sub = C.Mut,
-			PillBg = C.Side, Off = C.Hi, DarkText = C.AccTx,
-		}
-		local okRun, runErr = pcall(chunk)
-		_G.UnicraseFPS_MainTheme = previousFpsTheme
-		if not okRun then
-			UIPlus.toast("FPS Utility", "Ошибка запуска FPS Utility: " .. tostring(runErr):sub(1, 90), "info")
-			return false
-		end
-		local startedMenuController = _G.UnicraseFPS_SetMenuOpen
-		if type(startedMenuController) == "function" then pcall(startedMenuController, true) end
-		setOpen(false)
-		return true
-	end
 
 	-- Плоский список папок, как у референса: плитка со знаком слева и одна выделенная строка.
 	-- Поиск и телеметрия закреплены снизу; на коротком экране прокручиваются только папки.
@@ -9071,11 +8892,6 @@ local function startMain()
 		{"FPS / ping", "ShowStats", function() statsCard.Visible = CFG.ShowStats end},
 	}
 	makeChips(chipGrid(pv2, 1), perfChips)
-	on(button(pv2, "Открыть полное FPS-меню", {
-		Size = U(1, 0, 0, 42), LayoutOrder = 2,
-	}, {primary = true}).Activated, function()
-		GLB.openFPSUtility()
-	end)
 	-- частота обновления ESP (подписи, HP-бары, ранги): чем ниже, тем меньше нагрузка на слабых телефонах
 	local HZ_STEPS = {60, 30, 20, 10}
 	local _, paintHz = cycleCard(pv2, "ESP update rate", 3, function() return CFG.EspHz .. " Hz" end, function()
@@ -9296,22 +9112,6 @@ local function startMain()
 			fmt, step)
 		table.insert(repaints, paint)
 	end
-	sectionLabel(pa, "FPS CAP SETTINGS", nextA())
-	on(button(pa, "Открыть меню FPS cap utility", {
-		Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
-	}, {primary = true}).Activated, function()
-		GLB.openFPSUtility()
-	end)
-	on(button(pa, "Скрыть всё меню FPS", {
-		Size = U(1, 0, 0, 40), LayoutOrder = nextA(),
-	}).Activated, function()
-		local hideMenu = _G.UnicraseFPS_SetMenuOpen
-		if type(hideMenu) == "function" and hideMenu(false) then
-			UIPlus.toast("FPS cap utility", "Весь интерфейс скрыт; включённые функции продолжают работать", "on")
-		else
-			UIPlus.toast("FPS cap utility", "FPS Utility ещё не запущен", "info")
-		end
-	end)
 	sectionLabel(pa, "WINDOW", nextA())
 	aSlider("Menu Scale (zoom)", "MenuScale", 0.7, 1.2, 0.05, function(v) return string.format("%.2fx", v) end)
 	aSlider("Menu Transparency", "MenuAlpha", 0, 0.6, 0.05, pct)
@@ -9562,7 +9362,7 @@ local function startMain()
 		if not dialog then return end
 		dialog.confirm("Сбросить все настройки?",
 			"Абсолютно все функции будут выключены: ESP, Aim, Target Lock, Multipoint, Hitbox и Hitbox ESP, "
-				.. "Dynamic FOV, Target Animation, HUD, трассы, скелет, Team Colors, FPS cap — всё станет OFF. "
+				.. "Dynamic FOV, Target Animation, HUD, трассы, скелет, Team Colors — всё станет OFF. "
 				.. "Цвета, тема, акцент, фон-картинка, размер окна и метки игроков вернутся к заводским. Отменить это нельзя.",
 			"Да, сбросить всё", true, fullReset)
 	end)
@@ -9808,8 +9608,6 @@ local function startMain()
 
 	-- ===== События =====
 	movable(openBtn, openBtn, function() show("Visual"); setOpen(true) end, function() clampGui(openBtn) end)
-	movable(GLB.FPSLaunchBtn, GLB.FPSLaunchBtn, function() GLB.openFPSUtility() end,
-		function() clampGui(GLB.FPSLaunchBtn) end)
 	movable(titleBar, panel, nil, commitPanel, function() return not chrome.maximized end)
 	on(chrome.min.Activated, function() setOpen(false); saveNow() end)
 	on(LP:GetPropertyChangedSignal("Team"), function()
@@ -9877,15 +9675,6 @@ stop = function()
 	statusFn = nil
 	GLB.aimRefresh = nil
 	GLB.hud = nil
-	-- Выгружаем интегрированный FPS Utility целиком: его Stop восстановит сохранённую локальную графику и прежний FPS-лимит.
-	local utilityStopped = false
-	if type(_G.UnicraseFPS_Stop) == "function" then
-		utilityStopped = pcall(_G.UnicraseFPS_Stop, true)
-	end
-	-- Если отдельный модуль не запускался, сохраняем прежний безопасный откат FPS-функции Enkaisy.
-	if not utilityStopped then
-		if canFps then pcall(fpsSetter, 60) end
-	end
 	for _, c in conns do pcall(function() c:Disconnect() end) end
 	table.clear(conns)
 	for _, c in npcConn do pcall(function() c:Disconnect() end) end

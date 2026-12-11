@@ -9,7 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "Enkaisy_Combined_UI_v4_2.lua"
-FPS = ROOT / "FPS_Unlocker_Mobile_v2_2.lua"
 LOADER = ROOT / "loader.lua"
 
 
@@ -29,22 +28,15 @@ def sync(version: str, note: str, branch: str) -> None:
     source = SOURCE.read_text(encoding="utf-8")
     source = replace_one(source, r"^-- v\d+\.\d+\.\d+:.*$", f"-- v{version}: {note}", "source header")
     source = replace_one(source, r'GLB\.BUILD = "\d+\.\d+\.\d+"', f'GLB.BUILD = "{version}"', "GLB.BUILD")
-    fps_bytes = FPS.read_bytes()
-    source = replace_one(source, r'local FPS_UTILITY_SHA256 = "(?:[0-9a-fA-F]{64}|PENDING)"',
-                         f'local FPS_UTILITY_SHA256 = "{hashlib.sha256(fps_bytes).hexdigest()}"',
-                         "FPS utility SHA-256")
-    source = replace_one(source, r"local FPS_UTILITY_LENGTH = \d+",
-                         f"local FPS_UTILITY_LENGTH = {len(fps_bytes)}", "FPS utility length")
-    source = replace_one(source, r'GLB\.FPSUtilityURL = "https://raw\.githubusercontent\.com/Unicrase/unicrase/[^\"]+/FPS_Unlocker_Mobile_v2_2\.lua"',
-                         f'GLB.FPSUtilityURL = "https://raw.githubusercontent.com/Unicrase/unicrase/{branch}/FPS_Unlocker_Mobile_v2_2.lua"',
-                         "FPS utility URL")
     source_bytes = source.encode("utf-8")
     SOURCE.write_bytes(source_bytes)
 
     release_path = ROOT / f"Enkaisy_v{version}.lua"
     release_path.write_bytes(source_bytes)
     (ROOT / "loadstring.lua").write_bytes(source_bytes)
-    (ROOT / "build" / "Enkaisy_Combined_UI_v4_2.lua").write_bytes(source_bytes)
+    build_path = ROOT / "build" / "Enkaisy_Combined_UI_v4_2.lua"
+    build_path.parent.mkdir(parents=True, exist_ok=True)
+    build_path.write_bytes(source_bytes)
 
     loader = LOADER.read_text(encoding="utf-8")
     digest = hashlib.sha256(source_bytes).hexdigest()
@@ -61,7 +53,6 @@ def sync(version: str, note: str, branch: str) -> None:
     LOADER.write_text(loader, encoding="utf-8")
 
     print(f"Synced v{version}: payload={len(source_bytes)} bytes sha256={digest}")
-    print(f"FPS utility: {len(fps_bytes)} bytes sha256={hashlib.sha256(fps_bytes).hexdigest()}")
 
 
 if __name__ == "__main__":
