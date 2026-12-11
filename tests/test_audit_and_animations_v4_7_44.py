@@ -10,7 +10,7 @@ TEXT = MAIN.read_text(encoding="utf-8")
 
 class AuditAndAnimationsV4744(unittest.TestCase):
     def test_build_version_and_loadstring_sync(self):
-        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.9\.5"')
+        self.assertRegex(TEXT, r'GLB\.BUILD = "4\.9\.6"')
         self.assertEqual(MAIN.read_bytes(), LOADSTRING.read_bytes())
 
     def test_tween_engine_cancels_conflicts_and_respects_anim_flag(self):

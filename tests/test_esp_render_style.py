@@ -51,6 +51,15 @@ class EspRenderStyle(unittest.TestCase):
         self.assertIn('setp(o.nlStroke, "Thickness", CFG.OutlineWidth)', labels)
         self.assertIn("does not expose", TEXT)
 
+    def test_main_esp_layout_orders_follow_all_sliders(self):
+        main = between('sectionLabel(pm, "РАЗМЕР И ПРОЗРАЧНОСТЬ"', "-- ===== Страница Color =====")
+        self.assertIn('sectionLabel(pm, "ФИЛЬТРЫ", sOrd + 1)', main)
+        self.assertIn('toggleCard(pm, "Far marker", sOrd + 2', main)
+        self.assertIn('chipGrid(pm, sOrd + 3)', main)
+        self.assertIn('cycleCard(pm, "Friends", sOrd + 4', main)
+        self.assertIn('LayoutOrder = sOrd + 5', main)
+        self.assertIn('buildFriendColor(pm, sOrd + 6', main)
+
     def test_default_fill_is_less_opaque_without_forcing_overrides(self):
         config = between("local CFG = {", "local col = {")
         self.assertIn("Fill = 0.32, Outline = 0.92", config)

@@ -1,11 +1,11 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.5: Adjustable ESP overlay outline width
+-- v4.9.6: Fix ESP section layout ordering
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.9.5" -- версия сборки: показывается в шапке меню
+GLB.BUILD = "4.9.6" -- версия сборки: показывается в шапке меню
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -8590,25 +8590,25 @@ local function startMain()
 	slider("Marker from", "MarkerFrom", 30, 600, false, function(v) return v .. "m" end)
 
 	-- фильтры целей: рядом с размерами, потому что тоже влияют только на подсветку
-	sectionLabel(pm, "ФИЛЬТРЫ", 13)
-	local _, paintMarker = toggleCard(pm, "Far marker", 14, function() return CFG.Marker end, function(v) CFG.Marker = v end,
+	sectionLabel(pm, "ФИЛЬТРЫ", sOrd + 1)
+	local _, paintMarker = toggleCard(pm, "Far marker", sOrd + 2, function() return CFG.Marker end, function(v) CFG.Marker = v end,
 		"Рамка вокруг далёкой цели: подсветка вдали почти не видна, маркер виден всегда")
 	table.insert(repaints, function() paintMarker(false) end)
-	makeChips(chipGrid(pm, 15), {
+	makeChips(chipGrid(pm, sOrd + 3), {
 		{"Distance", "Dist"}, {"HP color", "HPColor", refreshHL}, {"Limit nearest", "Limit"}, {"Hide native", "HideNative"},
 	})
-	local _, paintFriend = cycleCard(pm, "Friends", 15, function() return CFG.FriendMode end, function()
+	local _, paintFriend = cycleCard(pm, "Friends", sOrd + 4, function() return CFG.FriendMode end, function()
 		local order = {"Off", "Color", "Hide"}
 		CFG.FriendMode = order[(table.find(order, CFG.FriendMode) or 1) % 3 + 1]
 		updAll()
 	end, function() return CFG.FriendMode ~= "Off" end)
 	table.insert(repaints, paintFriend)
 	new("TextLabel", {
-		Size = U(1, 0, 0, 28), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 16,
+		Size = U(1, 0, 0, 28), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = sOrd + 5,
 		Text = "Friends: Off — как обычные цели, Color — цвет друзей (выбирается ниже), Hide — не показывать.",
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
 	}, pm)
-	buildFriendColor(pm, 17, repaints)
+	buildFriendColor(pm, sOrd + 6, repaints)
 
 	-- ===== Страница Color =====
 	local refreshPicker

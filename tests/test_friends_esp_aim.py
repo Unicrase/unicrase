@@ -48,7 +48,7 @@ class FriendsEspAndAim(unittest.TestCase):
         self.assertIn("saveSoon()", helper)
         # Called right inside ESP page under Friends and synced from Color page
         esp_block = TEXT.split('cycleCard(pm, "Friends"', 1)[1].split("-- ===== Страница Color =====", 1)[0]
-        self.assertIn("buildFriendColor(pm, 17, repaints)", esp_block)
+        self.assertIn("buildFriendColor(pm, sOrd + 6, repaints)", esp_block)
         color_block = TEXT.split("-- ===== Страница Color =====", 1)[1].split("-- ===== v4.1: TEAM COLORS", 1)[0]
         self.assertIn("GLB.refreshFriendColor", color_block)
         self.assertIn("GLB.refreshPalette = refreshPicker", color_block)
