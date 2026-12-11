@@ -6,16 +6,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "Enkaisy_Combined_UI_v4_2.lua"
-RELEASE = ROOT / "Enkaisy_v4.9.7.lua"
+RELEASE = ROOT / "Enkaisy_v4.9.8.lua"
 
 
-class ReleaseV497(unittest.TestCase):
+class ReleaseV498(unittest.TestCase):
     def test_release_file_matches_current_source_and_version(self):
         source = MAIN.read_text(encoding="utf-8")
         release = RELEASE.read_text(encoding="utf-8")
         self.assertEqual(release, source)
-        self.assertIn('GLB.BUILD = "4.9.7"', release)
-        self.assertIn("-- v4.9.7:", release.splitlines()[1])
+        self.assertIn('GLB.BUILD = "4.9.8"', release)
+        self.assertIn("-- v4.9.8:", release.splitlines()[1])
 
     def test_generated_build_and_loadstring_are_synced_without_auth_overlay(self):
         source = MAIN.read_bytes()

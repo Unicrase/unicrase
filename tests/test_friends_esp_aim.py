@@ -40,9 +40,15 @@ class FriendsEspAndAim(unittest.TestCase):
     def test_esp_friend_color_picker_helper_and_sync(self):
         self.assertIn("function buildFriendColor(page, order, list)", TEXT)
         helper = TEXT.split("function buildFriendColor(page, order, list)", 1)[1].split("local function startMain()", 1)[0]
-        self.assertIn('sectionLabel(page, "FRIEND COLOR", order)', helper)
+        self.assertIn('sectionLabel(page, "FRIEND COLORS", order)', helper)
         self.assertIn("Skin.swatch(", helper)
-        self.assertIn("function() return col.Friend end", helper)
+        self.assertIn('colorTab(elementRow, "Fill"', helper)
+        self.assertIn('colorTab(elementRow, "Outline"', helper)
+        self.assertIn("function() return col[colorKey] end", helper)
+        self.assertIn('colorKey = "FriendOutline"', helper)
+        self.assertIn("FriendOutline = {h = 0, s = 0, v = 1}", TEXT)
+        self.assertIn("or friendLine or TC.get(o.plr, \"Box\")", TEXT)
+        self.assertIn('{"FriendOutline", "F. Outline"}', TEXT)
         self.assertIn("GLB.refreshFriendColor = refresh", helper)
         self.assertIn("GLB.refreshPalette", helper)
         self.assertIn("saveSoon()", helper)

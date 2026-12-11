@@ -8,7 +8,7 @@ SRC = (ROOT / "Enkaisy_Combined_UI_v4_2.lua").read_text(encoding="utf-8")
 
 class TestUIPolishV4739(unittest.TestCase):
     def test_build_version_and_uiplus_declared(self):
-        self.assertRegex(SRC, r'GLB\.BUILD = "4\.9\.7"')
+        self.assertRegex(SRC, r'GLB\.BUILD = "4\.9\.8"')
         self.assertIn("UIPlus = {", SRC)
         self.assertIn("function UIPlus.toast(", SRC)
         self.assertIn("function UIPlus.enhanceSearch(", SRC)

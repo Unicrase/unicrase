@@ -1,11 +1,11 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.7: Fix scaled section heading overlap
+-- v4.9.8: Add configurable friend fill and outline colors
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
 local RS = game:GetService("RunService")
 local GLB = {} -- общие константы и ссылки: вынесены в таблицу, иначе лимит Lua на локали
-GLB.BUILD = "4.9.7" -- версия сборки: показывается в шапке меню
+GLB.BUILD = "4.9.8" -- версия сборки: показывается в шапке меню
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local REMOTE_NAME = "EnkaisyAimFire"
 local CLIENT_NAME = "EnkaisyAimClient"
@@ -372,6 +372,7 @@ local CFG = {
 local col = {
 	Fill = {h = 0, s = 0.75, v = 0.92},
 	Outline = {h = 0, s = 0, v = 1},
+	FriendOutline = {h = 0, s = 0, v = 1},
 	Name = {h = 0, s = 0, v = 1},
 	NPC = {h = 0.12, s = 0.85, v = 1},
 	Friend = {h = 0.33, s = 0.8, v = 0.95},
@@ -2965,7 +2966,8 @@ local function paintEntryColor(o)
 		end
 	end
 	o.fill = fc
-	o.line = pcol(o.plr, "Outline") or TC.get(o.plr, "Box") or hsv(col.Outline)
+	local friendLine = o.plr and CFG.FriendMode == "Color" and friendCache[o.plr.UserId] and hsv(col.FriendOutline)
+	o.line = pcol(o.plr, "Outline") or friendLine or TC.get(o.plr, "Box") or hsv(col.Outline)
 	paintHL(o)
 end
 
@@ -3559,7 +3561,14 @@ helpUI.info = {
  ["Marker from"] = {"Дистанция, с которой появляется маркер далёкой цели (в метрах). Ближе цель подсвечивается обычным Highlight.", "Distance at which the far marker appears (in meters). Closer targets use the regular Highlight."},
  ["Limit nearest"] = {"Ограничивает отображение ближайшими целями.", "Limits display to the nearest targets."},
  ["Hide native"] = {"Скрывает стандартные метки Roblox.", "Hides Roblox's native labels."},
- ["Friends"] = {"Выбирает, как отображать друзей; в режиме Color используется выбранный цвет друзей.", "Chooses how friends are displayed; Color mode uses the chosen friend color."},
+ ["Friends"] = {"Выбирает, как отображать друзей; в режиме Color используются отдельные цвета заливки и контура из FRIEND COLORS.", "Chooses how friends are displayed; Color mode uses separate fill and outline colors from FRIEND COLORS."},
+ ["Fill"] = {"Выбирает канал заливки в палитре цветов.", "Selects the fill channel in the color palette."},
+ ["Outline"] = {"Выбирает канал контура в палитре цветов.", "Selects the outline channel in the color palette."},
+ ["Name"] = {"Выбирает цвет имён целей.", "Selects the target name color."},
+ ["NPC"] = {"Выбирает цвет NPC.", "Selects the NPC color."},
+ ["Friend"] = {"Выбирает цвет заливки друзей, когда Friends установлен в Color.", "Selects the friend fill color when Friends is set to Color."},
+ ["Friend edge"] = {"Выбирает общий цвет контура друзей в режиме Friends: Color; персональный цвет игрока имеет приоритет.", "Selects the shared friend outline color in Friends: Color mode; a player's custom color takes priority."},
+ ["FRIEND COLORS"] = {"Отдельно настрой заливку и контур друзей. Цвета применяются, когда Friends установлен в Color; прозрачность заливки и контура остаётся на общих ползунках.", "Set friend fill and outline independently. These colors apply when Friends is set to Color; fill and outline opacity remain controlled by the shared sliders."},
  ["Fill strength"] = {"Настраивает силу заливки подсветки.", "Adjusts highlight fill strength."},
  ["Outline opacity"] = {"Настраивает непрозрачность контура.", "Adjusts outline opacity."},
  ["Outline width"] = {"Толщина контуров 2D ESP: дальняя рамка, имя, скелет и трассеры. Roblox Highlight не предоставляет настройку ширины собственного контура.", "Controls 2D ESP contour width: far marker, nameplate, skeleton and tracers. Roblox Highlight does not expose native outline thickness."},
@@ -7562,32 +7571,55 @@ function buildHudSettings(page, nextOrder, slider, pct, repaint, list)
 	table.insert(list, refresh)
 end
 
--- Выбор цвета друзей прямо в папке ESP → Friends (синхронизирован с Color → PALETTE → Friend).
+-- Полные настройки цвета друзей: отдельные Fill и Outline; пресеты применяются к выбранному каналу.
 -- Вынесено из startMain, чтобы не тратить локали в главной функции.
 function buildFriendColor(page, order, list)
-	sectionLabel(page, "FRIEND COLOR", order)
+	sectionLabel(page, "FRIEND COLORS", order)
 	local presets = {
 		{0.33, 0.8, 0.95}, {0.52, 0.8, 1}, {0.6, 0.8, 1},
 		{0.14, 0.85, 1}, {0.78, 0.7, 1}, {0.92, 0.75, 1},
 	}
-	local srow = row(page, 40, 8, order + 1)
-	local refresh
+	local colorKey = "Friend"
+	local fillTab, outlineTab, refresh
+	local elementRow = row(page, 30, 6, order + 1)
+	local function paintTabs()
+		if fillTab then
+			fillTab.dot.BackgroundColor3 = hsv(col.Friend)
+			outlineTab.dot.BackgroundColor3 = hsv(col.FriendOutline)
+			colorTabSel(fillTab, colorKey == "Friend")
+			colorTabSel(outlineTab, colorKey == "FriendOutline")
+		end
+	end
+	fillTab = colorTab(elementRow, "Fill", U(0.5, -3, 1, 0), 1, function()
+		colorKey = "Friend"
+		if refresh then refresh() end
+		paintTabs()
+	end)
+	outlineTab = colorTab(elementRow, "Outline", U(0.5, -3, 1, 0), 2, function()
+		colorKey = "FriendOutline"
+		if refresh then refresh() end
+		paintTabs()
+	end)
+	local srow = row(page, 40, 8, order + 2)
 	local function applyCol()
 		refreshHL()
+		paintTabs()
 		if GLB.refreshPalette then GLB.refreshPalette() end
 	end
 	for i, p in presets do
 		local b = Skin.swatch(srow, i, #presets, Color3.fromHSV(p[1], p[2], p[3]))
 		on(b.Activated, function()
-			col.Friend.h, col.Friend.s, col.Friend.v = p[1], p[2], p[3]
+			local selected = col[colorKey]
+			selected.h, selected.s, selected.v = p[1], p[2], p[3]
 			applyCol()
 			if refresh then refresh() end
 			saveSoon()
 		end)
 	end
-	local _, pkRefresh = makePicker(page, order + 2, function() return col.Friend end, applyCol, nil)
+	local _, pkRefresh = makePicker(page, order + 3, function() return col[colorKey] end, applyCol, paintTabs)
 	refresh = pkRefresh
 	refresh()
+	paintTabs()
 	GLB.refreshFriendColor = refresh
 	table.insert(list, refresh)
 end
@@ -8619,6 +8651,7 @@ local function startMain()
 	local refreshPicker
 	sectionLabel(pages.Color, "PALETTE", 0)
 	local ctabRow = row(pages.Color, 30, 5, 1)
+	local ctabRow2 = row(pages.Color, 30, 5, 2)
 	local ctab = {}
 	local function tabsPaint()
 		for n, t in ctab do
@@ -8626,11 +8659,17 @@ local function startMain()
 			colorTabSel(t, n == cur)
 		end
 	end
-	for i, n in {"Fill", "Outline", "Name", "NPC", "Friend"} do
-		ctab[n] = colorTab(ctabRow, n, U(1 / 5, -4, 1, 0), i, function() cur = n; refreshPicker() end)
+	local paletteTabs = {{"Fill", "Fill"}, {"Outline", "Outline"}, {"Name", "Name"},
+		{"NPC", "NPC"}, {"Friend", "Friend"}, {"FriendOutline", "F. Outline"}}
+	for i, entry in paletteTabs do
+		local n, label = entry[1], entry[2]
+		local parentRow = i <= 3 and ctabRow or ctabRow2
+		local tabOrder = (i - 1) % 3 + 1
+		ctab[n] = colorTab(parentRow, label, U(1 / 3, -10 / 3, 1, 0), tabOrder,
+			function() cur = n; refreshPicker() end)
 	end
 	local _card
-	_card, refreshPicker = makePicker(pages.Color, 2, function() return col[cur] end, function()
+	_card, refreshPicker = makePicker(pages.Color, 3, function() return col[cur] end, function()
 		refreshHL()
 		if GLB.refreshFriendColor then GLB.refreshFriendColor() end
 	end, tabsPaint)
