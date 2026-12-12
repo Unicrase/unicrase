@@ -417,9 +417,19 @@ local HttpService = game:GetService("HttpService")
 local Stats = game:GetService("Stats")
 local LP = Players.LocalPlayer
 local U, S, O, V2 = UDim2.new, UDim2.fromScale, UDim2.fromOffset, Vector2.new
--- Встроенное семейство с кириллицей; используем настоящие начертания, а не обводку букв.
-local GR = Font.fromEnum(Enum.Font.Roboto)
-local GB, GM, XL = Font.new(GR.Family, Enum.FontWeight.Bold), Font.new(GR.Family, Enum.FontWeight.Medium), Enum.TextXAlignment.Left
+-- Гарнитура по референсу (Inter / Manrope) с откатом на встроенный гротеск с кириллицей:
+-- Inter / Manrope есть не во всех окружениях, поэтому сначала пробуем их, затем Roboto —
+-- он гарантированно покрывает русские подписи. Используем настоящие начертания, а не обводку букв.
+local function uiFamily(name)
+	local ok, f = pcall(function() return Font.fromEnum(Enum.Font[name]) end)
+	if ok and f then return f end
+end
+local GR = uiFamily("Inter") or uiFamily("Manrope") or Font.fromEnum(Enum.Font.Roboto)
+local GB, GM = Font.new(GR.Family, Enum.FontWeight.Bold), Font.new(GR.Family, Enum.FontWeight.Medium)
+-- Полужирные заголовки карточек; если семейство не имеет SemiBold — берём Bold.
+local okSemi, semi = pcall(Font.new, GR.Family, Enum.FontWeight.SemiBold)
+local GS = okSemi and semi or GM
+local XL = Enum.TextXAlignment.Left
 
 local MODES = {"Players", "NPC", "Both"}
 local DIST_MAX = 2000
@@ -602,7 +612,7 @@ end
 -- Внешний вид меню (вкладка Appearance). MenuScale/MenuAlpha/BgAlpha — окно; UIScale — плавающие элементы.
 local UICFG = {
 	MenuScale = 1, MenuAlpha = 0, BgAlpha = 0, UIScale = 1, Corner = 8,
-	Theme = "Dark", Accent = {h = 0, s = 0, v = 0.94},
+	Theme = "Dark", Accent = {h = 0.6, s = 0.05, v = 0.788}, -- металлическое серебро #BFC3C9 вместо белого
 	-- окно: размер (логические px до UIScale), центр в долях экрана (-1 = по умолчанию: справа по центру), вкладка
 	PanelW = 672, PanelH = 448, PanelCX = -1, PanelCY = -1, Tab = "Main",
 	BgImage = "", BgImgAlpha = 0.25, BgImgFit = "Crop", CardAlpha = 0.5, -- фон окна: ссылка / ID картинки, прозрачность, режим
@@ -611,15 +621,18 @@ local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
 
 -- Общая геометрия панели, окна ключа и оверлеев (логические px, до UIScale).
 -- Цвета поверхностей задаются только в THEMES; цвета мира / палитр игроков независимы.
-local Skin = {Header = 54, Rail = 0.125, RailBase = 88, Tab = 30, Gap = 6, Inset = 14, Row = 56, Radius = 11}
+-- RailBase — базовая ширина сайдбара (узкая колонка, как на референсе): 0.125*W + 64.
+local Skin = {Header = 54, Rail = 0.125, RailBase = 64, Tab = 30, Gap = 6, Inset = 14, Row = 56, Radius = 11}
 local C = {
 	On = Color3.fromRGB(120, 225, 155), Off = Color3.fromRGB(215, 85, 85),
 	Danger = Color3.fromRGB(226, 159, 159), DangerBg = Color3.fromRGB(70, 43, 46), B = Color3.new(),
 }
 local PURE = Color3.new(1, 1, 1)
--- Палитры тем (Dark / Midnight / Amoled / Forest / Crimson). Win всегда равен Dark (тёмный текст на акценте).
+-- Палитры тем (Dark / Midnight / Amoled / Forest / Crimson).
+-- Dark — серебряная палитра по референсу: фон #080808, сайдбар #101010, карточки #191919,
+-- поля #151515, дорожки #222222, выделение #303030, линии #414141, текст-сталь #9299A2, платина #E0E2E6.
 local THEMES = {
-	Dark = {Win = {14, 14, 16}, Side = {12, 12, 14}, Card = {25, 25, 28}, Input = {30, 30, 34}, Line = {33, 33, 37}, Sel = {36, 36, 40}, Hi = {47, 47, 53}, Mut = {158, 158, 167}, W = {240, 240, 243}},
+	Dark = {Win = {8, 8, 8}, Side = {16, 16, 16}, Card = {25, 25, 25}, Input = {21, 21, 21}, Line = {65, 65, 65}, Sel = {48, 48, 48}, Hi = {34, 34, 34}, Mut = {146, 153, 162}, W = {224, 226, 230}},
 	Midnight = {Win = {8, 11, 20}, Side = {12, 16, 28}, Card = {18, 24, 40}, Input = {24, 32, 52}, Line = {34, 44, 70}, Sel = {30, 40, 66}, Hi = {48, 62, 96}, Mut = {133, 145, 177}, W = {234, 240, 252}},
 	Amoled = {Win = {0, 0, 0}, Side = {6, 6, 7}, Card = {13, 13, 15}, Input = {21, 21, 24}, Line = {31, 31, 35}, Sel = {27, 27, 31}, Hi = {46, 46, 52}, Mut = {136, 136, 144}, W = {244, 244, 246}},
 	Forest = {Win = {9, 14, 12}, Side = {12, 19, 16}, Card = {18, 28, 23}, Input = {24, 37, 30}, Line = {34, 52, 43}, Sel = {30, 46, 38}, Hi = {48, 72, 60}, Mut = {135, 157, 144}, W = {236, 245, 239}},
@@ -640,12 +653,14 @@ local function applyAccent()
 	-- Контраст не только у бегунка, но и у текста основной кнопки на любом пользовательском акценте.
 	local function linear(c) return c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
 	local lum = 0.2126 * linear(C.Acc.R) + 0.7152 * linear(C.Acc.G) + 0.0722 * linear(C.Acc.B)
-	C.AccTx = (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) and C.B or PURE
+	-- Тёмный текст на светлом акценте — графит окна, а не чистый чёрный
+	C.AccTx = (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) and C.Win or PURE
 	C.AccHover, C.AccDown = C.Acc:Lerp(C.AccTx, 0.05), C.Acc:Lerp(C.AccTx, 0.1)
 end
--- Прозрачность тонкой белой обводки (0 = яркая, 1 = нет):
+-- Прозрачность тонкой белой обводки (0 = яркая, 1 = нет). Под серебряную палитру:
+-- Idle даёт ровно #303030 на карточке, Hover — #414141, Active/Focus — стальной акцент.
 -- Idle — покой, Hover — наведение/нажатие, Active — выбранное, Soft — информационные плашки
-local OUT = {Idle = 0.95, Hover = 0.84, Active = 0.74, Soft = 0.96, Window = 0.89, Focus = 0.5}
+local OUT = {Idle = 0.9, Hover = 0.82, Active = 0.35, Soft = 0.94, Window = 0.83, Focus = 0.45}
 -- Окно ключа: затемнение и размытие игры под окном.
 local KEY_DIM = 0.50
 local KEY_BLUR = 10
@@ -947,7 +962,8 @@ local function button(parent, text, props, opt)
 	opt = opt or {}
 	props.Text, props.FontFace, props.AutoButtonColor = text, GM, false
 	props.TextSize = props.TextSize or 13
-	props.TextColor3 = props.TextColor3 or (opt.danger and C.Danger or C.W)
+	-- Кнопки по референсу: приглушённо-серебряный текст (сталь), первичные — на акценте.
+	props.TextColor3 = props.TextColor3 or (opt.danger and C.Danger or C.Mut)
 	props.BackgroundColor3 = props.BackgroundColor3 or C.Input
 	local b = new("TextButton", props, parent)
 	rr(b, 8)
@@ -977,19 +993,20 @@ local function getPing()
 	return LP:GetNetworkPing() * 2000
 end
 
--- Переключатель ON / OFF (под палец): ON = дорожка акцентного цвета, бегунок справа; OFF = тёмная дорожка, бегунок слева
+-- Переключатель по референсу: 36×20, плавный переход 160 мс. OFF — графитовая дорожка
+-- (#222222) со стальным стержнем, ON — металлически-серебряная (#BFC3C9) с тёмным стержнем.
 local function makeSwitch(parent)
-	local track = new("Frame", {Name = "Switch", Size = O(40, 22), BackgroundColor3 = C.Hi, Active = false}, parent)
-	round(track, 11)
+	local track = new("Frame", {Name = "Switch", Size = O(36, 20), BackgroundColor3 = C.Hi, Active = false}, parent)
+	round(track, 10)
 	local knob = new("Frame", {
-		Name = "Thumb", Size = O(16, 16), AnchorPoint = V2(0, 0.5), Position = U(0, 3, 0.5, 0),
+		Name = "Thumb", Size = O(14, 14), AnchorPoint = V2(0, 0.5), Position = U(0, 3, 0.5, 0),
 		BackgroundColor3 = C.Mut, Active = false,
 	}, track)
-	round(knob, 8)
+	round(knob, 7)
 	local function paint(enabled, anim)
 		put(track, {BackgroundColor3 = enabled and C.Acc or C.Hi}, anim)
 		put(knob, {BackgroundColor3 = enabled and C.AccTx or C.Mut,
-			Position = enabled and U(1, -19, 0.5, 0) or U(0, 3, 0.5, 0)}, anim)
+			Position = enabled and U(1, -17, 0.5, 0) or U(0, 3, 0.5, 0)}, anim)
 	end
 	return track, paint
 end
@@ -1448,8 +1465,9 @@ function Skin.badge(bar, text, x, w, withDot)
 	local chip = new("Frame", {Size = O(w, 21), AnchorPoint = V2(0, 0.5), Position = U(0, x, 0.5, 0),
 		BackgroundColor3 = withDot and C.Sel or C.Card, Active = false}, bar)
 	rr(chip, 5, 7)
+	-- Информационные плашки шапки: приглушённо-серебряный текст (по референсу).
 	new("TextLabel", {Size = U(1, withDot and -11 or 0, 1, 0), Position = O(withDot and 11 or 0, 0),
-		BackgroundTransparency = 1, Text = text, FontFace = GM, TextSize = 11, TextColor3 = C.W}, chip)
+		BackgroundTransparency = 1, Text = text, FontFace = GM, TextSize = 11, TextColor3 = C.Mut}, chip)
 	if withDot then
 		local dot = new("Frame", {Size = O(5, 5), AnchorPoint = V2(0, 0.5), Position = U(0, 8, 0.5, 0), BackgroundColor3 = C.Mut}, chip)
 		round(dot, 3)
@@ -2216,8 +2234,9 @@ function Skin.setting(parent, order, interactive)
 end
 
 function Skin.copy(card, title, desc, reserve)
+	-- Полужирный (semi-bold) заголовок карточки — по референсу.
 	local label = new("TextLabel", {Name = "Title", Size = U(1, -reserve - 28, 0, 20), Position = O(Skin.Inset, 8),
-		BackgroundTransparency = 1, Text = title, TextColor3 = C.W, FontFace = GM, TextSize = 14, TextXAlignment = XL,
+		BackgroundTransparency = 1, Text = title, TextColor3 = C.W, FontFace = GS, TextSize = 14, TextXAlignment = XL,
 		TextTruncate = Enum.TextTruncate.AtEnd, Active = false}, card)
 	local caption = new("TextLabel", {Name = "Caption", Size = U(1, -reserve, 0, 16), Position = O(Skin.Inset, 29),
 		BackgroundTransparency = 1, Text = desc or (helpUI.info[title] and helpUI.info[title][1]) or "",
@@ -2246,6 +2265,7 @@ local function cycleCard(parent, text, order, getv, nextv, isOn)
 	}, b)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)}, pill)
 	rr(pill, 6)
+	outline(pill, OUT.Soft) -- тонкая серебряная обводка значения, как у дропдауна на референсе
 	local function fitLabel()
 		if b.AbsoluteSize.X <= 0 then return end
 		-- Ширина значения в долях карточки остаётся верной при любом UIScale.
@@ -2278,24 +2298,27 @@ local function sliderCard(parent, title, order, min, max, getv, setv, fmt, step)
 	local f, h = Skin.setting(parent, order, false)
 	local label = new("TextLabel", {
 		Size = U(1, -112, 0, 20), Position = O(Skin.Inset, 7), BackgroundTransparency = 1, Text = title, TextColor3 = C.W,
-		FontFace = GM, TextSize = 14, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
+		FontFace = GS, TextSize = 14, TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false,
 	}, f)
+	-- Числовое значение справа, платиновый цвет — по референсу.
 	local val = new("TextLabel", {
 		Name = "Value", Size = O(54, 20), AnchorPoint = V2(1, 0), Position = U(1, -Skin.Inset, 0, 7), BackgroundTransparency = 1, Text = "",
-		TextColor3 = C.Mut, FontFace = GM, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
+		TextColor3 = C.W, FontFace = GM, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Right, Active = false,
 	}, f)
 	helpUI.add(f, title, nil, label)
 	local hit = new("Frame", {Name = "SliderHit", Size = U(1, -2 * Skin.Inset, 0, 32), Position = O(Skin.Inset, 24), BackgroundTransparency = 1, Active = true}, f)
+	-- Тонкая дорожка 4 px: неактивная часть — тёмный графит, заливка — металлическое серебро (акцент).
 	local track = new("Frame", {
-		Name = "Track", Size = U(1, 0, 0, 5), AnchorPoint = V2(0, 0.5), Position = U(0, 0, 0.5, 0), BackgroundColor3 = C.Hi, Active = false,
+		Name = "Track", Size = U(1, 0, 0, 4), AnchorPoint = V2(0, 0.5), Position = U(0, 0, 0.5, 0), BackgroundColor3 = C.Hi, Active = false,
 	}, hit)
-	round(track, 3)
+	round(track, 2)
 	local bar = new("Frame", {Name = "ValueFill", Size = U(0, 0, 1, 0), Active = false}, track)
 	accent(bar, "BackgroundColor3")
-	round(bar, 3)
-	local knob = new("Frame", {Name = "Thumb", Size = O(13, 13), AnchorPoint = V2(0.5, 0.5), ZIndex = 3, Active = false}, track)
-	accent(knob, "BackgroundColor3")
-	round(knob, 7)
+	round(bar, 2)
+	-- Платиновый стержень (#E0E2E6) — по референсу; акцент меняет только заливку.
+	local knob = new("Frame", {Name = "Thumb", Size = O(12, 12), AnchorPoint = V2(0.5, 0.5), ZIndex = 3, Active = false,
+		BackgroundColor3 = C.W}, track)
+	round(knob, 6)
 	local function paint()
 		local v = getv()
 		local x = math.clamp((v - min) / (max - min), 0, 1)
@@ -4950,7 +4973,7 @@ local function startMain()
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 	}, side)
 	local search = new("TextBox", {
-		Name = "Search", Size = U(1, -20, 0, 28), Position = U(0, 10, 1, -77), BackgroundColor3 = C.Card,
+		Name = "Search", Size = U(1, -20, 0, 28), Position = U(0, 10, 1, -77), BackgroundColor3 = C.Input,
 		Text = "", PlaceholderText = "Поиск", TextColor3 = C.W, PlaceholderColor3 = C.Mut,
 		FontFace = GM, TextSize = 12, TextXAlignment = XL, ClearTextOnFocus = false,
 	}, side)
@@ -4970,11 +4993,12 @@ local function startMain()
 		t.selected = sel
 		t.headIcon.Visible = sel
 		t.h.locked, t.h.over, t.h.pressed = sel, false, false
+		-- Активный пункт: графитовая подложка, тонкая серебряная обводка, платиновая
+		-- иконка и серебряный текст; плитка за иконкой плоская (прозрачная).
 		put(t.button, {BackgroundTransparency = sel and 0 or 1}, anim)
-		put(t.st, {Transparency = sel and OUT.Idle or 1}, anim)
-		put(t.label, {TextColor3 = sel and C.W or C.Mut}, anim)
-		put(t.tile, {BackgroundColor3 = sel and C.Acc or C.Card}, anim)
-		t.paintIcon(sel and C.AccTx or C.Mut, anim)
+		put(t.st, {Transparency = sel and OUT.Active or 1}, anim)
+		put(t.label, {TextColor3 = sel and C.Acc or C.Mut}, anim)
+		t.paintIcon(sel and C.W or C.Mut, anim)
 	end
 	local function show(n)
 		if not ptabs[n] then n = "Main" end
@@ -5008,7 +5032,7 @@ local function startMain()
 		}, tabsHolder)
 		rr(tb, 8)
 		local st = outline(tb, 1)
-		local tile = new("Frame", {Size = O(24, 24), Position = U(0, 7, 0.5, 0), AnchorPoint = V2(0, 0.5), BackgroundColor3 = C.Card}, tb)
+		local tile = new("Frame", {Size = O(24, 24), Position = U(0, 7, 0.5, 0), AnchorPoint = V2(0, 0.5), BackgroundTransparency = 1}, tb)
 		rr(tile, 6, 8)
 		local _, icPaint = icon(n, tile, 15)
 		local headIcon = icon(n, panel, 18, C.W)
@@ -5419,7 +5443,7 @@ local function startMain()
 
 	-- --- список игроков ---
 	local rowsUI = {}
-	local RING = Color3.fromRGB(90, 90, 100)
+	local RING = Color3.fromRGB(101, 107, 115) -- тёмная сталь #656B73 из палитры
 	local function paintRow(p)
 		local r = rowsUI[p]
 		if not r then return end
@@ -5974,7 +5998,7 @@ local function keyScreen(done)
 		Text = "Ключ активации", TextColor3 = C.W, FontFace = GM, TextSize = 14, TextXAlignment = XL}, form)
 	local sub = new("TextLabel", {Size = U(1, -28, 0, 16), Position = O(14, 26), BackgroundTransparency = 1,
 		Text = "Введите ключ, чтобы открыть меню Enkaisy.", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, TextXAlignment = XL}, form)
-	local box = new("TextBox", {Name = "AccessKey", Size = U(1, -24, 0, 42), Position = O(12, 46), BackgroundColor3 = C.Side,
+	local box = new("TextBox", {Name = "AccessKey", Size = U(1, -24, 0, 42), Position = O(12, 46), BackgroundColor3 = C.Input,
 		Text = "", PlaceholderText = "Ваш ключ", TextColor3 = C.W, PlaceholderColor3 = C.Mut,
 		FontFace = GM, TextSize = 15, TextXAlignment = XL, ClearTextOnFocus = false}, form)
 	new("UIPadding", {PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12)}, box)

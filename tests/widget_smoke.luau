@@ -3,7 +3,7 @@ local C = {W = "text", Mut = "muted", Hi = "rail", Acc = "accent", AccTx = "inve
 local function U(...) return {...} end
 local O, V2 = U, U
 local Enum = {TextTruncate = {AtEnd = 1}, TextXAlignment = {Right = 1}}
-local GM, XL = "medium", "left"
+local GM, GS, XL = "medium", "semibold", "left"
 local function new(kind, props, parent)
 	props.Parent, props.kind, props.children, props.Activated = parent, kind, {}, {}
 	if parent then parent.children[props.Name or kind] = props end
