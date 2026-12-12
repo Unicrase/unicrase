@@ -15,6 +15,8 @@ class RiftwareUIOnly(unittest.TestCase):
         ):
             self.assertIn(token, SOURCE)
         self.assertIn('ZIndexBehavior = Enum.ZIndexBehavior.Sibling', SOURCE)
+        self.assertIn('local widthBudget = viewport.X * 0.62', SOURCE)
+        self.assertIn('local heightBudget = viewport.Y * 0.64', SOURCE)
         self.assertIn('UserInputType.Touch', SOURCE)
 
     def test_reference_navigation_order_and_gun_page_copy(self):

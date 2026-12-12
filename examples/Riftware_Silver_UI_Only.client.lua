@@ -128,8 +128,12 @@ local function updateScale()
 	local camera = workspace.CurrentCamera
 	if not camera then return end
 	local viewport = camera.ViewportSize
-	local factor = math.min(1, viewport.X / 980, viewport.Y / 520)
-	scaleFactor = math.clamp(factor, 0.52, 1)
+	-- Keep the panel compact instead of letting the 940×470 design canvas fill a small
+	-- logical viewport (common with Roblox's mobile / high-DPI scaling).
+	local widthBudget = viewport.X * 0.62
+	local heightBudget = viewport.Y * 0.64
+	local factor = math.min(widthBudget / 940, heightBudget / 470, 1)
+	scaleFactor = math.clamp(factor, 0.28, 1)
 	if not windowAnimating then scale.Scale = scaleFactor end
 end
 updateScale()
