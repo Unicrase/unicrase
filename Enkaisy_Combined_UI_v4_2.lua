@@ -15,7 +15,7 @@
 -- Triggerbot/Multipoint: папка Trigger; Checks и модели целей: папка Targets; Hitbox и части тела: папка Hitbox.
 -- Атрибуты Tool: BulletSpeed, BulletGravity. Атрибуты модели: Invulnerable, Flashed, InSmoke; тег SmokeCloud.
 --
--- ПАПКИ (порядок = порядок настройки): ESP → Targets → Aim → Trigger → FOV → Hitbox → Color → Players → Performance → Appearance.
+-- ПАПКИ (порядок = порядок настройки): ESP → Targets → Aim → Trigger → FOV → Hitbox → Color → Players → Servers → Performance → Appearance.
 -- Правило раскладки: одна папка = одна задача, похожие настройки стоят рядом (Smoothness + Sticky, Triggerbot + delay/tolerance,
 -- Hitbox + размеры и Hitbox ESP, Dynamic FOV + размер круга). Пояснения — серым текстом прямо под разделом.
 
@@ -31,6 +31,9 @@
 --       ESP update rate теперь реально ограничивает частоту (в т.ч. 60 Гц на 120-Гц экране).
 -- v4.4: ESP гибкость: Visible only (видимость из камеры), Box style, Through walls, Name position, Name backdrop,
 --       HP bar side, HP value, Weapon, Text max distance, Tracer origin / Tracer to edge, Line width, Rainbow speed.
+-- v4.5: Серверы (новая папка): список публичных серверов от 1 до 16 игроков, фильтр min/max, сортировка Ping / Fewest / Most,
+--       «Найти лучший сервер» (минимальный пинг внутри фильтра) и переход по тапу; список запрашивает сервер игры
+--       (нужен Allow HTTP Requests в Game Settings → Security), телепорт делает сервер через TeleportService.
 -- v4.2: Aim: исправлен Sticky (раньше не работал — цель обнулялась перед выбором), сглаживание упреждения (меньше дрожи), мёртвая зона и лимит скорости поворота камеры.
 -- v4.0: Dynamic FOV (вкладка FOV): радиус круга и выбора цели зависит от дистанции (Linear / Smooth, мин/макс, дистанции, плавность, текущий радиус).
 --       Target Animation (вкладка FOV): индикатор цели - появление, переключение, захват, потеря; стили Ring / Square / Dot, скорость, Preview.
@@ -138,6 +141,61 @@ if RS:IsServer() then
     remote:SetAttribute("HitboxMaxBody", HITBOX_ALLOWED and HITBOX_MAX_BODY or 0) -- клиент ограничивает ползунки хитбоксов
     remote:SetAttribute("HitboxMaxHead", HITBOX_ALLOWED and HITBOX_MAX_HEAD or 0)
     remote.Parent = ReplicatedStorage
+
+    -- ===== v4.5 СЕРВЕРЫ: список серверов и телепорт =====
+    -- Клиент не делает HTTP-запросы: список получает сервер и отдаёт через RemoteFunction.
+    -- Нужен включённый Allow HTTP Requests (Game Settings → Security), иначе клиент покажет ошибку.
+    local HS = game:GetService("HttpService")
+    local Tele = game:GetService("TeleportService")
+    local srvRemote = Instance.new("RemoteFunction")
+    srvRemote.Name = "EnkaisyServers"
+    srvRemote.Parent = ReplicatedStorage
+    local lastList, lastJoin = setmetatable({}, {__mode = "k"}), setmetatable({}, {__mode = "k"})
+    local function cooled(tbl, plr, sec)
+        local now = os.clock()
+        if tbl[plr] and now - tbl[plr] < sec then return true end
+        tbl[plr] = now
+        return false
+    end
+    local JOBID_RE = "^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x%x$"
+    srvRemote.OnServerInvoke = function(plr, action, arg)
+        if action == "list" then
+            if cooled(lastList, plr, 1.5) then return {ok = false, err = "busy"} end
+            local ok, body = pcall(function()
+                return HS:GetAsync(("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100&excludeFullGames=false"):format(game.PlaceId))
+            end)
+            if not ok then
+                local msg = tostring(body)
+                if msg:find("Http requests are not enabled", 1, true) then return {ok = false, err = "http"} end
+                return {ok = false, err = "api", detail = msg:sub(1, 120)}
+            end
+            local ok2, decoded = pcall(function() return HS:JSONDecode(body) end)
+            if not ok2 or type(decoded) ~= "table" or type(decoded.data) ~= "table" then
+                return {ok = false, err = "http"}
+            end
+            local out = {}
+            for _, s in ipairs(decoded.data) do
+                if type(s) == "table" and type(s.id) == "string" and #out < 100 then
+                    out[#out + 1] = {
+                        id = s.id,
+                        playing = tonumber(s.playing) or 0,
+                        max = tonumber(s.maxPlayers) or 16,
+                        ping = tonumber(s.ping),
+                    }
+                end
+            end
+            return {ok = true, servers = out}
+        elseif action == "join" then
+            if cooled(lastJoin, plr, 2) then return {ok = false, err = "busy"} end
+            if type(arg) ~= "string" or #arg ~= 36 or not arg:match(JOBID_RE) then
+                return {ok = false, err = "badid"}
+            end
+            local ok, e = pcall(function() Tele:TeleportToPlaceInstance(game.PlaceId, arg, plr) end)
+            if not ok then return {ok = false, err = "teleport"} end
+            return {ok = true}
+        end
+        return {ok = false, err = "action"}
+    end
 
     -- Client Scripts не запускаются из ReplicatedStorage: выдаём копию каждому PlayerScripts.
     local function installClient(plr)
@@ -402,6 +460,8 @@ local CFG = {
 	VisCheck = false, Walls = true, NameBg = false, HPValue = false, WeaponEsp = false,
 	BoxStyle = "Fill + outline", NamePos = "Above", HPSide = "Right", TracerFrom = "Bottom",
 	TracerEdge = false, NameMax = DIST_MAX, LineWidth = 1.5, RainbowSpeed = 0.25,
+	-- v4.5 Серверы: фильтр по числу игроков (1..16) и порядок списка
+	SrvMin = 1, SrvMax = 16, SrvSort = "Ping",
 }
 local col = {
 	Fill = {h = 0, s = 0.75, v = 0.92},
@@ -751,6 +811,9 @@ if not table.find({"Fill + outline", "Outline only", "Fill only"}, CFG.BoxStyle)
 if not table.find({"Above", "Below"}, CFG.NamePos) then CFG.NamePos = "Above" end
 if not table.find({"Right", "Left"}, CFG.HPSide) then CFG.HPSide = "Right" end
 if not table.find({"Bottom", "Center", "Top", "Cursor"}, CFG.TracerFrom) then CFG.TracerFrom = "Bottom" end
+CFG.SrvMin = math.clamp(math.floor(CFG.SrvMin), 1, 16)
+CFG.SrvMax = math.clamp(math.floor(CFG.SrvMax), 1, 16)
+if not table.find({"Ping", "Fewest", "Most"}, CFG.SrvSort) then CFG.SrvSort = "Ping" end
 CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
 if not table.find(FPS_STEPS, CFG.FpsCap) then CFG.FpsCap = 0 end
@@ -1364,6 +1427,8 @@ Skin.glyphs = {
 	Close = {paths = {{3,3, 13,13}, {3,13, 13,3}}},
 	Star = {paths = {{8,1, 10,6, 15,6.5, 11.5,10, 12.5,15, 8,12.5, 3.5,15, 4.5,10, 1,6.5, 6,6, 8,1}}},
 	Next = {paths = {{5.5,3, 10.5,8, 5.5,13}}},
+	Servers = {paths = {{2,2.5, 14,2.5, 14,7, 2,7, 2,2.5}, {2,9, 14,9, 14,13.5, 2,13.5, 2,9},
+		{7,4.75, 11.5,4.75}, {7,11.25, 11.5,11.25}}, rings = {{4.5,4.75,1.6}, {4.5,11.25,1.6}}}, -- серверная стойка
 }
 local function icon(name, parent, size, color)
 	local box = new("Frame", {Name = name .. "Icon", Size = O(size or 16, size or 16), AnchorPoint = V2(0.5, 0.5),
@@ -2159,6 +2224,9 @@ helpUI.info = {
  ["Tracer to edge"] = {"Трасса тянется к цели за краем экрана (направление).", "Tracer extends to targets off the screen edge (direction indicator)."},
  ["HP value"] = {"Здоровье числом (X/Max) вместо процента.", "Health as numbers (X/Max) instead of a percentage."},
  ["Weapon"] = {"Название экипированного оружия цели.", "Name of the target's equipped weapon."},
+ ["Players min"] = {"Минимальное число игроков в фильтре серверов (1–16).", "Minimum player count in the server filter (1–16)."},
+ ["Players max"] = {"Максимальное число игроков (1–16); равные min и max = ровно столько игроков.", "Maximum player count (1–16); equal min and max means exactly that many players."},
+ ["Sort by"] = {"Порядок списка серверов: Ping — меньший пинг, Fewest — меньше игроков, Most — больше.", "Server list order: Ping — lower ping, Fewest — fewer players, Most — more players."},
  ["Aim on"] = {"Включает помощь в наведении.", "Enables aim assistance."},
  ["Auto predict"] = {"Автоматически рассчитывает упреждение движущейся цели.", "Automatically predicts a moving target's position."},
  ["Float button"] = {"Показывает плавающую кнопку AIM.", "Shows the floating AIM button."},
@@ -4795,6 +4863,7 @@ local function startMain()
 		{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
 		{id = "Color", keywords = "ESP palette team colors for every element"},
 		{id = "Players", keywords = "ESP mark hide per-player look", ownScroll = true},
+		{id = "Servers", keywords = "SERVERS join ping players list teleport public fastest"},
 		{id = "Visual", title = "Performance", keywords = "SETTINGS update rate effects low-end preset"},
 		{id = "Appearance", keywords = "SETTINGS window transparency theme accent reset"},
 	}
@@ -5623,6 +5692,166 @@ local function startMain()
 		if selP == p then closeDetail() end
 		if rowsUI[p] then rowsUI[p].btn:Destroy() rowsUI[p] = nil end
 	end)
+
+	-- ===== Страница Servers: подбор сервера по числу игроков и пингу =====
+	-- Список публичных серверов запрашивает сервер игры (HTTP), клиент фильтрует, сортирует и телепортирует.
+	local pgSrv = pages.Servers
+	local srvRemote = ReplicatedStorage:WaitForChild("EnkaisyServers", 10)
+	local srvList, srvRawCount, srvLoaded = {}, 0, false
+	local function notify(text)
+		pcall(function()
+			game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy", Text = text, Duration = 4})
+		end)
+	end
+	local function srvFiltered()
+		local out = {}
+		for _, s in srvList do
+			if s.playing >= CFG.SrvMin and s.playing <= CFG.SrvMax then out[#out + 1] = s end
+		end
+		if CFG.SrvSort == "Fewest" then
+			table.sort(out, function(a, b) return a.playing < b.playing end)
+		elseif CFG.SrvSort == "Most" then
+			table.sort(out, function(a, b) return a.playing > b.playing end)
+		else
+			table.sort(out, function(a, b)
+				local pa, pb = a.ping or math.huge, b.ping or math.huge
+				if pa ~= pb then return pa < pb end
+				return a.playing < b.playing
+			end)
+		end
+		return out
+	end
+
+	sectionLabel(pgSrv, "ПОДБОР СЕРВЕРА", 0)
+	local function srvSlider(title, order, key, otherKey, keepAbove)
+		local _, paint = sliderCard(pgSrv, title, order, 1, 16,
+			function() return CFG[key] end,
+			function(v)
+				v = math.floor(v + 0.5)
+				CFG[key] = keepAbove and math.max(v, CFG[otherKey]) or math.min(v, CFG[otherKey])
+			end,
+			function(v) return tostring(math.floor(v + 0.5)) end, 1)
+		table.insert(repaints, paint)
+	end
+	srvSlider("Players min", 1, "SrvMin", "SrvMax", false)
+	srvSlider("Players max", 2, "SrvMax", "SrvMin", true)
+	local SRV_SORTS = {"Ping", "Fewest", "Most"}
+	local _, pSort = cycleCard(pgSrv, "Sort by", 3, function() return CFG.SrvSort end, function()
+		CFG.SrvSort = SRV_SORTS[(table.find(SRV_SORTS, CFG.SrvSort) or 1) % #SRV_SORTS + 1]
+	end)
+	table.insert(repaints, pSort)
+
+	local srvSec = sectionLabel(pgSrv, "СПИСОК СЕРВЕРОВ", 7)
+	local srvStatus = new("TextLabel", {
+		Size = U(1, 0, 0, 30), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 8,
+		Text = "Нажми «Обновить список», чтобы увидеть сервера.",
+		TextColor3 = C.Mut, FontFace = GM, TextSize = 11, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
+	}, pgSrv)
+	local srvBox = new("Frame", {Size = U(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 9}, pgSrv)
+	new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, srvBox)
+
+	local askJoin -- объявление до rebuildRows: строки вызывают её по тапу
+	local function rebuildRows()
+		for _, c in srvBox:GetChildren() do
+			if c:IsA("GuiButton") then c:Destroy() end
+		end
+		local vis = srvFiltered()
+		srvSec.Text = string.upper("СПИСОК СЕРВЕРОВ (" .. #vis .. ")")
+		if not srvLoaded then return end
+		if #vis == 0 then
+			srvStatus.Text = "Под фильтр " .. CFG.SrvMin .. ".." .. CFG.SrvMax .. " не подошёл ни один сервер"
+				.. (srvRawCount > 0 and (" из " .. srvRawCount .. " загруженных") or "") .. "."
+			return
+		end
+		srvStatus.Text = "Загружено " .. srvRawCount .. " · под фильтр " .. #vis .. " · тап по строке — перейти."
+		for i, s in ipairs(vis) do
+			if i > 30 then
+				srvStatus.Text = srvStatus.Text .. " (показаны первые 30)"
+				break
+			end
+			local b = button(srvBox, "", {Size = U(1, 0, 0, 40), LayoutOrder = i})
+			new("TextLabel", {
+				Size = U(1, -2 * Skin.Inset - 76, 1, 0), Position = O(Skin.Inset, 0), BackgroundTransparency = 1,
+				Text = s.playing .. "/" .. s.max .. "   ·   " .. (s.ping and (math.floor(s.ping + 0.5) .. " ms") or "—"),
+				TextColor3 = C.W, FontFace = GM, TextSize = 13, TextXAlignment = XL, Active = false,
+			}, b)
+			new("TextLabel", {
+				Size = O(64, 16), AnchorPoint = V2(1, 0.5), Position = U(1, -Skin.Inset, 0.5, 0), BackgroundTransparency = 1,
+				Text = "Перейти ›", TextColor3 = C.Mut, FontFace = GM, TextSize = 11,
+				TextXAlignment = Enum.TextXAlignment.Right, Active = false,
+			}, b)
+			on(b.Activated, function() askJoin(s) end)
+		end
+	end
+	local function fetchList(cb)
+		if not srvRemote then
+			srvStatus.Text = "Сервер недоступен: скрипт должен работать как Script в ServerScriptService."
+			return
+		end
+		srvStatus.Text = "Загрузка списка..."
+		task.spawn(function()
+			local ok, res = pcall(function() return srvRemote:InvokeServer("list") end)
+			if ok and res and res.ok then
+				srvList = res.servers or {}
+				srvRawCount = #srvList
+				srvLoaded = true
+				rebuildRows()
+				if cb then cb() end
+			else
+				local err = ok and res and res.err or "net"
+				if err == "http" then
+					srvStatus.Text = "Сервер не смог запросить список: включи Allow HTTP Requests (Game Settings → Security)."
+				elseif err == "api" then
+					srvStatus.Text = "Ошибка запроса к Roblox: " .. ((res and res.detail) or "см. консоль")
+				elseif err == "busy" then
+					srvStatus.Text = "Подожди пару секунд — список уже обновляется."
+				else
+					srvStatus.Text = "Не удалось получить список серверов."
+				end
+			end
+		end)
+	end
+	local function doJoin(id)
+		if not srvRemote then notify("Сервер недоступен") return end
+		task.spawn(function()
+			local ok, res = pcall(function() return srvRemote:InvokeServer("join", id) end)
+			if ok and res and res.ok then return end
+			local err = ok and res and res.err or "net"
+			if err == "busy" then
+				notify("Подожди пару секунд между переходами.")
+			elseif err == "teleport" then
+				notify("Телепорт не удался: сервер, возможно, уже закрыт.")
+			else
+				notify("Не удалось перейти на сервер.")
+			end
+		end)
+	end
+	askJoin = function(s)
+		if not dialog then return end
+		local ping = s.ping and (math.floor(s.ping + 0.5) .. " ms пинг") or "пинг неизвестен"
+		dialog.confirm("Перейти на " .. s.playing .. "/" .. s.max .. "?",
+			ping .. ". Текущий сервер будет покинут.", "Перейти", false, function() doJoin(s.id) end)
+	end
+
+	local bestBtn = button(pgSrv, "Найти лучший сервер", {Size = U(1, 0, 0, 44), LayoutOrder = 4}, {primary = true})
+	on(bestBtn.Activated, function()
+		fetchList(function()
+			local vis = srvFiltered()
+			if #vis == 0 then
+				srvStatus.Text = "Нет серверов с " .. CFG.SrvMin .. ".." .. CFG.SrvMax .. " игроками — измени фильтр."
+				return
+			end
+			askJoin(vis[1])
+		end)
+	end)
+	local refreshBtn = button(pgSrv, "Обновить список", {Size = U(1, 0, 0, 44), LayoutOrder = 5})
+	on(refreshBtn.Activated, function() fetchList() end)
+	new("TextLabel", {
+		Size = U(1, 0, 0, 62), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 6,
+		Text = "«Найти лучший» обновляет список и берёт первый сервер фильтра min..max по сортировке (Ping — минимальный пинг). "
+			.. "Список запрашивает сервер игры: в настройках должен быть включён Allow HTTP Requests.",
+		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
+	}, pgSrv)
 
 	-- ===== Страница Performance =====
 	local pv2 = pages.Visual
