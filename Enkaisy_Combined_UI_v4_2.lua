@@ -5,11 +5,6 @@
 --
 -- ОРУЖИЕ: любой Tool с атрибутом Damage (number). Необязательно: Range (500), Cooldown (0.15).
 -- NPC для Aim: любые модели с Humanoid (их находит ESP) или с тегом AimTarget.
--- КЛЮЧ ДОСТУПА: проверяется на СЕРВЕРЕ (RemoteFunction EnkaisyAuth, в клиенте нет ни ключа, ни его хеша).
--- Пока игрок не ввёл ключ, сервер отбрасывает его выстрелы ("not activated"), поэтому обойти окно
--- ключа правкой локальной копии клиента можно, а пользоваться aim/triggerbot/silent aim — нет.
--- Сменить ключ: пересчитать djb2(AUTH_SALT .. новый ключ в нижнем регистре без пробелов) и подставить в AUTH_HASH.
--- Попытки ввода ограничены: 5 в минуту на игрока.
 --
 -- Интерфейс: только Android / сенсорное управление. Вид (тема, акцент, прозрачность, масштаб) — папка Appearance.
 -- Окно: − свернуть в логотип, □ развернуть / вернуть размер, × открыть подтверждение выгрузки.
@@ -108,13 +103,7 @@ local function humanoidModel(inst)
 	return nil
 end
 
--- ===== Ключ доступа (проверка ТОЛЬКО на сервере) =====
--- В клиенте нет ни ключа, ни хеша: он просто спрашивает сервер "пустишь?".
--- Пока сервер не подтвердил ключ, он не принимает выстрелы этого игрока (reject "not activated"),
--- поэтому правка локальной копии клиента не даёт ни наводки, ни триггера, ни silent aim.
-local AUTH_NAME = "EnkaisyAuth"
-local AUTH_SALT = "enkaisy.v4.2:" -- соль: хеш ключа не совпадает с хешем самого ключа
-local AUTH_HASH = 4229176949 -- djb2(AUTH_SALT .. ключ в нижнем регистре без пробелов); сменить ключ = пересчитать это число
+-- Хеш строк (djb2): кэш фонов-картинок в _G, ключа доступа больше нет.
 local function hashKey(s)
 	local h = 5381
 	for i = 1, #s do h = (h * 33 + s:byte(i)) % 4294967296 end
@@ -147,37 +136,6 @@ if RS:IsServer() then
     remote:SetAttribute("HitboxMaxBody", HITBOX_ALLOWED and HITBOX_MAX_BODY or 0) -- клиент ограничивает ползунки хитбоксов
     remote:SetAttribute("HitboxMaxHead", HITBOX_ALLOWED and HITBOX_MAX_HEAD or 0)
     remote.Parent = ReplicatedStorage
-
-    -- ===== Авторизация по ключу (на сервере, а не в клиенте) =====
-    -- Клиент присылает только то, что ввёл игрок. Хитрость в том, что без успешной авторизации
-    -- сервер вообще не обрабатывает выстрелы этого игрока — обойти окно ключа в своей копии
-    -- клиента можно, а наносить урон (aim / triggerbot / silent aim / hitbox) нельзя.
-    local authorized, authTries = {}, {}
-    local AUTH_MAX_TRIES, AUTH_WINDOW = 5, 60 -- 5 попыток в минуту: перебор ключа по сети исключён
-    local authRemote = Instance.new("RemoteFunction")
-    authRemote.Name = AUTH_NAME
-    authRemote.Parent = ReplicatedStorage
-    authRemote.OnServerInvoke = function(plr, key)
-        if authorized[plr] then return true end
-        local now = os.clock()
-        local st = authTries[plr]
-        if not st or now - st.t > AUTH_WINDOW then
-            st = {n = 0, t = now}
-            authTries[plr] = st
-        end
-        if st.n >= AUTH_MAX_TRIES then
-            return false, "wait", math.max(1, math.ceil(AUTH_WINDOW - (now - st.t)))
-        end
-        st.n += 1
-        if type(key) ~= "string" or #key < 1 or #key > 64 then return false, "bad" end
-        local norm = (key:lower():gsub("%s+", ""))
-        if hashKey(AUTH_SALT .. norm) == AUTH_HASH then
-            authorized[plr] = true
-            plr:SetAttribute("EnkaisyAccess", true)
-            return true
-        end
-        return false, "wrong"
-    end
 
     -- Client Scripts не запускаются из ReplicatedStorage: выдаём копию каждому PlayerScripts.
     local function installClient(plr)
@@ -258,8 +216,6 @@ if RS:IsServer() then
 
     -- обработка выстрела; возвращает короткий код результата (клиент показывает его в HUD)
     local function handleShot(plr, tool, origin, direction, aimDir, hbB, hbH)
-        -- 0. Ключ: без успешной авторизации сервер не обрабатывает выстрелы вовсе
-        if not authorized[plr] then return "not activated" end
         -- 1. Типы данных
         if typeof(tool) ~= "Instance" or not tool:IsA("Tool") then return "bad data" end
         if typeof(origin) ~= "Vector3" or typeof(direction) ~= "Vector3" then return "bad data" end
@@ -395,11 +351,6 @@ if RS:IsServer() then
             code = "server error"
         end
         pcall(function() remote:FireClient(plr, code) end)
-    end)
-
-    Players.PlayerRemoving:Connect(function(plr)
-        authorized[plr], authTries[plr] = nil, nil
-        plr:SetAttribute("EnkaisyAccess", nil)
     end)
 
     return
@@ -619,7 +570,7 @@ local UICFG = {
 }
 local WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H = 440, 320, 900, 700
 
--- Общая геометрия панели, окна ключа и оверлеев (логические px, до UIScale).
+-- Общая геометрия панели и оверлеев (логические px, до UIScale).
 -- Цвета поверхностей задаются только в THEMES; цвета мира / палитр игроков независимы.
 -- RailBase — базовая ширина сайдбара (узкая колонка, как на референсе): 0.125*W + 64.
 local Skin = {Header = 54, Rail = 0.125, RailBase = 64, Tab = 30, Gap = 6, Inset = 14, Row = 56, Radius = 11}
@@ -661,9 +612,6 @@ end
 -- Idle даёт ровно #303030 на карточке, Hover — #414141, Active/Focus — стальной акцент.
 -- Idle — покой, Hover — наведение/нажатие, Active — выбранное, Soft — информационные плашки
 local OUT = {Idle = 0.9, Hover = 0.82, Active = 0.35, Soft = 0.94, Window = 0.83, Focus = 0.45}
--- Окно ключа: затемнение и размытие игры под окном.
-local KEY_DIM = 0.50
-local KEY_BLUR = 10
 -- статусы FPS / пинга: белый = хорошо, приглушённые жёлтый и красный = хуже
 local GOOD, MID, BAD = Color3.fromRGB(226, 226, 230), Color3.fromRGB(214, 190, 120), Color3.fromRGB(222, 100, 100)
 
@@ -676,7 +624,7 @@ local function applyFps()
 end
 local fast = TweenInfo.new(0.16, Enum.EasingStyle.Quad)
 local slow = TweenInfo.new(0.3, Enum.EasingStyle.Quint)
-local esp, pconn, conns, blur = {}, {}, {}, nil
+local esp, pconn, conns = {}, {}, {}
 local npcs, npcConn = {}, {}
 local counterLbl, statsFps, statsPing, statsCard, plrHook, statusFn
 local marks = {} -- [UserId] = "Mark" | "Hide" (только на время сессии)
@@ -817,7 +765,7 @@ UICFG.BgAlpha = math.clamp(UICFG.BgAlpha, 0, 0.8)
 UICFG.UIScale = math.clamp(UICFG.UIScale, 0.8, 1.3)
 UICFG.Corner = math.clamp(math.floor(UICFG.Corner), 0, 16)
 if type(UICFG.BgImage) ~= "string" or #UICFG.BgImage > 600 then UICFG.BgImage = "" end
--- нет файла настроек (writefile) — берём картинку, выбранную в этой сессии (чтобы окно ключа тоже её показало)
+-- нет файла настроек (writefile) — берём картинку, выбранную в этой сессии, чтобы меню показало её сразу
 if UICFG.BgImage == "" and type(_G.TH_BgImage) == "string" and #_G.TH_BgImage <= 600 then UICFG.BgImage = _G.TH_BgImage end
 UICFG.BgImgAlpha = math.clamp(UICFG.BgImgAlpha, 0, 0.95)
 UICFG.CardAlpha = math.clamp(UICFG.CardAlpha, 0, 0.9)
@@ -1301,7 +1249,7 @@ Brand.bands = [=[
 ]=]
 -- END UNICRASE ICON DATA
 
--- Готовим одну общую текстуру. Запрет Image API или нехватка памяти не должны мешать окну ключа.
+-- Готовим одну общую текстуру. Запрет Image API или нехватка памяти не должны мешать меню.
 function Brand.release()
 	if Brand.image then Brand.image:Destroy() end
 	Brand.image, Brand.content, Brand.sequences = nil, nil, nil
@@ -2204,7 +2152,7 @@ helpUI.info = {
  ["Background Transparency"] = {"Меняет прозрачность фона окна, шапки и боковой панели.", "Changes the transparency of the window, header and sidebar backgrounds."},
  ["Image Transparency"] = {"Меняет прозрачность фонового изображения.", "Changes background image transparency."},
  ["Card Transparency (with image)"] = {"Меняет прозрачность карточек, когда установлено фоновое изображение.", "Changes card transparency when a background image is active."},
- ["UI Scale (buttons, HUD, key)"] = {"Масштабирует плавающие кнопки, HUD и окно ключа.", "Scales floating buttons, HUD and the key window."},
+ ["UI Scale (buttons, HUD)"] = {"Масштабирует плавающие кнопки и HUD.", "Scales floating buttons and the HUD."},
  ["Corner Radius"] = {"Меняет скругление элементов интерфейса.", "Changes interface corner rounding."},
 }
 function helpUI.add(parent, title, desc, label)
@@ -4573,7 +4521,7 @@ local function buildAim(page, api)
 	}
 end
 
--- ===== Загрузка фона-картинки (общая для окна меню и окна ключа) =====
+-- ===== Загрузка фона-картинки (для окна меню) =====
 -- ID / rbxassetid:// / ссылка roblox.com работают везде. Прямая ссылка (png/jpg) скачивается через request/HttpGet,
 -- сохраняется writefile и показывается через getcustomasset — это есть только в окружениях, где эти функции доступны.
 local CP = game:GetService("ContentProvider")
@@ -5553,7 +5501,7 @@ local function startMain()
 
 	-- ===== Страница Appearance (настройки интерфейса) =====
 	-- Всё применяется в реальном времени. Menu Scale / Transparency / Background — само окно;
-	-- UI Scale — плавающие элементы (кнопка AIM, кнопка меню, HUD, окно ключа).
+	-- UI Scale — плавающие элементы (кнопка AIM, кнопка меню, HUD).
 	local pa = pages.Appearance
 	local ao = 0
 	local function nextA() ao += 1 return ao end
@@ -5811,7 +5759,7 @@ local function startMain()
 	end)
 
 	sectionLabel(pa, "SCALE AND SHAPE", nextA())
-	aSlider("UI Scale (buttons, HUD, key)", "UIScale", 0.8, 1.3, 0.05, function(v) return string.format("%.2fx", v) end)
+	aSlider("UI Scale (buttons, HUD)", "UIScale", 0.8, 1.3, 0.05, function(v) return string.format("%.2fx", v) end)
 	aSlider("Corner Radius", "Corner", 0, 16, 1, function(v) return string.format("%d px", math.floor(v + 0.5)) end)
 
 	sectionLabel(pa, "UI THEME", nextA())
@@ -5958,185 +5906,6 @@ local function startMain()
 	end)
 end
 
--- ===== Экран ключа =====
--- Та же шапка и материалы, что у основного окна. Масштаб и сдвиг под клавиатуру
--- считаются от размеров карточки; логика проверки ключа от оформления не зависит.
-local function keyScreen(done)
-	local KW, KH = 406, 302
-	pcall(function() gui.ScreenInsets = Enum.ScreenInsets.None end) -- центр = точный центр экрана, без отступа выреза
-	blur = new("BlurEffect", {Size = 0}, Lighting)
-	tween(blur, slow, {Size = KEY_BLUR})
-	local dim = new("Frame", {Size = S(1, 1), BackgroundColor3 = C.B, BackgroundTransparency = 1, Active = true, ZIndex = 10}, gui)
-	tween(dim, slow, {BackgroundTransparency = KEY_DIM})
-	local card = new("CanvasGroup", {
-		Name = "KeyWindow", Size = O(KW, KH), AnchorPoint = V2(0.5, 0.5), Position = U(0.5, 0, 0.5, 0),
-		BackgroundColor3 = C.Win, GroupTransparency = 1,
-	}, dim)
-	rr(card, 14)
-	outline(card, OUT.Window)
-	local function keyScale()
-		local a = gui.AbsoluteSize
-		local maxK = math.max(0.4, math.min((a.X - 24) / KW, (a.Y - 24) / KH))
-		return math.min(maxK, UICFG.UIScale)
-	end
-	local sc = new("UIScale", {Scale = keyScale() * 0.92}, card)
-	tween(card, slow, {GroupTransparency = 0}) tween(sc, slow, {Scale = keyScale()})
-	local closed = false
-	local header = Skin.header(card)
-	Skin.badge(header, "v4.2 · Mobile", 138, 78)
-	local xBtn = Skin.iconButton(header, "Close", 6)
-	local keyIcon = icon("Key", card, 18, C.W)
-	keyIcon.Position = O(24, Skin.Header + 23)
-	new("TextLabel", {Size = U(1, -60, 0, 24), Position = O(42, Skin.Header + 11), BackgroundTransparency = 1,
-		Text = "Ключ доступа", TextColor3 = C.W, FontFace = GB, TextSize = 18, TextXAlignment = XL}, card)
-	local section = sectionLabel(card, "АВТОРИЗАЦИЯ")
-	section.Size, section.Position = U(1, -28, 0, 18), O(14, 96)
-	local form = new("Frame", {Size = U(1, -28, 0, 97), Position = O(14, 120), BackgroundColor3 = C.Card}, card)
-	rr(form, Skin.Radius)
-	outline(form)
-	new("TextLabel", {Size = U(1, -28, 0, 18), Position = O(14, 8), BackgroundTransparency = 1,
-		Text = "Ключ активации", TextColor3 = C.W, FontFace = GM, TextSize = 14, TextXAlignment = XL}, form)
-	local sub = new("TextLabel", {Size = U(1, -28, 0, 16), Position = O(14, 26), BackgroundTransparency = 1,
-		Text = "Введите ключ, чтобы открыть меню Enkaisy.", TextColor3 = C.Mut, FontFace = GR, TextSize = 12, TextXAlignment = XL}, form)
-	local box = new("TextBox", {Name = "AccessKey", Size = U(1, -24, 0, 42), Position = O(12, 46), BackgroundColor3 = C.Input,
-		Text = "", PlaceholderText = "Ваш ключ", TextColor3 = C.W, PlaceholderColor3 = C.Mut,
-		FontFace = GM, TextSize = 15, TextXAlignment = XL, ClearTextOnFocus = false}, form)
-	new("UIPadding", {PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12)}, box)
-	Skin.field(box)
-	local btn = button(card, "Активировать", {Size = U(1, -28, 0, 44), Position = O(14, 226), TextSize = 14}, {primary = true})
-	local nextIcon = icon("Next", btn, 14, C.AccTx)
-	nextIcon.Position = U(1, -18, 0.5, 0)
-	local status = new("TextLabel", {Name = "Status", Size = U(1, -28, 0, 18), Position = O(14, 276), BackgroundTransparency = 1,
-		Text = "Ожидание ключа", TextColor3 = C.Mut, FontFace = GM, TextSize = 12, TextXAlignment = XL}, card)
-
-	-- фон-картинка из Appearance: та же ссылка / ID, прозрачность картинки, режим и прозрачность карточек
-	do
-		local src = trimS(UICFG.BgImage)
-		if src ~= "" then
-			local FIT = {Crop = Enum.ScaleType.Crop, Fit = Enum.ScaleType.Fit, Stretch = Enum.ScaleType.Stretch}
-			local img = new("ImageLabel", {
-				Name = "KeyBgImage", Size = S(1, 1), BackgroundTransparency = 1, Image = "", Visible = false, Active = false,
-				ZIndex = 0, ScaleType = FIT[UICFG.BgImgFit] or Enum.ScaleType.Crop, ImageTransparency = 1,
-			}, card)
-			local glassItems = {form, box}
-			task.spawn(function()
-				local asset = bgFetch(src)
-				if not asset or closed or not img.Parent then return end
-				img.Image, img.Visible = asset, true
-				pcall(CP.PreloadAsync, CP, {img})
-				if closed or not img.Parent then return end
-				if not img.IsLoaded then img.Visible, img.Image = false, "" return end
-				tween(img, slow, {ImageTransparency = UICFG.BgImgAlpha})
-				header.BackgroundTransparency = UICFG.BgAlpha
-				for _, o in glassItems do tween(o, slow, {BackgroundTransparency = UICFG.CardAlpha}) end
-				sub.TextColor3 = C.W
-			end)
-		end
-	end
-
-	-- положение по центру; при экранной клавиатуре — сдвиг вверх на минимально нужную величину
-	local shiftY = 0
-	local function place(anim)
-		shiftY = 0
-		if box:IsFocused() and UIS.OnScreenKeyboardVisible then
-			local a = gui.AbsoluteSize
-			local half = KH * sc.Scale / 2
-			local bottom = a.Y / 2 + half
-			local top = UIS.OnScreenKeyboardPosition.Y
-			shiftY = math.clamp(bottom - top + 12, 0, math.max(0, a.Y / 2 - half - 8))
-		end
-		local pos = U(0.5, 0, 0.5, -shiftY)
-		if anim then tween(card, fast, {Position = pos}) else card.Position = pos end
-	end
-	local rc = on(gui:GetPropertyChangedSignal("AbsoluteSize"), function()
-		if dim.Parent then
-			sc.Scale = keyScale()
-			place(false)
-		end
-	end)
-	on(UIS:GetPropertyChangedSignal("OnScreenKeyboardVisible"), function()
-		if dim.Parent then place(true) end
-	end)
-
-	local busy, tries = false, 0
-	-- ключ проверяет СЕРВЕР: в клиенте нет ни ключа, ни его хеша, поэтому правка этого окна
-	-- ничего не даёт — без авторизации сервер отбрасывает выстрелы ("not activated").
-	local function getAuth()
-		return ReplicatedStorage:FindFirstChild(AUTH_NAME) or ReplicatedStorage:WaitForChild(AUTH_NAME, 5)
-	end
-	local function askServer(key)
-		local rf = getAuth()
-		if not rf then return false, "no server" end
-		local ok, a, b, c = pcall(function() return rf:InvokeServer(key) end)
-		if not ok then return false, "error" end
-		return a == true, b, c
-	end
-	local function submit()
-		if busy then return end
-		busy = true
-		local granted, err, waitSec = askServer(box.Text)
-		if granted then
-			status.TextColor3, status.Text = C.W, "Ключ принят"
-			task.wait(0.4)
-			if closed then return end
-			tween(card, slow, {GroupTransparency = 1})
-			tween(dim, slow, {BackgroundTransparency = 1}) tween(blur, slow, {Size = 0})
-			task.wait(0.4)
-			if closed then return end
-			rc:Disconnect()
-			dim:Destroy() blur:Destroy() blur = nil
-			pcall(function() gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets end)
-			done()
-			return
-		end
-		if err == "wait" then -- сервер включил паузу за перебор
-			status.TextColor3, status.Text = C.Danger, "Слишком много попыток, подождите " .. tostring(waitSec or 60) .. " c"
-			box.Text, busy = "", false
-			return
-		end
-		tries += 1
-		local msg = "Неверный ключ"
-		if err == "no server" then
-			msg = "Сервер Enkaisy не найден"
-		elseif err == "error" or err == "bad" then
-			msg = "Ошибка связи, попробуй ещё"
-		end
-		status.TextColor3, status.Text = C.Danger, msg
-		if CFG.Anim then
-			for _, dx in {-12, 12, -8, 8, -4, 4, 0} do
-				if closed then return end
-				local t = TS:Create(card, TweenInfo.new(0.045), {Position = U(0.5, dx, 0.5, -shiftY)})
-				t:Play()
-				t.Completed:Wait()
-			end
-		end
-		if tries >= 5 then
-			for i = 10, 1, -1 do
-				if closed then return end
-				status.Text = "Подождите " .. i .. " c"
-				task.wait(1)
-			end
-			if closed then return end
-			tries, status.Text, status.TextColor3 = 0, "Ожидание ключа", C.Mut
-		end
-		box.Text, busy = "", false
-	end
-	on(xBtn.Activated, function()
-		closed = true
-		stop()
-	end)
-	on(btn.Activated, submit)
-	on(box.Focused, function()
-		task.delay(0.3, function()
-			if not closed and dim.Parent then place(true) end
-		end)
-	end)
-	on(box.FocusLost, function(enter)
-		if dim.Parent then place(true) end
-		if enter then submit() end
-	end)
-end
-
 stop = function()
 	alive = false
 	saveNow()
@@ -6151,16 +5920,14 @@ stop = function()
 	table.clear(npcs)
 	for p in pconn do untrack(p) end
 	for ch in esp do unhl(ch) end
-	if blur then blur:Destroy() end
 	if TC.gui then TC.gui:Destroy() end
 	gui:Destroy()
 	Brand.release()
 end
 _G.TH_Stop = stop
 if script then script.Destroying:Connect(stop) end
-keyScreen(function()
-	local ok, e = pcall(startMain)
-	if not ok then
-		pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy error", Text = tostring(e):sub(1, 120), Duration = 15}) end)
-	end
-end)
+-- Меню ключа удалено: главное меню открывается сразу, без авторизации.
+local ok, e = pcall(startMain)
+if not ok then
+	pcall(function() game:GetService("StarterGui"):SetCore("SendNotification", {Title = "Enkaisy error", Text = tostring(e):sub(1, 120), Duration = 15}) end)
+end
