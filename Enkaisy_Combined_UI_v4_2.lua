@@ -29,6 +29,8 @@
 --       Triggerbot стреляет на всю дальность оружия (Range), а не до "Aim max distance".
 --       Head hitbox: размер головы берётся из Head hitbox size (0 = как тело), раньше всегда был max(тело, голова).
 --       ESP update rate теперь реально ограничивает частоту (в т.ч. 60 Гц на 120-Гц экране).
+-- v4.4: ESP гибкость: Visible only (видимость из камеры), Box style, Through walls, Name position, Name backdrop,
+--       HP bar side, HP value, Weapon, Text max distance, Tracer origin / Tracer to edge, Line width, Rainbow speed.
 -- v4.2: Aim: исправлен Sticky (раньше не работал — цель обнулялась перед выбором), сглаживание упреждения (меньше дрожи), мёртвая зона и лимит скорости поворота камеры.
 -- v4.0: Dynamic FOV (вкладка FOV): радиус круга и выбора цели зависит от дистанции (Linear / Smooth, мин/макс, дистанции, плавность, текущий радиус).
 --       Target Animation (вкладка FOV): индикатор цели - появление, переключение, захват, потеря; стили Ring / Square / Dot, скорость, Preview.
@@ -396,6 +398,10 @@ local CFG = {
 	-- v4.1 Team Colors: включатели сторон, "всё цветом Team", трассы / скелет, имена пресетов
 	TcFriend = false, TcEnemy = false, TcNPC = false, TcAll = false, Tracers = false, Skeleton = false,
 	TcFP = "Blue", TcEP = "Red", TcPair = "Blue / Red",
+	-- v4.4 гибкость ESP: видимость, форма бокса, позиции надписей, линии и оружие
+	VisCheck = false, Walls = true, NameBg = false, HPValue = false, WeaponEsp = false,
+	BoxStyle = "Fill + outline", NamePos = "Above", HPSide = "Right", TracerFrom = "Bottom",
+	TracerEdge = false, NameMax = DIST_MAX, LineWidth = 1.5, RainbowSpeed = 0.25,
 }
 local col = {
 	Fill = {h = 0, s = 0.75, v = 0.92},
@@ -738,6 +744,13 @@ CFG.MaxDist = math.clamp(CFG.MaxDist, 50, DIST_MAX)
 CFG.LimitN = math.clamp(math.floor(CFG.LimitN), 1, 31)
 CFG.NameSize = math.clamp(CFG.NameSize, 10, 30)
 CFG.NameLen = math.clamp(CFG.NameLen, 3, 20)
+CFG.NameMax = math.clamp(CFG.NameMax, 25, DIST_MAX)
+CFG.LineWidth = math.clamp(CFG.LineWidth, 1, 4)
+CFG.RainbowSpeed = math.clamp(CFG.RainbowSpeed, 0.05, 1)
+if not table.find({"Fill + outline", "Outline only", "Fill only"}, CFG.BoxStyle) then CFG.BoxStyle = "Fill + outline" end
+if not table.find({"Above", "Below"}, CFG.NamePos) then CFG.NamePos = "Above" end
+if not table.find({"Right", "Left"}, CFG.HPSide) then CFG.HPSide = "Right" end
+if not table.find({"Bottom", "Center", "Top", "Cursor"}, CFG.TracerFrom) then CFG.TracerFrom = "Bottom" end
 CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
 if not table.find(FPS_STEPS, CFG.FpsCap) then CFG.FpsCap = 0 end
@@ -1474,17 +1487,35 @@ function TC.frame() -- линия = повёрнутый Frame в отдельн
 end
 function TC.line(f, a, b, c)
 	local d = b - a
-	f.Position, f.Size, f.Rotation = O((a.X + b.X) / 2, (a.Y + b.Y) / 2), O(d.Magnitude, 1.5), math.deg(math.atan2(d.Y, d.X))
+	f.Position, f.Size, f.Rotation = O((a.X + b.X) / 2, (a.Y + b.Y) / 2), O(d.Magnitude, CFG.LineWidth), math.deg(math.atan2(d.Y, d.X))
 	f.BackgroundColor3, f.Visible = c, true
+end
+function TC.from(sz) -- откуда стартует трасса: низ / центр / верх экрана или курсор
+	local f = CFG.TracerFrom
+	if f == "Top" then return V2(sz.X / 2, 0) end
+	if f == "Center" then return V2(sz.X / 2, sz.Y / 2) end
+	if f == "Cursor" then return UIS:GetMouseLocation() end
+	return V2(sz.X / 2, sz.Y)
 end
 function TC.draw(o, char, vis, cam)
 	local fill = o.h.FillColor -- если Team Colors для цели не действует, линии берут цвет заливки
 	if CFG.Tracers and vis and cam and o.root then
 		local p, inView = cam:WorldToViewportPoint(o.root.Position)
+		local sz = cam.ViewportSize
+		local to = nil
 		if inView then
+			to = V2(p.X, p.Y)
+		elseif CFG.TracerEdge then
+			-- цель за краем экрана (или за спиной): луч от центра режется по границе экрана
+			local c = V2(sz.X / 2, sz.Y / 2)
+			local d = V2(p.X, p.Y) - c
+			if p.Z < 0 then d = V2(-d.X, -d.Y) end
+			local k = math.max(math.abs(d.X) / math.max(sz.X / 2, 1), math.abs(d.Y) / math.max(sz.Y / 2, 1))
+			if k > 0.001 then to = c + d / k end
+		end
+		if to then
 			if not (o.tr and o.tr.Parent) then o.tr = TC.frame() end
-			local sz = cam.ViewportSize
-			TC.line(o.tr, V2(sz.X / 2, sz.Y), V2(p.X, p.Y), TC.get(o.plr, "Tracer") or fill)
+			TC.line(o.tr, TC.from(sz), to, TC.get(o.plr, "Tracer") or fill)
 		elseif o.tr then
 			o.tr.Visible = false
 		end
@@ -1625,8 +1656,37 @@ local function refreshHL()
 		end
 		h.FillColor = fc
 		h.OutlineColor = pcol(o.plr, "Outline") or TC.get(o.plr, "Box") or hsv(col.Outline)
-		h.FillTransparency = 1 - alphaFor(o.plr, "Fill", CFG.Fill, 0.45)
-		h.OutlineTransparency = 1 - alphaFor(o.plr, "Outline", CFG.Outline, 0.8)
+		local st = CFG.BoxStyle
+		h.FillTransparency = st == "Outline only" and 1 or (1 - alphaFor(o.plr, "Fill", CFG.Fill, 0.45))
+		h.OutlineTransparency = st == "Fill only" and 1 or (1 - alphaFor(o.plr, "Outline", CFG.Outline, 0.8))
+	end
+end
+
+-- v4.4: позиции надписей и обновления существующих целей без пересоздания подсветки
+local function nameOffset()
+	return CFG.NamePos == "Below" and Vector3.new(0, -4.4, 0) or Vector3.new(0, 2.4, 0)
+end
+local function hpOffset()
+	return CFG.HPSide == "Left" and Vector3.new(-2.9, 0, 0) or Vector3.new(2.9, 0, 0)
+end
+local function refreshDepth()
+	local dm = CFG.Walls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded
+	for _, o in esp do
+		o.h.DepthMode = dm
+		if o.nb then o.nb.AlwaysOnTop = CFG.Walls end
+		if o.hb then o.hb.AlwaysOnTop = CFG.Walls end
+		if o.wl then o.wl.AlwaysOnTop = CFG.Walls end
+	end
+end
+local function refreshNameLook()
+	for _, o in esp do
+		if o.nl then o.nl.BackgroundTransparency = CFG.NameBg and 0.4 or 1 end
+		if o.nb then o.nb.StudsOffset = nameOffset() end
+	end
+end
+local function refreshHpLook()
+	for _, o in esp do
+		if o.hb then o.hb.StudsOffset = hpOffset() end
 	end
 end
 
@@ -1648,6 +1708,7 @@ local function unhl(char, fade)
 	restoreNative(o)
 	if o.nb then o.nb:Destroy() end
 	if o.hb then o.hb:Destroy() end
+	if o.wl then o.wl:Destroy() end
 	if o.tr then o.tr:Destroy() end
 	for _, f in o.sk or {} do f:Destroy() end
 	if fade and CFG.Anim then
@@ -1666,11 +1727,14 @@ local function dohl(char, plr)
 	local o = {plr = plr}
 	esp[char] = o
 	o.h = new("Highlight", {
-		Name = "TH", Adornee = char, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop,
+		Name = "TH", Adornee = char,
+		DepthMode = CFG.Walls and Enum.HighlightDepthMode.AlwaysOnTop or Enum.HighlightDepthMode.Occluded,
 		FillTransparency = 1, OutlineTransparency = 1,
 	}, char)
 	refreshHL()
-	local ft, ot = 1 - alphaFor(plr, "Fill", CFG.Fill, 0.45), 1 - alphaFor(plr, "Outline", CFG.Outline, 0.8)
+	local st = CFG.BoxStyle
+	local ft = st == "Outline only" and 1 or (1 - alphaFor(plr, "Fill", CFG.Fill, 0.45))
+	local ot = st == "Fill only" and 1 or (1 - alphaFor(plr, "Outline", CFG.Outline, 0.8))
 	o.h.FillTransparency, o.h.OutlineTransparency = 1, 1
 	tween(o.h, TweenInfo.new(0.25), {FillTransparency = ft, OutlineTransparency = ot})
 	local function setup()
@@ -1681,16 +1745,18 @@ local function dohl(char, plr)
 		o.hum = hum
 		o.root = root
 		o.nb = new("BillboardGui", {
-			Adornee = head, Size = O(200, 26), StudsOffset = Vector3.new(0, 2.4, 0),
-			AlwaysOnTop = true, Enabled = false,
+			Adornee = head, Size = O(200, 26), StudsOffset = nameOffset(),
+			AlwaysOnTop = CFG.Walls, Enabled = false,
 		}, char)
 		o.nl = new("TextLabel", {
-			Size = S(1, 1), BackgroundTransparency = 1,
+			Size = S(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = CFG.NameBg and 0.4 or 1,
 			FontFace = GB, TextStrokeTransparency = 0.3,
 		}, o.nb)
+		rr(o.nl, 4)
 		o.hb = new("BillboardGui", {
-			Adornee = root, Size = S(2.4, 5.2), StudsOffset = Vector3.new(2.9, 0, 0),
-			AlwaysOnTop = true, Enabled = false,
+			Adornee = root, Size = S(2.4, 5.2), StudsOffset = hpOffset(),
+			AlwaysOnTop = CFG.Walls, Enabled = false,
 		}, char)
 		o.bg = new("Frame", {Size = S(0.12, 1), BackgroundColor3 = C.B, BackgroundTransparency = 0.3, BorderSizePixel = 0}, o.hb)
 		o.bar = new("Frame", {AnchorPoint = V2(0, 1), Position = S(0, 1), BorderSizePixel = 0}, o.bg)
@@ -1699,6 +1765,16 @@ local function dohl(char, plr)
 			TextScaled = true, FontFace = GB, TextXAlignment = XL,
 			TextStrokeTransparency = 0.3,
 		}, o.hb)
+		-- оружие слева от бока (HP-бар справа): короткая подпись у цели
+		o.wl = new("BillboardGui", {
+			Adornee = root, Size = O(200, 18), StudsOffset = Vector3.new(-2.9, 1.6, 0),
+			AlwaysOnTop = CFG.Walls, Enabled = false,
+		}, char)
+		o.wlT = new("TextLabel", {
+			Size = S(1, 1), BackgroundTransparency = 1, TextColor3 = C.W,
+			FontFace = GB, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Right,
+			TextStrokeTransparency = 0.3, TextTruncate = Enum.TextTruncate.AtEnd,
+		}, o.wl)
 		if hum then hum.Died:Once(function()
 			if CFG.HideDead and esp[char] == o then unhl(char, true) end
 		end) end
@@ -1813,6 +1889,17 @@ local function scanModels()
     end)
 end
 
+-- Общий RaycastParams для Visible only: исключаем персонаж игрока, обновляем при респавне
+local rayP, rayChar
+local function rayParams()
+	if rayChar ~= LP.Character then
+		rayChar = LP.Character
+		rayP = RaycastParams.new()
+		rayP.FilterType = Enum.RaycastFilterType.Exclude
+		rayP.FilterDescendantsInstances = {rayChar}
+	end
+	return rayP
+end
 local lastRank, lastChk, lastLbl, lastWork = 0, 0, 0, 0
 local function setp(o, k, v) if o[k] ~= v then o[k] = v end end
 local function frame()
@@ -1827,7 +1914,7 @@ local function frame()
 	lastWork = now
 	local cam = Workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position
-	local rb = CFG.Rainbow and Color3.fromHSV(now * 0.25 % 1, math.max(col.Fill.s, 0.6), math.max(col.Fill.v, 0.8))
+	local rb = CFG.Rainbow and Color3.fromHSV(now * CFG.RainbowSpeed % 1, math.max(col.Fill.s, 0.6), math.max(col.Fill.v, 0.8))
 	local doRank = now - lastRank > 0.25
 	local doLbl = now - lastLbl > 0.1
 	local list = doRank and {} or nil
@@ -1842,7 +1929,18 @@ local function frame()
 		local far = CFG.MaxDist < DIST_MAX and dist > CFG.MaxDist
 		if list and not far then table.insert(list, o) end
 		local limited = CFG.Limit and (o.rank or 0) > CFG.LimitN
+		-- Visible only: луч камеры до цели; тело цели у точки назначения не считается стеной (запас 3 студа)
+		if CFG.VisCheck and camPos and o.root and (doLbl or o.visOK == nil) then
+			local dir = o.root.Position - camPos
+			if dir.Magnitude < 2 then
+				o.visOK = true
+			else
+				local res = Workspace:Raycast(camPos, dir, rayParams())
+				o.visOK = not res or (res.Position - camPos).Magnitude >= dir.Magnitude - 3
+			end
+		end
 		local vis = not far and not limited and (not CFG.HideDead or RIG.alive(char))
+			and (not CFG.VisCheck or o.visOK ~= false)
 		setp(o.h, "Enabled", pv(o.plr, "Hl", CFG.Hl) and vis)
 		local hum = o.hum
 		local f = hum and math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1) or 1
@@ -1870,8 +1968,9 @@ local function frame()
 			end
 		end
 		if o.nl then
+			local textFar = CFG.NameMax < DIST_MAX and dist > CFG.NameMax
 			local showN, showD = pv(o.plr, "Name", CFG.Names), pv(o.plr, "Dist", CFG.Dist)
-			local showName = (showN or showD) and vis
+			local showName = (showN or showD) and vis and not textFar
 			setp(o.nb, "Enabled", showName)
 			if showName and doLbl then
 				local txt = ""
@@ -1891,17 +1990,28 @@ local function frame()
 				setp(o.nb, "Size", O(200, sz + 10))
 			end
 			local hpOn = pv(o.plr, "HP", CFG.HP)
-			local showHB = hum ~= nil and (hpOn or CFG.Pct) and vis
+			local showTxt = CFG.Pct or CFG.HPValue
+			local showHB = hum ~= nil and (hpOn or showTxt) and vis and not textFar
 			setp(o.hb, "Enabled", showHB)
 			if showHB and doLbl then
 				local c = Color3.fromHSV(f * 0.33, 0.85, 0.95)
-				setp(o.bg, "Visible", hpOn and not CFG.Pct)
-				setp(o.pct, "Visible", CFG.Pct)
+				setp(o.bg, "Visible", hpOn and not showTxt)
+				setp(o.pct, "Visible", showTxt)
 				o.bar.Size = S(1, f)
 				setp(o.bar, "BackgroundColor3", c)
-				setp(o.pct, "Text", math.floor(f * 100 + 0.5) .. "%")
-				setp(o.pct, "TextColor3", c)
+				if showTxt then
+					setp(o.pct, "Text", CFG.HPValue and (math.floor(hum.Health + 0.5) .. "/" .. math.floor(math.max(hum.MaxHealth, 1) + 0.5))
+						or (math.floor(f * 100 + 0.5) .. "%"))
+					setp(o.pct, "TextColor3", c)
+				end
 			end
+		end
+		-- оружие цели: подпись слева от бока, только при включённом ESP и наличии Tool
+		if o.wl then
+			local tool = char:FindFirstChildOfClass("Tool")
+			local showW = CFG.WeaponEsp and vis and tool ~= nil
+			setp(o.wl, "Enabled", showW)
+			if showW and doLbl then setp(o.wlT, "Text", tool.Name:sub(1, 18)) end
 		end
 	end
 	if list then
@@ -2036,6 +2146,19 @@ end
 local helpUI = {items = {}}
 helpUI.info = {
  ["Enable ESP"] = {"Включает подсветку игроков и NPC.", "Enables highlights for players and NPCs."},
+ ["Visible only"] = {"Показывает только цели, видимые из камеры (сквозь стены — нет).", "Shows only targets visible from the camera (hides ones behind walls)."},
+ ["Text max distance"] = {"Дальность показа подписей и HP: дальше — только бокс.", "Distance at which labels and HP hide; beyond it only the box shows."},
+ ["Box style"] = {"Как рисуется бокс: заливка с обводкой, только обводка или только заливка.", "How the box draws: fill with outline, outline only, or fill only."},
+ ["Through walls"] = {"Выключено — бокс и подписи не видны сквозь стены.", "Off — box and labels are not visible through walls."},
+ ["Name position"] = {"Имя над головой или под ней.", "Name above the head or below it."},
+ ["Name backdrop"] = {"Тёмная подложка под именем для читаемости.", "Dark plate behind the name for readability."},
+ ["HP bar side"] = {"С какой стороны бокса полоса здоровья.", "Which side of the box shows the health bar."},
+ ["Tracer origin"] = {"Откуда стартуют трассы: низ, центр, верх экрана или курсор.", "Where tracers start: bottom, center, top of the screen, or the cursor."},
+ ["Line width"] = {"Толщина линий трасс и скелета.", "Line thickness for tracers and skeleton."},
+ ["Rainbow speed"] = {"Скорость смены цвета радуги.", "Rainbow color cycle speed."},
+ ["Tracer to edge"] = {"Трасса тянется к цели за краем экрана (направление).", "Tracer extends to targets off the screen edge (direction indicator)."},
+ ["HP value"] = {"Здоровье числом (X/Max) вместо процента.", "Health as numbers (X/Max) instead of a percentage."},
+ ["Weapon"] = {"Название экипированного оружия цели.", "Name of the target's equipped weapon."},
  ["Aim on"] = {"Включает помощь в наведении.", "Enables aim assistance."},
  ["Auto predict"] = {"Автоматически рассчитывает упреждение движущейся цели.", "Automatically predicts a moving target's position."},
  ["Float button"] = {"Показывает плавающую кнопку AIM.", "Shows the floating AIM button."},
@@ -5097,6 +5220,8 @@ local function startMain()
 		{"Highlight", "Hl"}, {"Names", "Names"}, {"HP bar", "HP"}, {"HP %", "Pct"},
 		{"Team check", "TeamCheck", updAll}, {"Hide dead", "HideDead"},
 		{"Rainbow", "Rainbow", refreshHL}, {"Display name", "Disp"},
+		{"HP value", "HPValue"}, {"Weapon", "WeaponEsp"}, {"Name backdrop", "NameBg", refreshNameLook},
+		{"Through walls", "Walls", refreshDepth},
 	})
 
 	-- размеры и прозрачность подсветки: раньше жили в отдельной папке, теперь рядом с самим ESP
@@ -5123,21 +5248,44 @@ local function startMain()
 	slider("Name size", "NameSize", 10, 30)
 	slider("Name length", "NameLen", 3, 20)
 	slider("ESP max distance", "MaxDist", 50, DIST_MAX, false, function(v) return v >= DIST_MAX and "∞" or v .. "m" end)
+	slider("Text max distance", "NameMax", 25, DIST_MAX, false, function(v) return v >= DIST_MAX and "∞" or v .. "m" end)
 	slider("Limit count", "LimitN", 1, 31)
 
+	-- форма бокса и позиции надписей: меняют вид уже подсвеченных целей сразу после нажатия
+	sectionLabel(pm, "ФОРМА И ПОЗИЦИЯ", 14)
+	local function nxt(list, v) return list[(table.find(list, v) or 0) % #list + 1] end
+	local _, pBox = cycleCard(pm, "Box style", 15, function() return CFG.BoxStyle end, function()
+		CFG.BoxStyle = nxt({"Fill + outline", "Outline only", "Fill only"}, CFG.BoxStyle)
+		refreshHL()
+	end)
+	table.insert(repaints, pBox)
+	local _, pNPos = cycleCard(pm, "Name position", 16, function() return CFG.NamePos end, function()
+		CFG.NamePos = nxt({"Above", "Below"}, CFG.NamePos)
+		refreshNameLook()
+	end)
+	table.insert(repaints, pNPos)
+	local _, pHPS = cycleCard(pm, "HP bar side", 17, function() return CFG.HPSide end, function()
+		CFG.HPSide = nxt({"Right", "Left"}, CFG.HPSide)
+		refreshHpLook()
+	end)
+	table.insert(repaints, pHPS)
+	-- глубина, подложка имени и сторона HP применяются и при полном сбросе, и при пресетах
+	table.insert(repaints, function() refreshDepth() refreshNameLook() refreshHpLook() end)
+
 	-- фильтры целей: рядом с размерами, потому что тоже влияют только на подсветку
-	sectionLabel(pm, "ФИЛЬТРЫ", 13)
-	makeChips(chipGrid(pm, 14), {
+	sectionLabel(pm, "ФИЛЬТРЫ", 18)
+	makeChips(chipGrid(pm, 19), {
 		{"Distance", "Dist"}, {"HP color", "HPColor", refreshHL}, {"Limit nearest", "Limit"}, {"Hide native", "HideNative"},
+		{"Visible only", "VisCheck"},
 	})
-	local _, paintFriend = cycleCard(pm, "Friends", 15, function() return CFG.FriendMode end, function()
+	local _, paintFriend = cycleCard(pm, "Friends", 20, function() return CFG.FriendMode end, function()
 		local order = {"Off", "Color", "Hide"}
 		CFG.FriendMode = order[(table.find(order, CFG.FriendMode) or 1) % 3 + 1]
 		updAll()
 	end, function() return CFG.FriendMode ~= "Off" end)
 	table.insert(repaints, paintFriend)
 	new("TextLabel", {
-		Size = U(1, 0, 0, 28), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 16,
+		Size = U(1, 0, 0, 28), BackgroundTransparency = 1, TextWrapped = true, LayoutOrder = 21,
 		Text = "Friends: Off — как обычные цели, Color — цвет союзников, Hide — не показывать.",
 		TextColor3 = C.Mut, FontFace = GM, TextSize = 10, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top,
 	}, pm)
@@ -5159,6 +5307,13 @@ local function startMain()
 	local _card
 	_card, refreshPicker = makePicker(pages.Color, 2, function() return col[cur] end, refreshHL, tabsPaint)
 	table.insert(repaints, function() refreshPicker() end)
+	-- скорость радуги рядом с палитрой: цвет меняется так же, как у переключателя Rainbow в ESP
+	local cv = pages.Color
+	local _, pRb = sliderCard(cv, "Rainbow speed", 4, 0.05, 1,
+		function() return CFG.RainbowSpeed end,
+		function(v) CFG.RainbowSpeed = v end,
+		function(v) return string.format("%.2f", v) end, 0.05)
+	table.insert(repaints, pRb)
 
 	-- ===== v4.1: TEAM COLORS (страница Color) =====
 	do
@@ -5183,6 +5338,7 @@ local function startMain()
 		tog("Apply colors to all elements", "TcAll", "Всё цветом Team: заливка, бокс, имя, скелет, трасса")
 		tog("Show Tracers", "Tracers", "Линии к целям (цвет Tracer)")
 		tog("Show Skeleton", "Skeleton", "Скелет целей (цвет Skeleton)")
+		tog("Tracer to edge", "TracerEdge", "Линия к цели за краем экрана (направление)")
 
 		local function cyc(text, getv, nextv)
 			local _, p = cycleCard(pc, text, nx(), getv, function() nextv() apply() end)
@@ -5209,6 +5365,14 @@ local function startMain()
 			if TC.EP[CFG.TcEP] then TC.put("Enemy", TC.EP[CFG.TcEP]) end
 			TC.sync()
 		end)
+		cyc("Tracer origin", function() return CFG.TracerFrom end, function()
+			CFG.TracerFrom = nextOf({"Bottom", "Center", "Top", "Cursor"}, CFG.TracerFrom)
+		end)
+		local _, pLw = sliderCard(pc, "Line width", nx(), 1, 4,
+			function() return CFG.LineWidth end,
+			function(v) CFG.LineWidth = v end,
+			function(v) return string.format("%.1f", v) end, 0.5)
+		table.insert(paints, pLw)
 
 		sectionLabel(pc, "CUSTOM COLOR PICKER  (Box = обводка, при Apply to all берётся Team)", nx())
 		local sideSel, elemSel, stabs, etabs = "Friend", "Team", {}, {}
