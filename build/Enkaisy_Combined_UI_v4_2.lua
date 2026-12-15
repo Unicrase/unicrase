@@ -2067,6 +2067,40 @@ Skin.glyphs = {
 	Right = {paths = {{5.5,3, 10.5,8, 5.5,13}}},
 	Left = {paths = {{10.5,3, 5.5,8, 10.5,13}}},
 }
+
+-- Фото-иконки папок: прямая ссылка на PNG, качается так же как фон окна (HttpGet -> writefile -> getcustomasset).
+-- Пустая строка или окружение без writefile/getcustomasset -> остаётся векторный глиф выше.
+Skin.iconTextures = {
+	Main = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/main.png",
+	Targets = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/targets.png",
+	Aim = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/aim.png",
+	FOV = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/fov.png",
+	Hitbox = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/hitbox.png",
+	Color = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/color.png",
+	Players = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/players.png",
+	Servers = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/servers.png",
+	Visual = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/visual.png",
+	Appearance = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/appearance.png",
+}
+
+-- Очередь скачивания фото-иконок: одна ссылка за раз, чтобы не долбить HttpGet параллельно.
+local texQueue, texBusy = {}, false
+local function pumpTex()
+	if texBusy or type(GLB.bgFetch) ~= "function" or not texQueue[1] then return end
+	texBusy = true
+	local job = table.remove(texQueue, 1)
+	task.spawn(function()
+		local asset = GLB.bgFetch(job.src)
+		if asset and job.pic.Parent then
+			job.pic.Image, job.pic.Visible = asset, true
+			for obj, prop in job.ink do -- фото легло -> вектор убираем, чтобы не проглядывал по углам
+				if prop ~= "ImageColor3" then obj.Visible = false end
+			end
+		end
+		texBusy = false
+		pumpTex()
+	end)
+end
 local function icon(name, parent, size, color)
 	local box = new("Frame", {Name = name .. "Icon", Size = O(size or 16, size or 16), AnchorPoint = V2(0.5, 0.5),
 		Position = S(0.5, 0.5), BackgroundTransparency = 1, Active = false}, parent)
@@ -2086,6 +2120,15 @@ local function icon(name, parent, size, color)
 			BackgroundTransparency = 1, Active = false}, box)
 		round(ring, 32)
 		ink[stroke(ring, color, 0, 1.4)] = "Color"
+	end
+	local src = Skin.iconTextures and Skin.iconTextures[name]
+	if type(src) == "string" and src ~= "" then
+		local pic = new("ImageLabel", {Name = name .. "Picture", Size = S(1, 1), AnchorPoint = V2(0.5, 0.5),
+			Position = S(0.5, 0.5), BackgroundTransparency = 1, Image = "", ImageColor3 = color,
+			Active = false, Visible = false}, box)
+		ink[pic] = "ImageColor3"
+		texQueue[#texQueue + 1] = {src = src, pic = pic, ink = ink}
+		pumpTex()
 	end
 	local last = color
 	return box, function(c, anim)
