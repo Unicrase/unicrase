@@ -4475,6 +4475,12 @@ function KB.rebuildRows()
 		}, body)
 		rr(b, 10)
 		local stObj = stroke(b, C.Line, 0.45, 1)
+		table.insert(KB.rowConns, b.MouseEnter:Connect(function()
+			if b.Parent then tween(stObj, fast, {Transparency = 0.18}) end
+		end))
+		table.insert(KB.rowConns, b.MouseLeave:Connect(function()
+			if b.Parent then tween(stObj, fast, {Transparency = 0.45}) end
+		end))
 		local dot = new("Frame", {
 			Size = O(7, 7), Position = O(9, 11), BackgroundColor3 = C.Mut, Active = false, ZIndex = 13,
 		}, b)
@@ -4487,7 +4493,7 @@ function KB.rebuildRows()
 		}, b)
 		local st = new("TextLabel", {
 			Size = U(0.56, -50, 1, 0), Position = U(0.44, 0, 0, 0), BackgroundTransparency = 1,
-			Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 9,
+			Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 10,
 			TextXAlignment = Enum.TextXAlignment.Right, Active = false, ZIndex = 13,
 		}, b)
 		local keyBadge = new("TextLabel", {
@@ -4566,6 +4572,8 @@ function KB.refresh()
 	if KB.editBtn then
 		setp(KB.editBtn, "Text", KB.editing and "✓" or "+")
 		setp(KB.editBtn, "TextColor3", KB.editing and C.Acc or C.Mut)
+		setp(KB.editBtn, "BackgroundColor3", KB.editing and C.Sel or C.Input)
+		setp(KB.editBtn, "BackgroundTransparency", KB.editing and 0.1 or 0.25)
 	end
 	if KB.hdrLbl then
 		local title = KB.resizing and (w .. " × " .. bodyH) or (KB.editing and "KEYBINDS · EDIT" or "KEYBINDS")
@@ -4597,7 +4605,7 @@ function KB.refresh()
 				local kname = KB.getKey(item.id)
 				local stateTxt = item.badge and item.badge() or (onNow and "ON" or "OFF")
 				put(r.btn, {BackgroundColor3 = onNow and C.Sel or C.Card}, animRow)
-				put(r.dot, {BackgroundColor3 = onNow and C.On or C.Mut}, animRow)
+				put(r.dot, {BackgroundColor3 = onNow and C.On or C.Mut, BackgroundTransparency = onNow and 0 or 0.6}, animRow)
 				put(r.lbl, {TextColor3 = onNow and C.W or C.Mut}, animRow)
 				setp(r.state, "Size", U(0.56, -50, 1, 0))
 				setp(r.state, "Position", U(0.44, 0, 0, 0))
@@ -4606,6 +4614,7 @@ function KB.refresh()
 				setp(r.key, "Text", kname ~= "" and kname or "—")
 				setp(r.key, "TextColor3", kname ~= "" and C.AccTx or C.Mut)
 				setp(r.key, "BackgroundColor3", kname ~= "" and C.Sel or C.Input)
+				setp(r.key, "BackgroundTransparency", kname ~= "" and 0.15 or 0.45)
 				setp(r.key, "Visible", true)
 				if r.stroke then put(r.stroke, {Color = onNow and C.On or C.Line}, animRow) end
 			end
@@ -4645,13 +4654,20 @@ function KB.init(og)
 		Text = "KEYBINDS", TextColor3 = C.W, FontFace = GB, TextSize = 11,
 		TextXAlignment = XL, Active = false, ZIndex = 12,
 	}, hdr)
+	new("Frame", { -- тонкий разделитель под шапкой
+		Size = U(1, -20, 0, 1), Position = U(0, 10, 1, -1), BackgroundColor3 = C.Line,
+		BackgroundTransparency = 0.55, Active = false, ZIndex = 12,
+	}, hdr)
 	local editBtn = new("TextButton", {
-		Size = O(24, 24), Position = U(1, -52, 0, 3), BackgroundTransparency = 1,
-		Text = "+", TextColor3 = C.Mut, FontFace = GB, TextSize = 15,
+		Size = O(24, 24), Position = U(1, -52, 0, 3), BackgroundColor3 = C.Input, BackgroundTransparency = 0.25,
+		Text = "+", TextColor3 = C.Mut, FontFace = GB, TextSize = 14,
 		AutoButtonColor = false, Active = true, ZIndex = 12,
 	}, hdr)
-	rr(editBtn, 8)
+	rr(editBtn, 7)
 	KB.editBtn = editBtn
+	local editSt = stroke(editBtn, C.Line, 0.5, 1)
+	table.insert(KB.conns, editBtn.MouseEnter:Connect(function() tween(editSt, fast, {Transparency = 0.2}) end))
+	table.insert(KB.conns, editBtn.MouseLeave:Connect(function() tween(editSt, fast, {Transparency = 0.5}) end))
 	KB.bindTap(editBtn, KB.conns, function()
 		if UICFG.KbCollapsed then UICFG.KbCollapsed = false end
 		KB.editing = not KB.editing
@@ -4660,12 +4676,15 @@ function KB.init(og)
 	end)
 
 	local minBtn = new("TextButton", {
-		Size = O(24, 24), Position = U(1, -26, 0, 3), BackgroundTransparency = 1,
-		Text = "−", TextColor3 = C.Mut, FontFace = GB, TextSize = 15,
+		Size = O(24, 24), Position = U(1, -26, 0, 3), BackgroundColor3 = C.Input, BackgroundTransparency = 0.25,
+		Text = "−", TextColor3 = C.Mut, FontFace = GB, TextSize = 14,
 		AutoButtonColor = false, Active = true, ZIndex = 12,
 	}, hdr)
-	rr(minBtn, 8)
+	rr(minBtn, 7)
 	KB.minBtn = minBtn
+	local minSt = stroke(minBtn, C.Line, 0.5, 1)
+	table.insert(KB.conns, minBtn.MouseEnter:Connect(function() tween(minSt, fast, {Transparency = 0.2}) end))
+	table.insert(KB.conns, minBtn.MouseLeave:Connect(function() tween(minSt, fast, {Transparency = 0.5}) end))
 	KB.bindTap(minBtn, KB.conns, function()
 		UICFG.KbCollapsed = not UICFG.KbCollapsed
 		if UICFG.KbCollapsed then KB.editing = false end
