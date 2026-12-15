@@ -533,7 +533,10 @@ Speed = 0.55, Smoothness = 0.35, Sticker = 0.7, Power = 1, Prediction = 0.1, Max
 -- InstantAimMax — предел мгновенного доворота в градусах: дальше этой ошибки доворот идёт
 -- обычным плавным путём (большой поворот не «щёлкает» камерой через пол-экрана).
 InstantAim = false, InstantAimMax = 30,
-	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true, AimAnywhere = true,
+	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
+	-- AimAnywhere = false: цель выбирается строго в круге FOV; чип «Aim anywhere»
+	-- (вкладка Aim) возвращает свободный отбор без ограничения кругом.
+	AimAnywhere = false,
 TargetLock = false,
 -- Радиусы областей — в ПИКСЕЛЯХ экрана: FovR — радиус круга (область выбора цели),
 -- LockR — радиус удержания цели в Target Lock. Пиксели одинаковы на любом устройстве,
@@ -542,6 +545,9 @@ FovR = 120, LockR = 160,
 -- Rpx: радиусы в пикселях. В сейвах до 4.7.17 радиусами были проценты, и отличить «5 px»
 -- от «5 %» по значению нельзя — поэтому формат помечается явно.
 Rpx = true,
+	-- AAnyDone: миграция AimAnywhere выполнена. Один раз сбрасываем сохранённое true
+	-- (дефолт true из 2c991ab выбирал цель даже вне круга), дальше chip работает сам.
+	AAnyDone = false,
 	Multipoint = false, AdvPredict = false,
 	LeadBias = 40, -- LeadBias: запас авто-предикта, мс
 	Hitbox = false, HitboxSize = 1.5, HeadHitbox = false, HeadHitboxSize = 1.5, HitboxShow = false, -- расширение хитбоксов, студы
@@ -963,6 +969,12 @@ if canFile then
 		-- Sticky из сейвов 4.7.12 и раньше: тем же значением задаём новый Sticker
 		if type(d.AIM) == "table" and type(d.AIM.Sticky) == "number" and type(d.AIM.Sticker) ~= "number" then
 			d.AIM.Sticker = d.AIM.Sticky
+		end
+		-- AimAnywhere (2c991ab) включался по умолчанию: цель выбиралась вообще вне круга FOV.
+		-- Один раз сбрасываем сохранённое true; маркер AAnyDone остаётся в сейве,
+		-- поэтому дальше чип «Aim anywhere» включается и выключается как обычно.
+		if type(d.AIM) == "table" and d.AIM.AimAnywhere == true and not d.AIM.AAnyDone then
+			d.AIM.AimAnywhere, d.AIM.AAnyDone = false, true
 		end
 		-- Проценты старого формата (радиусы до 4.7.17) переводим ДО общей проверки типов,
 		-- иначе 25 % из файла станут 25 px. Порядок: сначала значения из файла — в том числе
