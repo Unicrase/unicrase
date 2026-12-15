@@ -2068,22 +2068,22 @@ Skin.glyphs = {
 	Left = {paths = {{10.5,3, 5.5,8, 10.5,13}}},
 }
 
--- PNG-иконки папок (Lucide): прямая ссылка на PNG, качается так же как фон окна (HttpGet -> writefile -> getcustomasset).
--- Пустая строка или окружение без writefile/getcustomasset -> остаётся векторный глиф выше.
+-- Иконки папок — ассеты, залитые в Roblox: bgFetch отдаёт rbxassetid:// сразу, без скачивания и кэша.
+-- Пустая строка -> остаётся векторный глиф выше.
 Skin.iconTextures = {
-	Main = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/main.png",
-	Targets = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/targets.png",
-	Aim = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/aim.png",
-	FOV = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/fov.png",
-	Hitbox = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/hitbox.png",
-	Color = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/color.png",
-	Players = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/players.png",
-	Servers = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/servers.png",
-	Visual = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/visual.png",
-	Appearance = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/appearance.png",
+	Main = "rbxassetid://132011661930849",
+	Targets = "rbxassetid://92307471802997",
+	Aim = "rbxassetid://118666154489018",
+	FOV = "rbxassetid://118094787581422",
+	Hitbox = "rbxassetid://76784645359686",
+	Color = "rbxassetid://134210795491491",
+	Players = "rbxassetid://90773729799340",
+	Servers = "rbxassetid://111520301117388",
+	Visual = "rbxassetid://114467248765491",
+	Appearance = "rbxassetid://106307703521918",
 }
 
--- Очередь скачивания фото-иконок: одна ссылка за раз, чтобы не долбить HttpGet параллельно.
+-- Очередь иконок: одна ссылка за раз; для rbxassetid:// обработка мгновенная.
 local texQueue, texBusy = {}, false
 local function pumpTex()
 	if texBusy or type(GLB.bgFetch) ~= "function" or not texQueue[1] then return end
