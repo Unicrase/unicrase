@@ -2070,17 +2070,19 @@ Skin.glyphs = {
 
 -- Иконки папок — ассеты, залитые в Roblox: bgFetch отдаёт rbxassetid:// сразу, без скачивания и кэша.
 -- Пустая строка -> остаётся векторный глиф выше.
+-- Иконки папок — Image-ассеты, залитые в Roblox (не Decal!): ImageLabel.Image требует тип Image.
+-- bgFetch отдаёт rbxassetid:// сразу, без скачивания и кэша; пустая строка -> векторный глиф выше.
 Skin.iconTextures = {
-	Main = "rbxassetid://132011661930849",
-	Targets = "rbxassetid://92307471802997",
-	Aim = "rbxassetid://118666154489018",
-	FOV = "rbxassetid://118094787581422",
-	Hitbox = "rbxassetid://76784645359686",
-	Color = "rbxassetid://134210795491491",
-	Players = "rbxassetid://90773729799340",
-	Servers = "rbxassetid://111520301117388",
-	Visual = "rbxassetid://114467248765491",
-	Appearance = "rbxassetid://106307703521918",
+	Main = "rbxassetid://72156496422118",
+	Targets = "rbxassetid://71964128557553",
+	Aim = "rbxassetid://120434432458907",
+	FOV = "rbxassetid://77571294793748",
+	Hitbox = "rbxassetid://82064541478732",
+	Color = "rbxassetid://80233377331698",
+	Players = "rbxassetid://72228883765447",
+	Servers = "rbxassetid://117377422934502",
+	Visual = "rbxassetid://131007362282448",
+	Appearance = "rbxassetid://89964047163478",
 }
 
 -- Очередь иконок: одна ссылка за раз; для rbxassetid:// обработка мгновенная.
