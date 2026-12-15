@@ -971,10 +971,12 @@ if canFile then
 			d.AIM.Sticker = d.AIM.Sticky
 		end
 		-- AimAnywhere (2c991ab) включался по умолчанию: цель выбиралась вообще вне круга FOV.
-		-- Один раз сбрасываем сохранённое true; маркер AAnyDone остаётся в сейве,
-		-- поэтому дальше чип «Aim anywhere» включается и выключается как обычно.
-		if type(d.AIM) == "table" and d.AIM.AimAnywhere == true and not d.AIM.AAnyDone then
-			d.AIM.AimAnywhere, d.AIM.AAnyDone = false, true
+		-- Первая загрузка старого сейва: сбрасываем true и ставим маркер AAnyDone ВСЕГДА —
+		-- иначе сейв с вручную выключенным AimAnywhere (маркер ещё не проставлен) навсегда
+		-- запрещал бы включать чип обратно: миграция срабатывала бы на каждый сохранённый true.
+		if type(d.AIM) == "table" and not d.AIM.AAnyDone then
+			if d.AIM.AimAnywhere == true then d.AIM.AimAnywhere = false end
+			d.AIM.AAnyDone = true
 		end
 		-- Проценты старого формата (радиусы до 4.7.17) переводим ДО общей проверки типов,
 		-- иначе 25 % из файла станут 25 px. Порядок: сначала значения из файла — в том числе
@@ -2103,11 +2105,15 @@ local function pumpTex()
 	texBusy = true
 	local job = table.remove(texQueue, 1)
 	task.spawn(function()
-		local asset = GLB.bgFetch(job.src)
-		if asset and job.pic.Parent then
-			job.pic.Image, job.pic.Visible = asset, true
-			for obj, prop in job.ink do -- фото легло -> вектор убираем, чтобы не проглядывал по углам
-				if prop ~= "ImageColor3" then obj.Visible = false end
+		-- pcall обязателен: исключение внутри не должно навсегда оставить texBusy = true
+		-- и заблокировать загрузку всех остальных иконок.
+		local ok, asset = pcall(GLB.bgFetch, job.src)
+		if not ok then asset = nil end
+		if job.pic.Parent then
+			if asset then
+				job.pic.Image, job.pic.Visible = asset, true
+			else -- картинка не пришла (битый ID/ссылка): проявляем векторный фолбэк
+				for obj in job.ink do obj.Visible = true end
 			end
 		end
 		texBusy = false
@@ -2119,23 +2125,7 @@ local function icon(name, parent, size, color, picCorner)
 		Position = S(0.5, 0.5), BackgroundTransparency = 1, Active = false}, parent)
 	color = color or C.Mut
 	local ink = {}
-	local id = Skin.imageAssets and Skin.imageAssets[name]
-	local src
-	if type(id) == "number" then src = "rbxassetid://" .. id
-	elseif type(id) == "string" and id ~= "" then
-		src = id:find("://", 1, true) and id or ("rbxassetid://" .. id)
-	end
-	if src and type(GLB.bgFetch) == "function" then
-		-- Картинка пользователя ВМЕСТО рисованного глифа: без наложений старой и новой иконки.
-		-- ImageColor3 не задаём (белый по умолчанию) и не пишем в ink: repaint не перекрашивает
-		-- картинку, свечение остаётся оригинальным; прозрачность фона контейнера = 1.
-		local pic = new("ImageLabel", {Name = name .. "Picture", Size = S(1, 1), AnchorPoint = V2(0.5, 0.5),
-			Position = S(0.5, 0.5), BackgroundTransparency = 1, Image = "",
-			ScaleType = Enum.ScaleType.Fit, Active = false, Visible = false}, box)
-		if picCorner then rr(pic, picCorner, picCorner + 4) end -- угол картинки = угол плитки минус 1px
-		texQueue[#texQueue + 1] = {src = src, pic = pic, ink = ink}
-		pumpTex()
-	else
+	local function drawGlyph()
 		local glyph = Skin.glyphs[name]
 		for _, p in glyph.paths or {} do
 			for i = 1, #p - 3, 2 do
@@ -2152,6 +2142,35 @@ local function icon(name, parent, size, color, picCorner)
 			round(ring, 32)
 			ink[stroke(ring, color, 0, 1.4)] = "Color"
 		end
+	end
+	local id = Skin.imageAssets and Skin.imageAssets[name]
+	local src
+	if type(id) == "number" then src = "rbxassetid://" .. id
+	elseif type(id) == "string" and id ~= "" then
+		src = id:find("://", 1, true) and id or ("rbxassetid://" .. id)
+	end
+	if src and type(GLB.bgFetch) == "function" then
+		-- Картинка пользователя ВМЕСТО рисованного глифа: без наложений старой и новой иконки.
+		-- ImageColor3 не задаём (белый по умолчанию) и не пишем в ink: repaint не перекрашивает
+		-- картинку, свечение остаётся оригинальным; прозрачность фона контейнера = 1.
+		local pic = new("ImageLabel", {Name = name .. "Picture", Size = S(1, 1), AnchorPoint = V2(0.5, 0.5),
+			Position = S(0.5, 0.5), BackgroundTransparency = 1, Image = "",
+			ScaleType = Enum.ScaleType.Fit, Active = false, Visible = false}, box)
+		if picCorner then rr(pic, picCorner, picCorner + 4) end -- угол картинки = угол плитки минус 1px
+		drawGlyph() -- фолбэк на случай сбоя картинки: глиф есть, но скрыт (наложений нет)
+		for obj in ink do obj.Visible = false end
+		texQueue[#texQueue + 1] = {src = src, pic = pic, ink = ink}
+		pcall(function() -- модерация или битый ID: Roblox не отрисовал картинку
+			pic.ImageFailed:Connect(function()
+				if pic.Parent then
+					pic.Visible = false -- убрать пустую картинку, чтобы не наезжала на фолбэк
+					for obj in ink do obj.Visible = true end
+				end
+			end)
+		end)
+		pumpTex()
+	else
+		drawGlyph()
 	end
 	local last = color
 	return box, function(c, anim)
@@ -9757,7 +9776,8 @@ local function startMain()
 		bgApplied, bgLoading = src, true
 		setBgStatus("Загрузка…", nil)
 		task.spawn(function()
-			local asset, err = GLB.bgFetch(src)
+			local okB, asset, err = pcall(GLB.bgFetch, src)
+			if not okB then asset, err = nil, "сбой загрузки фона" end
 			if my ~= bgToken or not alive then return end
 			local prev, loaded = bgAsset, false
 			if asset then
