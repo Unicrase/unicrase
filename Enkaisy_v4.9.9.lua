@@ -4454,7 +4454,7 @@ function KB.rebuildRows()
 	if #list == 0 then
 		local emptyBtn = new("TextButton", {
 			Size = U(1, 0, 0, 28), BackgroundColor3 = C.Card, Text = "Пусто — нажми + добавить",
-			TextColor3 = C.Mut, FontFace = GM, TextSize = 10, AutoButtonColor = false,
+			TextColor3 = C.Mut, FontFace = GM, TextSize = 11, AutoButtonColor = false,
 			Active = true, ZIndex = 12, LayoutOrder = 1,
 		}, body)
 		rr(emptyBtn, 10)
@@ -4481,21 +4481,27 @@ function KB.rebuildRows()
 		table.insert(KB.rowConns, b.MouseLeave:Connect(function()
 			if b.Parent then tween(stObj, fast, {Transparency = 0.45}) end
 		end))
+		local bar = new("Frame", { -- акцент-полоска активной строки
+			Size = O(3, 14), Position = O(4, 7), BackgroundColor3 = C.Acc,
+			BackgroundTransparency = 1, Active = false, ZIndex = 13,
+		}, b)
+		round(bar, 2)
 		local dot = new("Frame", {
-			Size = O(7, 7), Position = O(9, 11), BackgroundColor3 = C.Mut, Active = false, ZIndex = 13,
+			Size = O(7, 7), Position = O(11, 11), BackgroundColor3 = C.Mut, Active = false, ZIndex = 13,
 		}, b)
 		round(dot, 4)
 		local lbl = new("TextLabel", {
-			Size = U(0.38, -14, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
-			Text = item.label, TextColor3 = C.Mut, FontFace = GM, TextSize = 11,
+			Size = U(0.38, -20, 1, 0), Position = O(24, 0), BackgroundTransparency = 1,
+			Text = item.label, TextColor3 = C.Mut, FontFace = GM, TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			TextXAlignment = XL, Active = false, ZIndex = 13,
 		}, b)
 		local st = new("TextLabel", {
-			Size = U(0.56, -50, 1, 0), Position = U(0.44, 0, 0, 0), BackgroundTransparency = 1,
-			Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 10,
-			TextXAlignment = Enum.TextXAlignment.Right, Active = false, ZIndex = 13,
+			Size = O(36, 16), Position = U(1, -50, 0.5, 0), AnchorPoint = V2(1, 0.5),
+			BackgroundTransparency = 1, Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 10,
+			TextXAlignment = Enum.TextXAlignment.Center, Active = false, ZIndex = 13,
 		}, b)
+		round(st, 8)
 		local keyBadge = new("TextLabel", {
 			Size = U(0, 38, 0, 20), Position = U(1, -8, 0.5, 0), AnchorPoint = V2(1, 0.5),
 			BackgroundColor3 = C.Input, BackgroundTransparency = 0.15, Text = "—",
@@ -4504,7 +4510,7 @@ function KB.rebuildRows()
 		}, b)
 		rr(keyBadge, 6)
 		stroke(keyBadge, C.Line, 0.35, 1)
-		KB.rows[item.id] = {btn = b, dot = dot, lbl = lbl, state = st, key = keyBadge, stroke = stObj}
+		KB.rows[item.id] = {btn = b, bar = bar, dot = dot, lbl = lbl, state = st, key = keyBadge, stroke = stObj}
 		if KB.editing then
 			KB.bindTap(b, KB.rowConns, function()
 				GLB.TWEEN.pulse(b, 0.95, GLB.TWEEN.pop)
@@ -4593,10 +4599,11 @@ function KB.refresh()
 				put(r.dot, {BackgroundColor3 = added and C.Acc or C.Mut}, animRow)
 				put(r.lbl, {TextColor3 = added and C.W or C.Mut}, animRow)
 				setp(r.state, "Size", U(0.56, -10, 1, 0))
-				setp(r.state, "Position", U(0.44, 0, 0, 0))
+				setp(r.state, "Position", U(1, -10, 0.5, 0))
 				setp(r.state, "Text", added and "✓ Убрать" or "+ Добавить")
-				put(r.state, {TextColor3 = added and C.On or C.Mut}, animRow)
+				put(r.state, {TextColor3 = added and C.On or C.Mut, BackgroundTransparency = 1}, animRow)
 				setp(r.key, "Visible", false)
+				if r.bar then put(r.bar, {BackgroundTransparency = 1}, animRow) end
 				if r.stroke then put(r.stroke, {Color = added and C.Acc or C.Line}, animRow) end
 			else
 				local onNow = item.get() == true
@@ -4607,10 +4614,13 @@ function KB.refresh()
 				put(r.btn, {BackgroundColor3 = onNow and C.Sel or C.Card}, animRow)
 				put(r.dot, {BackgroundColor3 = onNow and C.On or C.Mut, BackgroundTransparency = onNow and 0 or 0.6}, animRow)
 				put(r.lbl, {TextColor3 = onNow and C.W or C.Mut}, animRow)
-				setp(r.state, "Size", U(0.56, -50, 1, 0))
-				setp(r.state, "Position", U(0.44, 0, 0, 0))
+				setp(r.state, "Size", O(36, 16))
+				setp(r.state, "Position", U(1, -50, 0.5, 0))
 				setp(r.state, "Text", stateTxt)
-				put(r.state, {TextColor3 = onNow and C.On or C.Mut}, animRow)
+				put(r.state, {TextColor3 = onNow and C.On or C.Mut,
+					BackgroundColor3 = onNow and C.On or C.Mut,
+					BackgroundTransparency = onNow and 0.86 or 1}, animRow)
+				if r.bar then put(r.bar, {BackgroundTransparency = onNow and 0 or 1}, animRow) end
 				setp(r.key, "Text", kname ~= "" and kname or "—")
 				setp(r.key, "TextColor3", kname ~= "" and C.AccTx or C.Mut)
 				setp(r.key, "BackgroundColor3", kname ~= "" and C.Sel or C.Input)
@@ -4645,13 +4655,17 @@ function KB.init(og)
 	local hdr = new("Frame", {
 		Size = U(1, 0, 0, 30), BackgroundTransparency = 1, Active = true, ZIndex = 11,
 	}, box)
+	new("Frame", { -- мягкая полоса-подложка шапки
+		Size = U(1, 0, 1, 0), BackgroundColor3 = C.Card, BackgroundTransparency = 0.35,
+		Active = false, ZIndex = 11,
+	}, hdr)
 	KB.hdrDot = new("Frame", {
 		Size = O(6, 6), Position = O(10, 12), BackgroundColor3 = C.Acc, Active = false, ZIndex = 12,
 	}, hdr)
 	round(KB.hdrDot, 3)
 	KB.hdrLbl = new("TextLabel", {
 		Size = U(1, -74, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
-		Text = "KEYBINDS", TextColor3 = C.W, FontFace = GB, TextSize = 11,
+		Text = "KEYBINDS", TextColor3 = C.W, FontFace = GB, TextSize = 12,
 		TextXAlignment = XL, Active = false, ZIndex = 12,
 	}, hdr)
 	new("Frame", { -- тонкий разделитель под шапкой
