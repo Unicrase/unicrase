@@ -2101,7 +2101,7 @@ local function pumpTex()
 		pumpTex()
 	end)
 end
-local function icon(name, parent, size, color)
+local function icon(name, parent, size, color, picCorner)
 	local box = new("Frame", {Name = name .. "Icon", Size = O(size or 16, size or 16), AnchorPoint = V2(0.5, 0.5),
 		Position = S(0.5, 0.5), BackgroundTransparency = 1, Active = false}, parent)
 	color = color or C.Mut
@@ -2119,6 +2119,7 @@ local function icon(name, parent, size, color)
 		local pic = new("ImageLabel", {Name = name .. "Picture", Size = S(1, 1), AnchorPoint = V2(0.5, 0.5),
 			Position = S(0.5, 0.5), BackgroundTransparency = 1, Image = "",
 			ScaleType = Enum.ScaleType.Fit, Active = false, Visible = false}, box)
+		if picCorner then rr(pic, picCorner, picCorner + 4) end -- угол картинки = угол плитки минус 1px
 		texQueue[#texQueue + 1] = {src = src, pic = pic, ink = ink}
 		pumpTex()
 	else
@@ -8865,7 +8866,7 @@ local function startMain()
 		round(bar, 2)
 		local tile = new("Frame", {Size = O(24, 24), Position = U(0, 8, 0.5, 0), AnchorPoint = V2(0, 0.5), BackgroundColor3 = C.Card}, tb)
 		rr(tile, 8, 12)
-		local _, icPaint = icon(n, tile, 15)
+		local _, icPaint = icon(n, tile, 22, nil, 7) -- до края плитки (24) с белым зазором 1px
 		local headIcon = icon(n, panel, 18, C.W)
 		headIcon.Position, headIcon.Visible = U(RAIL, Skin.RailBase + 24, 0, HDR + 21), false
 		local lbl = new("TextLabel", {
