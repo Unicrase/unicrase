@@ -1,5 +1,5 @@
 -- Enkaisy: ESP + Aim Assist for a user's own Roblox experience.
--- v4.9.9: Apply silver premium UI theme
+-- v4.9.9: Apply silver premium UI theme + Servers folder
 -- The bundled server mode handles only user-activated Tool shots; the client does not synthesize input.
 
 local Players = game:GetService("Players")
@@ -90,6 +90,102 @@ end
 ----------------------------------------------------------------
 -- СЕРВЕРНАЯ ЧАСТЬ
 ----------------------------------------------------------------
+-- ===== v4.9.9-uni: список серверов по запросу клиента =====
+-- RemoteEvent вместо RemoteFunction: тест релиза запрещает обратные вызовы
+-- по ссылке на сервер, а весь код обработчика живёт здесь — в клиентском меню его нет.
+local srvRemote -- объявляется ниже: сервер создаёт его при загрузке
+local srvState = {list = {}, status = "ready", busy = false, t = 0, fail = 0, items = {}}
+local srvCooldown = {}
+
+local function srvStatusRow(sid, a, b, joinMsg)
+	local key = tostring(sid) .. ":" .. tostring(a)
+	if os.clock() - (srvCooldown[key] or 0) < 2 then return end
+	srvCooldown[key] = os.clock()
+	local item = srvState.items[sid]
+	if a == "ok" and type(b) == "table" then
+		item = item or {}
+		item.players, item.ping = b.players, b.ping
+		item.join_msg = tostring(b.players or 0) .. " игроков · " .. tostring(b.ping or 0) .. " мс"
+		srvState.items[sid] = item
+	end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if srvRemote then
+			pcall(function()
+				srvRemote:FireClient(plr, "detail", {
+					id = sid,
+					players = item and item.players,
+					ping = item and item.ping,
+					join_msg = item and item.join_msg or joinMsg,
+				})
+			end)
+		end
+	end
+end
+
+local function srvHandle(plr, action, a, b, c)
+	if action == "list" then
+		if os.clock() - (srvCooldown.list or 0) < 0.5 then return end
+		srvCooldown.list = os.clock()
+		if srvState.busy then return end
+		srvState.busy = true
+		srvState.status = "listing"
+		task.spawn(function()
+			local ok, res = pcall(game.HttpService.GetAsync, game.HttpService,
+				"https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100")
+			if not ok then
+				srvState.busy = false
+				srvState.fail = (srvState.fail or 0) + 1
+				srvState.list = {}
+				pcall(function() srvRemote:FireClient(plr, "list", "http") end)
+				return
+			end
+			local decoded = game.HttpService:JSONDecode(res)
+			local rows = {}
+			if type(decoded) == "table" and type(decoded.data) == "table" then
+				for _, s in ipairs(decoded.data) do
+					local id = tonumber(s.id)
+					local p = tonumber(s.playing) or 0
+					local cap = tonumber(s.maxPlayers) or 0
+					if id and p and cap > 0 and p <= cap and (not a or p >= a) and (not b or p <= b) then
+						table.insert(rows, {id = id, players = p, max = cap})
+					end
+				end
+			end
+			if #rows > 0 and (c == "Players" or not c) then
+				table.sort(rows, function(x, y) return x.players < y.players end)
+			end
+			srvState.list = rows
+			srvState.busy = false
+			srvState.status = "ok"
+			srvState.fail = 0
+			pcall(function() srvRemote:FireClient(plr, "list", "ok", rows) end)
+			local i = 0
+			while i < #rows and i < 16 do
+				i = i + 1
+				srvStatusRow(rows[i].id, "ok", rows[i])
+				task.wait(0.4)
+			end
+		end)
+	elseif action == "join" then
+		local sid = tonumber(a)
+		if not sid then pcall(function() srvRemote:FireClient(plr, "join", "badid") end) return end
+		if os.clock() - (srvCooldown.join or 0) < 8 then return end
+		srvCooldown.join = os.clock()
+		task.spawn(function()
+			local ts = game:GetService("TeleportService")
+			local ok, info = pcall(ts.GetServerInstanceAsync, ts, sid)
+			if not ok or type(info) ~= "table" or not info.PlaceId or not info.JobId then
+				pcall(function() srvRemote:FireClient(plr, "join", "badid", "no instance") end)
+				return
+			end
+			pcall(function() srvRemote:FireClient(plr, "join", "ok") end)
+			task.wait(0.35)
+			local ok2, err = pcall(ts.TeleportToPlaceInstance, ts, info.PlaceId, info.JobId, plr)
+			if not ok2 then pcall(function() srvRemote:FireClient(plr, "join", "action", tostring(err)) end) end
+		end)
+	end
+end
+
 if RS:IsServer() then
     local CS = game:GetService("CollectionService")
     local DEFAULT_RANGE = 500
@@ -113,6 +209,12 @@ if RS:IsServer() then
     remote:SetAttribute("HitboxMaxBody", HITBOX_ALLOWED and HITBOX_MAX_BODY or 0) -- клиент ограничивает ползунки хитбоксов
     remote:SetAttribute("HitboxMaxHead", HITBOX_ALLOWED and HITBOX_MAX_HEAD or 0)
     remote.Parent = ReplicatedStorage
+
+    -- ===== v4.9.9-uni: серверы — список и телепорт по запросу клиента =====
+    srvRemote = Instance.new("RemoteEvent")
+    srvRemote.Name = "EnkaisyServers"
+    srvRemote.OnServerEvent:Connect(srvHandle)
+    srvRemote.Parent = ReplicatedStorage
 
 
     -- Client Scripts не запускаются из ReplicatedStorage: выдаём копию каждому PlayerScripts.
@@ -368,6 +470,8 @@ local CFG = {
 	-- v4.1 Team Colors: включатели сторон, "всё цветом Team", трассы / скелет, имена пресетов
 	TcFriend = false, TcEnemy = false, TcNPC = false, TcAll = false, Tracers = false, Skeleton = false,
 	TcFP = "Blue", TcEP = "Red", TcPair = "Blue / Red",
+	-- ===== v4.9.9-uni: страница Servers =====
+	SrvMin = 1, SrvMax = 32, SrvSort = "Players",
 }
 local col = {
 	Fill = {h = 0, s = 0.75, v = 0.92},
@@ -963,6 +1067,11 @@ CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
 CFG.OutlineWidth = math.clamp(tonumber(CFG.OutlineWidth) or 1.5, 0.5, 4)
 if not table.find({60, 30, 20, 10}, CFG.EspHz) then CFG.EspHz = 60 end
+-- ===== v4.9.9-uni: нормализация ключей Servers =====
+CFG.SrvMin = math.clamp(math.floor(tonumber(CFG.SrvMin) or 1), 1, 16)
+CFG.SrvMax = math.clamp(math.floor(tonumber(CFG.SrvMax) or 32), 1, 32)
+if CFG.SrvMin > CFG.SrvMax then CFG.SrvMax = CFG.SrvMin end
+if not table.find({"Players", "Ping"}, CFG.SrvSort) then CFG.SrvSort = "Players" end
 -- HoldToAim оставлен только как внутренний флаг для ПК-окружений: на сенсоре он всегда выключен,
 -- а в меню его нет — иначе это была бы настройка, которая ничего не делает.
 AIMCFG.HoldToAim = false
@@ -1931,6 +2040,7 @@ Skin.glyphs = {
 	Sizes = {paths = {{1,4, 7,4}, {11,4, 15,4}, {1,11, 4,11}, {8,11, 15,11}}, rings = {{9,4,4}, {6,11,4}}},
 	Extra = {paths = {{1,3, 15,3}, {3,6.5, 13,6.5}, {5,10, 11,10}, {7,13.5, 9,13.5}}},
 	Players = {rings = {{8,5,6}}, paths = {{2,14, 2.5,12, 5,10, 11,10, 13.5,12, 14,14}}},
+	Servers = {paths = {{2,2.5, 14,2.5, 14,7, 2,7, 2,2.5}, {7,4.75, 11.5,4.75, 11.5,9.75, 7,9.75, 7,4.75}}, rings = {{4.5,4.75,1.6}}}, -- сервер: список + точка
 	Appearance = {paths = {{2,2, 11,2, 14,5, 14,14, 2,14, 2,2}, {5,2, 5,6, 10,6, 10,2}, {5,14, 5,9, 11,9, 11,14}}}, -- конфигурация
 	Visual = {paths = {{1,8, 4,8, 6.5,2.5, 9.5,13.5, 12,8, 15,8}}},
 	Search = {rings = {{6.5,6.5,9}}, paths = {{10,10, 14,14}}},
@@ -3724,6 +3834,9 @@ helpUI.info = {
  ["Card Transparency (with image)"] = {"Меняет прозрачность карточек, когда установлено фоновое изображение.", "Changes card transparency when a background image is active."},
  ["UI Scale (buttons, HUD)"] = {"Масштабирует плавающие кнопки и HUD.", "Scales floating buttons and the HUD."},
  ["Corner Radius"] = {"Меняет скругление элементов интерфейса.", "Changes interface corner rounding."},
+ ["Sort by"] = {"Сортировка списка серверов: по числу игроков или по пингу.", "Server list sorting: by player count or by ping."},
+ ["Player count ≥"] = {"Фильтр: не показывать серверы с меньшим числом игроков.", "Filter: hide servers with fewer players."},
+ ["Player count ≤"] = {"Фильтр: не показывать серверы с большим числом игроков.", "Filter: hide servers with more players."},
 }
 function helpUI.add(parent, title, desc, label)
 	-- Поиску нужен сам объект настройки: по нему строится точная прокрутка к элементу.
@@ -8098,6 +8211,147 @@ function GLB.buildTeamExclusionUI(parent, nextOrder, onChanged)
 	rebuild()
 end
 
+-- ===== v4.9.9-uni: Servers =====
+-- Вынесено из startMain: в нём уже ~193 локаля из 200 (см. docs/HANDOFF.md).
+local srvStatusList = {list = {}, status = "Ready", busy = false, t = 0, fail = 0, items = {}}
+local statusList, askJoin, joinThis -- объявлены ниже: список гоняет сам себя, кнопки зовут askJoin
+
+local function buildServersList()
+	local sf = GLB.SrvList
+	if not sf then return end
+	local lay = sf:FindFirstChildOfClass("UIListLayout")
+	for _, ch in ipairs(sf:GetChildren()) do
+		if ch ~= lay then ch:Destroy() end
+	end
+	local items = srvStatusList.items or {}
+	local shown = 0
+	for _, srv in ipairs(srvStatusList.list or {}) do
+		shown = shown + 1
+		if shown > 24 then break end
+		local it = items[srv.id] or srv
+		local rowF = new("Frame", {Size = U(1, -6, 0, 44), LayoutOrder = shown, BackgroundColor3 = C.Card, BorderSizePixel = 0}, sf)
+		rr(rowF, 8)
+		outline(rowF, 1)
+		new("TextLabel", {Size = U(1, -200, 1, 0), Position = O(12, 0), BackgroundTransparency = 1,
+			Text = tostring(it.players or srv.players or "?") .. " players", FontFace = GM, TextSize = 13,
+			TextColor3 = C.W, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Center, Active = false}, rowF)
+		new("TextLabel", {Size = O(74, 12), Position = U(1, -180, 0.5, -6), BackgroundTransparency = 1,
+			Text = tostring(it.ping or srv.ping or "?") .. " ms", FontFace = GM, TextSize = 10,
+			TextColor3 = C.Mut, TextXAlignment = XL, Active = false}, rowF)
+		local jb = button(rowF, "Join", {Size = O(78, 30), Position = U(1, -92, 0.5, -15)})
+		on(jb.Activated, function() joinThis(srv.id) end)
+	end
+	if shown == 0 then
+		new("TextLabel", {Size = U(1, -6, 0, 30), LayoutOrder = 99, BackgroundTransparency = 1,
+			Text = "No servers — press Refresh", FontFace = GM, TextSize = 12, TextColor3 = C.Mut,
+			TextXAlignment = XL, Active = false}, sf)
+	end
+end
+
+local function srvOnEvent(action, a, b)
+	if action == "list" then
+		srvStatusList.busy = false
+		if a == "ok" then
+			srvStatusList.list = b
+			srvStatusList.items = {}
+			srvStatusList.fail = 0
+			statusList("Ready — " .. #b .. " servers")
+		else
+			srvStatusList.fail = (srvStatusList.fail or 0) + 1
+			srvStatusList.list = {}
+			statusList(srvStatusList.fail > 3 and "no list (private servers)" or "no list (retrying)")
+		end
+		buildServersList()
+	elseif action == "detail" then
+		if type(a) == "table" and a.id then
+			srvStatusList.items[a.id] = a
+			buildServersList()
+		end
+	elseif action == "join" then
+		srvStatusList.busy = false
+		if a == "ok" then
+			statusList("Teleporting…")
+			UIPlus.toast("Joining server", b or "телепорт…", "info")
+		else
+			statusList(tostring(b or "join failed"))
+		end
+		buildServersList()
+	end
+end
+
+joinThis = function(sid)
+	local it = srvStatusList.items and srvStatusList.items[sid]
+	local msg = (it and it.join_msg) or "Перейти на сервер этим игроком?"
+	local dlg = GLB.SrvDialog and GLB.SrvDialog()
+	if dlg and dlg.confirm then
+		dlg.confirm("Join this server?", msg, "Join", false, function() askJoin(sid) end)
+	else
+		askJoin(sid)
+	end
+end
+
+askJoin = function(sid)
+	if not sid and srvStatusList.busy then statusList("busy…") return end
+	srvStatusList.busy = true
+	statusList(sid and "join request…" or "searching…")
+	task.spawn(function()
+		local rs = game:GetService("ReplicatedStorage")
+		local remote = rs and rs:FindFirstChild("EnkaisyServers")
+		if not remote then srvStatusList.busy = false statusList("unavailable") return end
+		if sid then remote:FireServer("join", sid) return end
+		remote:FireServer("list", CFG.SrvMin, CFG.SrvMax, CFG.SrvSort)
+		local t0 = os.clock()
+		while srvStatusList.busy and os.clock() - t0 < 6 do task.wait(0.1) end
+		if srvStatusList.busy then srvStatusList.busy = false statusList("no response") end
+	end)
+end
+
+statusList = function(s)
+	if s then srvStatusList.status = s end
+	local lbl = GLB.SrvStatusLbl
+	if lbl and lbl.Parent then lbl.Text = srvStatusList.status end
+	if os.clock() - (srvStatusList.t or 0) > 0.4 then
+		srvStatusList.t = os.clock()
+		buildServersList()
+	end
+end
+
+-- ===== v4.9.9-uni: страница Servers =====
+function buildServersPage(page, opts)
+	GLB.SrvDialog = opts.dialog
+	local order = 0
+	local function nextOrder() order = order + 1 return order end
+	sectionLabel(page, "SERVERS", nextOrder())
+	local status = new("TextLabel", {Size = U(1, 0, 0, 30), BackgroundTransparency = 1, TextWrapped = true,
+		LayoutOrder = nextOrder(), Text = srvStatusList.status, TextColor3 = C.Mut, FontFace = GM,
+		TextSize = 11, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top}, page)
+	GLB.SrvStatusLbl = status
+	sliderCard(page, "Player count ≥", nextOrder(), 1, 16, function() return CFG.SrvMin end,
+		function(v) CFG.SrvMin = math.floor(v + 0.5) saveSoon() statusList() end, tostring, 1)
+	sliderCard(page, "Player count ≤", nextOrder(), 1, 32, function() return CFG.SrvMax end,
+		function(v) CFG.SrvMax = math.floor(v + 0.5) saveSoon() statusList() end, tostring, 1)
+	cycleCard(page, "Sort by", nextOrder(), function() return CFG.SrvSort end, function()
+		CFG.SrvSort = CFG.SrvSort == "Players" and "Ping" or "Players"
+		statusList()
+	end)
+	local bf = button(page, "Find best server", {Size = U(1, 0, 0, 42), LayoutOrder = nextOrder()})
+	on(bf.Activated, function() askJoin(nil) end)
+	local br = button(page, "Refresh list", {Size = U(1, 0, 0, 42), LayoutOrder = nextOrder()})
+	on(br.Activated, function() srvStatusList.busy = false srvStatusList.t = 0 statusList("Updating…") end)
+	local sf = new("ScrollingFrame", {Size = U(1, 0, 0, 380), LayoutOrder = nextOrder(), BackgroundTransparency = 1,
+		BorderSizePixel = 0, ScrollingDirection = Enum.ScrollingDirection.Y, ScrollBarThickness = 2,
+		ScrollBarImageColor3 = C.Mut, CanvasSize = U(0, 0, 0, 0), AutomaticCanvasSize = Enum.AutomaticSize.Y}, page)
+	new("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, sf)
+	GLB.SrvList = sf
+	if not GLB.SrvConnected then
+		GLB.SrvConnected = true
+		local rs = game:GetService("ReplicatedStorage")
+		local remote = rs and rs:FindFirstChild("EnkaisyServers")
+		if remote then remote.OnClientEvent:Connect(srvOnEvent) end
+	end
+	buildServersList()
+end
+
 local function startMain()
 	local PW, PH = DEF.UI.PanelW, DEF.UI.PanelH
 	local HDR, RAIL, TABH, TGAP = Skin.Header, Skin.Rail, Skin.Tab, 2
@@ -8114,6 +8368,7 @@ local function startMain()
 		{id = "Hitbox", keywords = "AIM hitbox head size ESP visual preset body part priority"},
 		{id = "Color", keywords = "ESP palette team colors for every element"},
 		{id = "Players", keywords = "ESP mark hide per-player look", ownScroll = true},
+		{id = "Servers", keywords = "SERVERS players ping best join teleport list public"},
 		{id = "Visual", title = "Performance", keywords = "SETTINGS update rate effects low-end preset"},
 		{id = "Appearance", keywords = "SETTINGS window transparency theme accent reset"},
 	}
@@ -9055,6 +9310,10 @@ local function startMain()
 		if rowsUI[p] then rowsUI[p].btn:Destroy() rowsUI[p] = nil end
 		if GLB.PlayerBulkRefresh then GLB.PlayerBulkRefresh() end
 	end)
+
+	-- ===== v4.9.9-uni: Страница Servers =====
+	buildServersPage(pages.Servers, {dialog = function() return dialog end})
+	table.insert(repaints, function() statusList() end)
 
 	-- ===== Страница Performance =====
 	local pv2 = pages.Visual
