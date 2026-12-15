@@ -122,7 +122,7 @@ local function srvStatusRow(sid, a, b, joinMsg)
 	end
 end
 
-local function srvHandle(plr, action, a, b, c)
+local function srvHandle(plr, action, a, b, c, d)
 	if action == "list" then
 		if os.clock() - (srvCooldown.list or 0) < 0.5 then return end
 		srvCooldown.list = os.clock()
@@ -146,13 +146,21 @@ local function srvHandle(plr, action, a, b, c)
 					local id = tonumber(s.id)
 					local p = tonumber(s.playing) or 0
 					local cap = tonumber(s.maxPlayers) or 0
-					if id and p and cap > 0 and p <= cap and (not a or p >= a) and (not b or p <= b) then
-						table.insert(rows, {id = id, players = p, max = cap})
+					local ping = tonumber(s.ping)
+					-- API отдаёт пинг то в секунтах, то в миллисекундах: значения < 2 читаем как секунды
+					if ping and ping < 2 then ping = ping * 1000 end
+					if ping then ping = math.floor(ping + 0.5) end
+					if id and p and cap > 0 and p <= cap and (not a or p >= a) and (not b or p <= b) and (not d or not ping or ping <= d) then
+						table.insert(rows, {id = id, players = p, max = cap, ping = ping})
 					end
 				end
 			end
-			if #rows > 0 and (c == "Players" or not c) then
-				table.sort(rows, function(x, y) return x.players < y.players end)
+			if #rows > 0 then
+				if c == "Ping" then
+					table.sort(rows, function(x, y) return (x.ping or math.huge) < (y.ping or math.huge) end)
+				else
+					table.sort(rows, function(x, y) return x.players < y.players end)
+				end
 			end
 			srvState.list = rows
 			srvState.busy = false
@@ -471,7 +479,7 @@ local CFG = {
 	TcFriend = false, TcEnemy = false, TcNPC = false, TcAll = false, Tracers = false, Skeleton = false,
 	TcFP = "Blue", TcEP = "Red", TcPair = "Blue / Red",
 	-- ===== v4.9.9-uni: страница Servers =====
-	SrvMin = 1, SrvMax = 32, SrvSort = "Players",
+	SrvMin = 1, SrvMax = 32, SrvSort = "Players", SrvPing = 0,
 }
 local col = {
 	Fill = {h = 0, s = 0.75, v = 0.92},
@@ -1072,6 +1080,7 @@ CFG.SrvMin = math.clamp(math.floor(tonumber(CFG.SrvMin) or 1), 1, 16)
 CFG.SrvMax = math.clamp(math.floor(tonumber(CFG.SrvMax) or 32), 1, 32)
 if CFG.SrvMin > CFG.SrvMax then CFG.SrvMax = CFG.SrvMin end
 if not table.find({"Players", "Ping"}, CFG.SrvSort) then CFG.SrvSort = "Players" end
+CFG.SrvPing = math.clamp(math.floor(tonumber(CFG.SrvPing) or 0), 0, 500)
 -- HoldToAim оставлен только как внутренний флаг для ПК-окружений: на сенсоре он всегда выключен,
 -- а в меню его нет — иначе это была бы настройка, которая ничего не делает.
 AIMCFG.HoldToAim = false
@@ -3837,6 +3846,7 @@ helpUI.info = {
  ["Sort by"] = {"Сортировка списка серверов: по числу игроков или по пингу.", "Server list sorting: by player count or by ping."},
  ["Player count ≥"] = {"Фильтр: не показывать серверы с меньшим числом игроков.", "Filter: hide servers with fewer players."},
  ["Player count ≤"] = {"Фильтр: не показывать серверы с большим числом игроков.", "Filter: hide servers with more players."},
+ ["Max ping"] = {"Фильтр по пингу: не показывать серверы с пингом выше значения; 0 — выключен.", "Ping filter: hides servers with ping above the value; 0 turns it off."},
 }
 function helpUI.add(parent, title, desc, label)
 	-- Поиску нужен сам объект настройки: по нему строится точная прокрутка к элементу.
@@ -8224,8 +8234,23 @@ local function buildServersList()
 		if ch ~= lay then ch:Destroy() end
 	end
 	local items = srvStatusList.items or {}
-	local shown = 0
+	-- клиентская копия: фильтры и сортировка применяются сразу, без перезапроса
+	local view = {}
 	for _, srv in ipairs(srvStatusList.list or {}) do
+		if srv.players >= CFG.SrvMin and srv.players <= CFG.SrvMax
+			and (CFG.SrvPing <= 0 or not srv.ping or srv.ping <= CFG.SrvPing) then
+			view[#view + 1] = srv
+		end
+	end
+	if #view > 1 then
+		if CFG.SrvSort == "Ping" then
+			table.sort(view, function(x, y) return (x.ping or math.huge) < (y.ping or math.huge) end)
+		else
+			table.sort(view, function(x, y) return x.players < y.players end)
+		end
+	end
+	local shown = 0
+	for _, srv in ipairs(view) do
 		shown = shown + 1
 		if shown > 24 then break end
 		local it = items[srv.id] or srv
@@ -8246,6 +8271,12 @@ local function buildServersList()
 			Text = "No servers — press Refresh", FontFace = GM, TextSize = 12, TextColor3 = C.Mut,
 			TextXAlignment = XL, Active = false}, sf)
 	end
+	-- статус показывает число серверов ПОСЛЕ клиентских фильтров
+	local lbl = GLB.SrvStatusLbl
+	if lbl and lbl.Parent and srvStatusList.status:sub(1, 5) == "Ready" then
+		lbl.Text = "Ready — " .. shown .. " servers"
+	end
+	return shown
 end
 
 local function srvOnEvent(action, a, b)
@@ -8256,7 +8287,17 @@ local function srvOnEvent(action, a, b)
 			srvStatusList.items = {}
 			srvStatusList.fail = 0
 			statusList("Ready — " .. #b .. " servers")
+			-- Find best: авто-телепорт на первый (лучший по текущей сортировке) сервер
+			if srvStatusList.autoJoin then
+				srvStatusList.autoJoin = false
+				if #b > 0 then
+					askJoin(b[1].id)
+				else
+					statusList("no servers for these filters")
+				end
+			end
 		else
+			srvStatusList.autoJoin = false
 			srvStatusList.fail = (srvStatusList.fail or 0) + 1
 			srvStatusList.list = {}
 			statusList(srvStatusList.fail > 3 and "no list (private servers)" or "no list (retrying)")
@@ -8297,12 +8338,13 @@ askJoin = function(sid)
 	task.spawn(function()
 		local rs = game:GetService("ReplicatedStorage")
 		local remote = rs and rs:FindFirstChild("EnkaisyServers")
-		if not remote then srvStatusList.busy = false statusList("unavailable") return end
+		if not remote then srvStatusList.busy = false srvStatusList.autoJoin = false statusList("unavailable") return end
 		if sid then remote:FireServer("join", sid) return end
-		remote:FireServer("list", CFG.SrvMin, CFG.SrvMax, CFG.SrvSort)
+		srvStatusList.autoJoin = true
+		remote:FireServer("list", CFG.SrvMin, CFG.SrvMax, CFG.SrvSort, CFG.SrvPing)
 		local t0 = os.clock()
 		while srvStatusList.busy and os.clock() - t0 < 6 do task.wait(0.1) end
-		if srvStatusList.busy then srvStatusList.busy = false statusList("no response") end
+		if srvStatusList.busy then srvStatusList.busy = false srvStatusList.autoJoin = false statusList("no response") end
 	end)
 end
 
@@ -8327,9 +8369,12 @@ function buildServersPage(page, opts)
 		TextSize = 11, TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Top}, page)
 	GLB.SrvStatusLbl = status
 	sliderCard(page, "Player count ≥", nextOrder(), 1, 16, function() return CFG.SrvMin end,
-		function(v) CFG.SrvMin = math.floor(v + 0.5) saveSoon() statusList() end, tostring, 1)
+		function(v) CFG.SrvMin = math.floor(v + 0.5) if CFG.SrvMin > CFG.SrvMax then CFG.SrvMax = CFG.SrvMin end saveSoon() statusList() end, tostring, 1)
 	sliderCard(page, "Player count ≤", nextOrder(), 1, 32, function() return CFG.SrvMax end,
-		function(v) CFG.SrvMax = math.floor(v + 0.5) saveSoon() statusList() end, tostring, 1)
+		function(v) CFG.SrvMax = math.floor(v + 0.5) if CFG.SrvMax < CFG.SrvMin then CFG.SrvMin = CFG.SrvMax end saveSoon() statusList() end, tostring, 1)
+	sliderCard(page, "Max ping", nextOrder(), 0, 500, function() return CFG.SrvPing end,
+		function(v) CFG.SrvPing = math.floor(v + 0.5) saveSoon() statusList() end,
+		function(v) return v <= 0 and "off" or "≤ " .. v .. " ms" end, 1)
 	cycleCard(page, "Sort by", nextOrder(), function() return CFG.SrvSort end, function()
 		CFG.SrvSort = CFG.SrvSort == "Players" and "Ping" or "Players"
 		statusList()
