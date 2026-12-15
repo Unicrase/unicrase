@@ -465,6 +465,7 @@ local CFG = {
 	On = true, Mode = "Players",
 	Hl = true, Names = false, HP = false, Pct = false,
 	TeamCheck = false, HideDead = true, Rainbow = false, Disp = false,
+	Chams = false, -- все игроки подсвечены сквозь стены всегда, как Chams в Infinity Yield
 	Fill = 0.32, Outline = 0.92, OutlineWidth = 1.5, NameSize = 16, NameLen = 14,
 	Dist = false, HPColor = false, Limit = true, LimitN = 30, MaxDist = DIST_MAX,
 	-- Далёкая цель занимает на экране пару пикселей, и Highlight физически не виден.
@@ -3510,6 +3511,11 @@ local function frame()
 			-- Highlight создаём только для видимых целей: у Roblox лимит 31 экземпляр,
 			-- и выключенный тоже занимает слот (иначе подсветка пропадает у части целей)
 			local want = (pv(o.plr, "Hl", CFG.Hl) and vis) and true or false
+			-- Chams (Infinity Yield): все игроки и любые типы моделей персонажей —
+			-- подсветка сквозь стены без фильтров дистанции, лимита и «скрытых мёртвых».
+			-- Ростер esp уже прошёл allowed(): Hide/TeamCheck/TargetWH/исключения команд
+			-- и фильтр ModelNames здесь продолжают действовать — обходится только vis.
+			if not want and CFG.Chams and o.plr then want = true end
 			hlSet(char, o, want)
 			local hum = o.hum
 			local hpNow, hpMax = RIG.health(char)
@@ -3794,6 +3800,7 @@ helpUI.info = {
  ["Animation speed"] = {"Общая скорость анимации: перелив цвета, узор, эффекты.", "Overall animation speed: color cycling, pattern, effects."},
  ["Target lock"] = {"Удерживает выбранную цель.", "Keeps the selected target locked."},
  ["Highlight"] = {"Подсвечивает цели.", "Highlights targets."},
+ ["Chams"] = {"Все игроки подсвечены сквозь стены всегда — как Chams в Infinity Yield: без фильтров дистанции, лимита и Hide dead. Явные скрытия (Hide, Team check, исключения) действуют.", "All players stay highlighted through walls — like Infinity Yield's Chams: ignores distance limits and Hide dead. Explicit hides (Hide, Team check, exclusions) still apply."},
  ["Names"] = {"Показывает имена целей.", "Shows target names."},
  ["HP bar"] = {"Показывает полосу здоровья.", "Shows the health bar."},
  ["HP %"] = {"Показывает здоровье в процентах.", "Shows health as a percentage."},
@@ -9082,6 +9089,7 @@ local function startMain()
 		{"Highlight", "Hl"}, {"Names", "Names"}, {"HP bar", "HP"}, {"HP %", "Pct"},
 		{"Team check", "TeamCheck", updAll}, {"Hide dead", "HideDead"},
 		{"Rainbow", "Rainbow", refreshHL}, {"Display name", "Disp"},
+		{"Chams", "Chams"},
 	})
 
 	-- размеры и прозрачность подсветки: раньше жили в отдельной папке, теперь рядом с самим ESP
