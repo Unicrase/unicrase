@@ -408,6 +408,22 @@ for _, k in ipairs({"Frame", "TextLabel", "TextButton", "TextBox", "ImageLabel",
     STRICT_CLASS[k] = true
 end
 
+-- У чисто-модификаторных классов Roblox нет GUI-членов (Visible, Position, Background*…).
+-- Общий ALLOWED_PROPS пропускал бы их, и эмулятор оставался зелёным там, где Roblox
+-- падал с «X is not a valid member of Y» — баг Visible на UIStroke прошёл именно так.
+CLASS_MEMBERS = {
+    UIStroke = {ApplyStrokeMode = true, Color = true, LineJoinMode = true, Thickness = true, Transparency = true},
+    UICorner = {CornerRadius = true},
+    UIScale = {Scale = true},
+    UIGradient = {Color = true, Enabled = true, Offset = true, Rotation = true, Transparency = true,
+        Texture = true, TextureSize = true, TextureSpeed = true},
+    UIPadding = {PaddingBottom = true, PaddingLeft = true, PaddingRight = true, PaddingTop = true},
+    UIListLayout = {FillDirection = true, HorizontalAlignment = true, HorizontalSortDirection = true,
+        Padding = true, SortOrder = true, VerticalAlignment = true, VerticalSortDirection = true},
+    UIGridLayout = {CellLayoutOrder = true, CellPadding = true, CellSize = true, FillDirection = true,
+        HorizontalAlignment = true, SortOrder = true, StartCorner = true, VerticalAlignment = true},
+}
+
 -- методы, которые эмулятор подменяет на инстансах (в Roblox это настоящие члены)
 EMU_METHOD = {}
 for _, k in ipairs({"WaitForChild", "FindFirstChild", "FindFirstChildOfClass", "GetChildren", "GetDescendants",
@@ -655,16 +671,26 @@ local function newInstance(cls)
             -- а ошибка "X is not a valid member of Y" и падение того кода, что его ставит.
             -- строгость только для GUI-инстансов: сервисы, игроки и камеры эмулятор
             -- настраивает сам, и подменять там члены — нормальный приём заглушки
-            local strict = STRICT_CLASS[tostring(rawget(t, "ClassName"))]
-            if strict and type(k) == "string" and not ALLOWED_PROPS[k] and k:sub(1, 1) ~= "_"
-                and k ~= "children" and k ~= "ClassName" and k ~= "Name"
-                and not EMU_METHOD[k] then
-                -- Раньше здесь стояло ещё `type(v) ~= "function"`, и тогда
-                -- `obj.style = function() ... end` проходил молча: эмулятор
-                -- зеленел там, где Roblox падал. Исключение теперь только по
-                -- именам из EMU_METHOD (подмена готовых методов заглушками).
-                error(string.format("%s is not a valid member of %s", tostring(k),
-                    tostring(rawget(t, "ClassName"))), 2)
+            local cls = tostring(rawget(t, "ClassName"))
+            local strict = STRICT_CLASS[cls]
+            if strict and type(k) == "string" then
+                local internal = k:sub(1, 1) == "_" or k == "children" or k == "ClassName" or k == "Name"
+                    or EMU_METHOD[k]
+                local ok
+                if CLASS_MEMBERS[cls] then
+                    -- у модификаторного класса список членов свой: общий ALLOWED_PROPS
+                    -- пропускал бы, например, Visible на UIStroke, а Roblox его отвергает.
+                    ok = internal or CLASS_MEMBERS[cls][k] == true
+                else
+                    ok = internal or ALLOWED_PROPS[k]
+                end
+                if not ok then
+                    -- Раньше здесь стояло ещё `type(v) ~= "function"`, и тогда
+                    -- `obj.style = function() ... end` проходил молча: эмулятор
+                    -- зеленел там, где Roblox падал. Исключение теперь только по
+                    -- именам из EMU_METHOD (подмена готовых методов заглушками).
+                    error(string.format("%s is not a valid member of %s", tostring(k), cls), 2)
+                end
             end
             rawset(t, k, v)
         end,

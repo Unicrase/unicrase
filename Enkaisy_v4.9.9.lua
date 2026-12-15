@@ -2113,7 +2113,7 @@ local function pumpTex()
 			if asset then
 				job.pic.Image, job.pic.Visible = asset, true
 			else -- картинка не пришла (битый ID/ссылка): проявляем векторный фолбэк
-				for obj in job.ink do obj.Visible = true end
+				for _, g in ipairs(job.gates or {}) do g.Visible = true end
 			end
 		end
 		texBusy = false
@@ -2125,6 +2125,7 @@ local function icon(name, parent, size, color, picCorner)
 		Position = S(0.5, 0.5), BackgroundTransparency = 1, Active = false}, parent)
 	color = color or C.Mut
 	local ink = {}
+	local gates = {} -- рамки глифа: только у них есть Visible (у UIStroke его нет)
 	local function drawGlyph()
 		local glyph = Skin.glyphs[name]
 		for _, p in glyph.paths or {} do
@@ -2134,6 +2135,7 @@ local function icon(name, parent, size, color, picCorner)
 					Size = S((math.sqrt(dx*dx + dy*dy) + 0.7)/16, 1.45/16), Rotation = math.deg(math.atan2(dy, dx)),
 					BackgroundColor3 = color, Active = false}, box)
 				ink[line] = "BackgroundColor3"
+				gates[#gates + 1] = line
 			end
 		end
 		for _, r in glyph.rings or {} do
@@ -2141,6 +2143,7 @@ local function icon(name, parent, size, color, picCorner)
 				BackgroundTransparency = 1, Active = false}, box)
 			round(ring, 32)
 			ink[stroke(ring, color, 0, 1.4)] = "Color"
+			gates[#gates + 1] = ring
 		end
 	end
 	local id = Skin.imageAssets and Skin.imageAssets[name]
@@ -2158,13 +2161,13 @@ local function icon(name, parent, size, color, picCorner)
 			ScaleType = Enum.ScaleType.Fit, Active = false, Visible = false}, box)
 		if picCorner then rr(pic, picCorner, picCorner + 4) end -- угол картинки = угол плитки минус 1px
 		drawGlyph() -- фолбэк на случай сбоя картинки: глиф есть, но скрыт (наложений нет)
-		for obj in ink do obj.Visible = false end
-		texQueue[#texQueue + 1] = {src = src, pic = pic, ink = ink}
+		for _, g in ipairs(gates) do g.Visible = false end
+		texQueue[#texQueue + 1] = {src = src, pic = pic, ink = ink, gates = gates}
 		pcall(function() -- модерация или битый ID: Roblox не отрисовал картинку
 			pic.ImageFailed:Connect(function()
 				if pic.Parent then
 					pic.Visible = false -- убрать пустую картинку, чтобы не наезжала на фолбэк
-					for obj in ink do obj.Visible = true end
+					for _, g in ipairs(gates) do g.Visible = true end
 				end
 			end)
 		end)
