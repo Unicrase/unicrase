@@ -527,13 +527,13 @@ CircleFollow = true, CircleX = 0.5, CircleY = 0.5, -- круг (ВИЗУАЛ): �
 ShowFOV = true, DebugHUD = true,
 -- Наводка = три независимых параметра: Speed (базовая скорость), Smoothness (мягкость
 -- кривой и отсутствие рывков), Sticker (сила удержания цели после захвата).
-Speed = 0.16, Smoothness = 0.5, Sticker = 0.7, Prediction = 0.1, MaxDistance = 500,
+Speed = 0.55, Smoothness = 0.35, Sticker = 0.7, Power = 1, Prediction = 0.1, MaxDistance = 500,
 -- Мгновенная наводка: цель в круге → камера сразу встаёт на неё (Speed/Smoothness не работают),
 -- но строго на упреждённую точку: перелёта нет. Sticker продолжает удерживать цель.
 -- InstantAimMax — предел мгновенного доворота в градусах: дальше этой ошибки доворот идёт
 -- обычным плавным путём (большой поворот не «щёлкает» камерой через пол-экрана).
 InstantAim = false, InstantAimMax = 30,
-	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true,
+	TargetPart = "Head", Priority = "Crosshair", VisFromHead = true, AimAnywhere = true,
 TargetLock = false,
 -- Радиусы областей — в ПИКСЕЛЯХ экрана: FovR — радиус круга (область выбора цели),
 -- LockR — радиус удержания цели в Target Lock. Пиксели одинаковы на любом устройстве,
@@ -1028,8 +1028,8 @@ local function radiusPx(v, lo, hi)
 	return math.clamp(n, lo, hi)
 end
 AIMCFG.FovR = radiusPx(AIMCFG.FovR, 5, 360) or 120
-AIMCFG.Speed = math.clamp(tonumber(AIMCFG.Speed) or 0.16, 0.01, 1)
-AIMCFG.Smoothness = math.clamp(tonumber(AIMCFG.Smoothness) or 0.5, 0, 1)
+AIMCFG.Speed = math.clamp(tonumber(AIMCFG.Speed) or 0.55, 0.01, 1)
+AIMCFG.Smoothness = math.clamp(tonumber(AIMCFG.Smoothness) or 0.35, 0, 1)
 -- старые сейвы: один Smoothness делал и скорость, и плавность, а Sticky считался наоборот
 if AIMCFG.Sticker == nil then
 	AIMCFG.Sticker = tonumber(AIMCFG.Sticky) or 0.7
@@ -1038,6 +1038,8 @@ else
 end
 AIMCFG.Sticker = math.clamp(AIMCFG.Sticker, 0, 1)
 AIMCFG.InstantAimMax = math.clamp(tonumber(AIMCFG.InstantAimMax) or 30, 1, 180)
+-- Aim power: множитель предела скорости доворота (1 = прежний потолок, до 4×)
+AIMCFG.Power = math.clamp(tonumber(AIMCFG.Power) or 1, 0, 1)
 AIMCFG.Prediction = math.clamp(AIMCFG.Prediction, 0, 0.6)
 AIMCFG.LeadBias = math.clamp(AIMCFG.LeadBias, 0, 300)
 AIMCFG.MaxDistance = math.clamp(AIMCFG.MaxDistance, 50, 2000)
@@ -3764,6 +3766,8 @@ helpUI.info = {
  ["Keybinds width (px)"] = {"Ширина плавающей панели KEYBINDS в пикселях (130…340 px). Также меняется перетаскиванием правого нижнего угла панели.", "Width of the floating KEYBINDS panel in pixels (130–340 px). Can also be adjusted by dragging the panel's bottom-right corner."},
  ["Keybinds height (px)"] = {"Высота списка функций в панели KEYBINDS: 0 (Auto) подстраивает высоту под число строк, 60…460 px задаёт фиксированную высоту с прокруткой.", "Height of the feature list in KEYBINDS: 0 (Auto) fits the rows automatically, 60–460 px sets a fixed scrollable height."},
  ["Aim speed"] = {"Базовая скорость движения прицела к цели: большее значение — быстрее. Плавность и удержание настраиваются отдельно.", "Base speed of the crosshair moving to the target: higher is faster. Softness and hold are separate settings."},
+ ["Aim power"] = {"Множитель предела скорости доворота: 1 — обычный потолок, выше — прицел догоняет цель почти мгновенно (до 4×). Работает вместе со Speed.", "Turn-rate ceiling multiplier: 1 is the normal cap; higher makes the crosshair catch up almost instantly (up to 4×). Works together with Speed."},
+ ["Aim anywhere"] = {"Отбор цели без ограничения кругом: любая видимая цель на экране. Круг FOV остаётся визуальным, Lock radius продолжает работать.", "Target selection without the circle: any visible on-screen target qualifies. The FOV circle stays visual; Lock radius still applies."},
  ["Aim smoothness"] = {"Мягкость движения: выше — прицел разгоняется и останавливается плавно, без рывков. 0 — резкий мгновенный отклик, скорость при этом не меняется.", "Motion softness: higher accelerates and settles smoothly, without jerks. 0 is an instant response; the speed itself does not change."},
  ["Manual predict (sec)"] = {"Ручное упреждение в секундах.", "Manual prediction time in seconds."},
  ["Auto predict bias (ms)"] = {"Поправка автоматического упреждения в миллисекундах.", "Automatic prediction bias in milliseconds."},
@@ -5890,6 +5894,8 @@ local function buildAim(page, api)
 	slider("Aim speed", "Speed", 0.01, 1, 0.01, 2)
 	slider("Aim smoothness", "Smoothness", 0, 1, 0.05, 2)
 	slider("Sticker (hold on target)", "Sticker", 0, 1, 0.05, 2)
+	-- Aim power: множитель потолка скорости — главная «сила» наводки при плавном пути
+	slider("Aim power", "Power", 0, 1, 0.05, 2)
 	-- Мгновенная наводка: ползунки скорости и плавности гаснут — они на неё не влияют
 	local function dimAimCard(key, dim)
 		local card = aimSliderCards[key]
@@ -5903,6 +5909,7 @@ local function buildAim(page, api)
 		local dim = A.InstantAim and 0.55 or 0
 		dimAimCard("Speed", dim)
 		dimAimCard("Smoothness", dim)
+		dimAimCard("Power", dim)
 		-- предел угла имеет смысл только при включённой мгновенной наводке
 		dimAimCard("InstantAimMax", A.InstantAim and 0 or 0.55)
 	end
@@ -5969,7 +5976,8 @@ local function buildAim(page, api)
 		updAll()
 		refreshAll(true)
 	end)
-	cycle("Target priority", "Priority", {"Crosshair", "Distance", "Lowest HP"})
+	cycle("Target priority", "Priority", {"Crosshair", "Distance", "Lowest HP", "Highest HP"})
+	chips({{"Aim anywhere", "AimAnywhere", nil, "Отбор цели без ограничения кругом: любая видимая цель на экране. Круг FOV остаётся визуальным, Lock radius продолжает работать"}})
 	chips({{"Visibility from head", "VisFromHead"}})
 
 	section("ФИЛЬТР NPC ПО ИМЕНИ")
@@ -6853,7 +6861,8 @@ local function buildAim(page, api)
 		if not onScreen then return nil end
 		local sd = (V2(sp.X, sp.Y) - SP.aim).Magnitude
 		local lim = radius or SP.fov
-		if sd > lim then return nil end
+		-- Aim anywhere: отбор цели идёт без ограничения кругом; радиус блокировки (LockR) остаётся
+		if sd > lim and not (A.AimAnywhere and radius == nil) then return nil end
 		if not isVisible(model, part) then return nil end
 		if byPrio and A.Priority ~= "Crosshair" then
 			if A.Priority == "Distance" then
@@ -6861,7 +6870,9 @@ local function buildAim(page, api)
 			end
 			local hpNow, hpMax = RIG.health(model)
 			if hpNow ~= nil then
-				return math.clamp(hpNow / math.max(hpMax or 100, 1), 0, 1) * lim * 0.999 + sd * 0.001
+				local hpFrac = math.clamp(hpNow / math.max(hpMax or 100, 1), 0, 1)
+				if A.Priority == "Highest HP" then hpFrac = 1 - hpFrac end
+				return hpFrac * lim * 0.999 + sd * 0.001
 			end
 		end
 		return sd
@@ -6912,10 +6923,10 @@ local function buildAim(page, api)
 		-- выйти за круг, поэтому далёкая цель не «прилипает» навсегда.
 		local keep = 1 - math.clamp(A.Sticker, 0, 1) * 0.49 -- 1 → 0.51, 0 → 1.0
 		local curSd = currentDistance
-		if curSd then
+		if curSd and not A.AimAnywhere then
 			curSd = math.min(curSd, SP.fov) -- приоритет (Distance / HP) даёт оценку в масштабе радиуса
 		end
-		bestDistance = curSd and (curSd * keep) or SP.fov
+		bestDistance = curSd and (curSd * keep) or (A.AimAnywhere and math.huge or SP.fov)
 		eachTarget(consider)
 		if bestPart then
 			if A.TargetLock then lockedModel = humModel(bestPart) end
@@ -7316,7 +7327,8 @@ local function buildAim(page, api)
 		end
 		-- угол живёт в радианах, поэтому и скорость переводим в рад/с: 45…3000 °/с
 		local maxSpd = math.rad((45 + 2955 * math.clamp(A.Speed, 0.01, 1))
-			* (0.3 + 0.7 * math.clamp(angle / math.rad(6), 0, 1)) * (0.15 + 0.85 * approach))
+			* (0.3 + 0.7 * math.clamp(angle / math.rad(6), 0, 1)) * (0.15 + 0.85 * approach)
+			* (1 + 3 * math.clamp(A.Power or 0, 0, 1)))
 		-- SPACE: расстояние по дуге, которое осталось пройти (не зависит от частоты кадров)
 		local wantSpd = math.min(maxSpd, angle / math.max(dts, 1e-3))
 		-- SMOOTHNESS: скорость доворота плавно догоняет нужную — без рывков на старте и у цели

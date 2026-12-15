@@ -78,7 +78,7 @@ class ThreeAimParameters(unittest.TestCase):
         self.assertIn('slider("Aim speed", "Speed", 0.01, 1', TEXT)
         self.assertIn('slider("Aim smoothness", "Smoothness", 0, 1', TEXT)
         self.assertIn('slider("Sticker (hold on target)", "Sticker", 0, 1', TEXT)
-        self.assertIn("Speed = 0.16, Smoothness = 0.5, Sticker = 0.7", TEXT)
+        self.assertIn("Speed = 0.55, Smoothness = 0.35, Sticker = 0.7", TEXT)
 
     def test_turn_is_world_axis_around_camera_position(self):
         """Ось поворота — мировая, вращать её надо вокруг позиции камеры."""
