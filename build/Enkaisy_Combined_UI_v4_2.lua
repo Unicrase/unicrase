@@ -2068,21 +2068,19 @@ Skin.glyphs = {
 	Left = {paths = {{10.5,3, 5.5,8, 10.5,13}}},
 }
 
--- Иконки папок — ассеты, залитые в Roblox: bgFetch отдаёт rbxassetid:// сразу, без скачивания и кэша.
--- Пустая строка -> остаётся векторный глиф выше.
--- Иконки папок — Image-ассеты, залитые в Roblox (не Decal!): ImageLabel.Image требует тип Image.
--- bgFetch отдаёт rbxassetid:// сразу, без скачивания и кэша; пустая строка -> векторный глиф выше.
-Skin.iconTextures = {
-	Main = "rbxassetid://72156496422118",
-	Targets = "rbxassetid://71964128557553",
-	Aim = "rbxassetid://120434432458907",
-	FOV = "rbxassetid://77571294793748",
-	Hitbox = "rbxassetid://82064541478732",
-	Color = "rbxassetid://80233377331698",
-	Players = "rbxassetid://72228883765447",
-	Servers = "rbxassetid://117377422934502",
-	Visual = "rbxassetid://131007362282448",
-	Appearance = "rbxassetid://89964047163478",
+-- Иконки папок: Asset ID залитых в Roblox Image-ассетов (тип Image, не Decal).
+-- icon() строит из них ImageLabel с ScaleType.Fit; записи нет или пусто -> векторный глиф выше.
+-- 08_servers намеренно не назначен: иконка Servers остаётся программно нарисованной.
+Skin.imageAssets = {
+	Main = 72156496422118,        -- 01_esp
+	Targets = 71964128557553,     -- 02_targets
+	Aim = 120434432458907,        -- 03_aim
+	FOV = 77571294793748,         -- 04_fov
+	Hitbox = 82064541478732,      -- 05_hitbox
+	Color = 80233377331698,       -- 06_color
+	Players = 72228883765447,     -- 07_players
+	Visual = 131007362282448,     -- 09_performance
+	Appearance = 89964047163478,  -- 10_appearance
 }
 
 -- Очередь иконок: одна ссылка за раз; для rbxassetid:// обработка мгновенная.
@@ -2123,11 +2121,16 @@ local function icon(name, parent, size, color)
 		round(ring, 32)
 		ink[stroke(ring, color, 0, 1.4)] = "Color"
 	end
-	local src = Skin.iconTextures and Skin.iconTextures[name]
-	if type(src) == "string" and src ~= "" then
+	local id = Skin.imageAssets and Skin.imageAssets[name]
+	local src
+	if type(id) == "number" then src = "rbxassetid://" .. id
+	elseif type(id) == "string" and id ~= "" then
+		src = id:find("://", 1, true) and id or ("rbxassetid://" .. id)
+	end
+	if src then
 		local pic = new("ImageLabel", {Name = name .. "Picture", Size = S(1, 1), AnchorPoint = V2(0.5, 0.5),
 			Position = S(0.5, 0.5), BackgroundTransparency = 1, Image = "", ImageColor3 = color,
-			Active = false, Visible = false}, box)
+			ScaleType = Enum.ScaleType.Fit, Active = false, Visible = false}, box)
 		ink[pic] = "ImageColor3"
 		texQueue[#texQueue + 1] = {src = src, pic = pic, ink = ink}
 		pumpTex()
