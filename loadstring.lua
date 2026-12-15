@@ -2091,6 +2091,7 @@ Skin.imageAssets = {
 	Hitbox = 82064541478732,      -- 05_hitbox
 	Color = 80233377331698,       -- 06_color
 	Players = 72228883765447,     -- 07_players
+	Servers = 117377422934502,    -- 08_servers
 	Visual = 131007362282448,     -- 09_performance
 	Appearance = 89964047163478,  -- 10_appearance
 }
@@ -4481,17 +4482,13 @@ function KB.rebuildRows()
 		table.insert(KB.rowConns, b.MouseLeave:Connect(function()
 			if b.Parent then tween(stObj, fast, {Transparency = 0.45}) end
 		end))
-		local bar = new("Frame", { -- акцент-полоска активной строки
-			Size = O(3, 14), Position = O(4, 7), BackgroundColor3 = C.Acc,
-			BackgroundTransparency = 1, Active = false, ZIndex = 13,
+		local bar = new("Frame", { -- индикатор строки: акцент = ON, линия = OFF (вместо radio-точки)
+			Size = O(4, 16), Position = O(5, 6), BackgroundColor3 = C.Line,
+			Active = false, ZIndex = 13,
 		}, b)
 		round(bar, 2)
-		local dot = new("Frame", {
-			Size = O(7, 7), Position = O(11, 11), BackgroundColor3 = C.Mut, Active = false, ZIndex = 13,
-		}, b)
-		round(dot, 4)
 		local lbl = new("TextLabel", {
-			Size = U(0.38, -20, 1, 0), Position = O(24, 0), BackgroundTransparency = 1,
+			Size = U(0.40, -18, 1, 0), Position = O(15, 0), BackgroundTransparency = 1,
 			Text = item.label, TextColor3 = C.Mut, FontFace = GM, TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			TextXAlignment = XL, Active = false, ZIndex = 13,
@@ -4509,8 +4506,8 @@ function KB.rebuildRows()
 			TextXAlignment = Enum.TextXAlignment.Center, Active = false, ZIndex = 13,
 		}, b)
 		rr(keyBadge, 6)
-		stroke(keyBadge, C.Line, 0.35, 1)
-		KB.rows[item.id] = {btn = b, bar = bar, dot = dot, lbl = lbl, state = st, key = keyBadge, stroke = stObj}
+		local keySt = stroke(keyBadge, C.Line, 0.35, 1)
+		KB.rows[item.id] = {btn = b, bar = bar, lbl = lbl, state = st, key = keyBadge, keySt = keySt, stroke = stObj}
 		if KB.editing then
 			KB.bindTap(b, KB.rowConns, function()
 				GLB.TWEEN.pulse(b, 0.95, GLB.TWEEN.pop)
@@ -4596,14 +4593,13 @@ function KB.refresh()
 				local animRow = r._prevEdit ~= nil and r._prevEdit ~= added
 				r._prevEdit, r._prevOn = added, nil
 				put(r.btn, {BackgroundColor3 = added and C.Sel or C.Card}, animRow)
-				put(r.dot, {BackgroundColor3 = added and C.Acc or C.Mut}, animRow)
+				put(r.bar, {BackgroundColor3 = added and C.Acc or C.Line, BackgroundTransparency = 0}, animRow)
 				put(r.lbl, {TextColor3 = added and C.W or C.Mut}, animRow)
 				setp(r.state, "Size", U(0.56, -10, 1, 0))
 				setp(r.state, "Position", U(1, -10, 0.5, 0))
 				setp(r.state, "Text", added and "✓ Убрать" or "+ Добавить")
 				put(r.state, {TextColor3 = added and C.On or C.Mut, BackgroundTransparency = 1}, animRow)
 				setp(r.key, "Visible", false)
-				if r.bar then put(r.bar, {BackgroundTransparency = 1}, animRow) end
 				if r.stroke then put(r.stroke, {Color = added and C.Acc or C.Line}, animRow) end
 			else
 				local onNow = item.get() == true
@@ -4612,7 +4608,7 @@ function KB.refresh()
 				local kname = KB.getKey(item.id)
 				local stateTxt = item.badge and item.badge() or (onNow and "ON" or "OFF")
 				put(r.btn, {BackgroundColor3 = onNow and C.Sel or C.Card}, animRow)
-				put(r.dot, {BackgroundColor3 = onNow and C.On or C.Mut, BackgroundTransparency = onNow and 0 or 0.6}, animRow)
+				put(r.bar, {BackgroundColor3 = onNow and C.Acc or C.Line, BackgroundTransparency = 0}, animRow)
 				put(r.lbl, {TextColor3 = onNow and C.W or C.Mut}, animRow)
 				setp(r.state, "Size", O(36, 16))
 				setp(r.state, "Position", U(1, -50, 0.5, 0))
@@ -4620,11 +4616,11 @@ function KB.refresh()
 				put(r.state, {TextColor3 = onNow and C.On or C.Mut,
 					BackgroundColor3 = onNow and C.On or C.Mut,
 					BackgroundTransparency = onNow and 0.86 or 1}, animRow)
-				if r.bar then put(r.bar, {BackgroundTransparency = onNow and 0 or 1}, animRow) end
 				setp(r.key, "Text", kname ~= "" and kname or "—")
-				setp(r.key, "TextColor3", kname ~= "" and C.AccTx or C.Mut)
-				setp(r.key, "BackgroundColor3", kname ~= "" and C.Sel or C.Input)
-				setp(r.key, "BackgroundTransparency", kname ~= "" and 0.15 or 0.45)
+				setp(r.key, "TextColor3", kname ~= "" and C.W or C.Mut)
+				setp(r.key, "BackgroundColor3", kname ~= "" and C.Hi or C.Input)
+				setp(r.key, "BackgroundTransparency", kname ~= "" and 0.1 or 1)
+				if r.keySt then put(r.keySt, {Transparency = kname ~= "" and 0.55 or 1}, animRow) end
 				setp(r.key, "Visible", true)
 				if r.stroke then put(r.stroke, {Color = onNow and C.On or C.Line}, animRow) end
 			end
