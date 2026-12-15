@@ -6927,7 +6927,27 @@ local function buildAim(page, api)
 		local sd = (V2(sp.X, sp.Y) - SP.aim).Magnitude
 		local lim = radius or SP.fov
 		-- Aim anywhere: отбор цели идёт без ограничения кругом; радиус блокировки (LockR) остаётся
-		if sd > lim and not (A.AimAnywhere and radius == nil) then return nil end
+		if sd > lim and not (A.AimAnywhere and radius == nil) then
+			-- Основная часть (голова) вне круга, а тело уже внутри: цель засчитывается, если
+			-- экранная точка ЛЮБОЙ включённой части в пределах lim — прицел на теле цепляется,
+			-- не дожидаясь, пока голова влезет в круг. Видимость по-прежнему считается по
+			-- основной части: «сквозь стену» цель по-прежнему не берётся.
+			local best
+			for _, s in ipairs(A.PartOrder) do
+				if A.PartOn[s] then
+					local pt = slotPart(model, s)
+					if pt and pt ~= part then
+						local q, vis = camera:WorldToViewportPoint(pt.Position)
+						if vis then
+							local d2 = (V2(q.X, q.Y) - SP.aim).Magnitude
+							if d2 <= lim and (not best or d2 < best) then best = d2 end
+						end
+					end
+				end
+			end
+			if not best then return nil end
+			sd = best
+		end
 		if not isVisible(model, part) then return nil end
 		if byPrio and A.Priority ~= "Crosshair" then
 			if A.Priority == "Distance" then
