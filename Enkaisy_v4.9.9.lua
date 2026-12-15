@@ -2104,36 +2104,40 @@ end
 local function icon(name, parent, size, color)
 	local box = new("Frame", {Name = name .. "Icon", Size = O(size or 16, size or 16), AnchorPoint = V2(0.5, 0.5),
 		Position = S(0.5, 0.5), BackgroundTransparency = 1, Active = false}, parent)
-	local glyph, ink = Skin.glyphs[name], {}
 	color = color or C.Mut
-	for _, p in glyph.paths or {} do
-		for i = 1, #p - 3, 2 do
-			local x, y, dx, dy = p[i], p[i+1], p[i+2] - p[i], p[i+3] - p[i+1]
-			local line = new("Frame", {AnchorPoint = V2(0.5, 0.5), Position = S((x + dx/2)/16, (y + dy/2)/16),
-				Size = S((math.sqrt(dx*dx + dy*dy) + 0.7)/16, 1.45/16), Rotation = math.deg(math.atan2(dy, dx)),
-				BackgroundColor3 = color, Active = false}, box)
-			ink[line] = "BackgroundColor3"
-		end
-	end
-	for _, r in glyph.rings or {} do
-		local ring = new("Frame", {Size = S(r[3]/16, r[3]/16), AnchorPoint = V2(0.5, 0.5), Position = S(r[1]/16, r[2]/16),
-			BackgroundTransparency = 1, Active = false}, box)
-		round(ring, 32)
-		ink[stroke(ring, color, 0, 1.4)] = "Color"
-	end
+	local ink = {}
 	local id = Skin.imageAssets and Skin.imageAssets[name]
 	local src
 	if type(id) == "number" then src = "rbxassetid://" .. id
 	elseif type(id) == "string" and id ~= "" then
 		src = id:find("://", 1, true) and id or ("rbxassetid://" .. id)
 	end
-	if src then
+	if src and type(GLB.bgFetch) == "function" then
+		-- Картинка пользователя ВМЕСТО рисованного глифа: без наложений старой и новой иконки.
+		-- ImageColor3 не задаём (белый по умолчанию) и не пишем в ink: repaint не перекрашивает
+		-- картинку, свечение остаётся оригинальным; прозрачность фона контейнера = 1.
 		local pic = new("ImageLabel", {Name = name .. "Picture", Size = S(1, 1), AnchorPoint = V2(0.5, 0.5),
-			Position = S(0.5, 0.5), BackgroundTransparency = 1, Image = "", ImageColor3 = color,
+			Position = S(0.5, 0.5), BackgroundTransparency = 1, Image = "",
 			ScaleType = Enum.ScaleType.Fit, Active = false, Visible = false}, box)
-		ink[pic] = "ImageColor3"
 		texQueue[#texQueue + 1] = {src = src, pic = pic, ink = ink}
 		pumpTex()
+	else
+		local glyph = Skin.glyphs[name]
+		for _, p in glyph.paths or {} do
+			for i = 1, #p - 3, 2 do
+				local x, y, dx, dy = p[i], p[i+1], p[i+2] - p[i], p[i+3] - p[i+1]
+				local line = new("Frame", {AnchorPoint = V2(0.5, 0.5), Position = S((x + dx/2)/16, (y + dy/2)/16),
+					Size = S((math.sqrt(dx*dx + dy*dy) + 0.7)/16, 1.45/16), Rotation = math.deg(math.atan2(dy, dx)),
+					BackgroundColor3 = color, Active = false}, box)
+				ink[line] = "BackgroundColor3"
+			end
+		end
+		for _, r in glyph.rings or {} do
+			local ring = new("Frame", {Size = S(r[3]/16, r[3]/16), AnchorPoint = V2(0.5, 0.5), Position = S(r[1]/16, r[2]/16),
+				BackgroundTransparency = 1, Active = false}, box)
+			round(ring, 32)
+			ink[stroke(ring, color, 0, 1.4)] = "Color"
+		end
 	end
 	local last = color
 	return box, function(c, anim)
