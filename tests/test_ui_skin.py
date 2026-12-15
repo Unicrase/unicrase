@@ -1,7 +1,5 @@
 """Skin invariants and an optional headless test of the real Luau widget factories."""
-import importlib.util
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,6 +48,15 @@ class SkinTests(unittest.TestCase):
                 self.assertGreaterEqual((colors["Mut"] + 0.05) / (colors[surface] + 0.05), 4.5,
                                         f"{theme}: muted text on {surface}")
 
+    def test_section_headings_share_accent_and_divider_hierarchy(self):
+        headings = between("local function sectionLabel(", "-- Карточки в одну колонку")
+        self.assertIn('Name = "SectionHeading"', headings)
+        self.assertIn('Name = "HeadingText"', headings)
+        self.assertIn('Name = "HeadingAccent"', headings)
+        self.assertIn('Name = "HeadingRule"', headings)
+        self.assertIn('accent(marker, "BackgroundColor3")', headings)
+        self.assertIn('Size = U(1, -20, 0, 16), Position = O(12, 0)', headings)
+
     def test_text_fields_share_focus_treatment(self):
         fields = set(re.findall(r'local (\w+) = new\("TextBox",', SOURCE))
         styled = set(re.findall(r'Skin\.field\((\w+)\)', SOURCE.split("local function row(", 1)[1]))
@@ -60,18 +67,16 @@ class SkinTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             script = Path(folder) / "test.luau"
             script.write_text(fixture.replace("-- INSERT_FACTORIES", factories), encoding="utf-8")
-            result = subprocess.run([shutil.which("luau"), str(script)], capture_output=True, text=True, timeout=10)
-            self.assertEqual(result.returncode, 0, result.stderr)
+            result = subprocess.run(["node", str(HERE.parent / "tools" / "run_luau_test.mjs"), str(script)],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
-    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Pillow not installed")
     def test_embedded_crown_matches_png(self):
         subprocess.run([sys.executable, str(HERE.parent / "tools" / "embed_crown.py"), "--check"], check=True)
 
-    @unittest.skipUnless(shutil.which("luau"), "Luau CLI not on PATH")
     def test_brand_texture_and_offline_fallback(self):
         self.run_factory_test("brand_smoke.luau", between("local Brand = {}", "-- Штриховые пиктограммы"))
 
-    @unittest.skipUnless(shutil.which("luau"), "Luau CLI not on PATH")
     def test_widget_states_and_slider_drag(self):
         # Run only UI factories. No game services, authentication, network or renderer required.
         factories = "\n".join((between("local function makeSwitch(", "local gui ="),
