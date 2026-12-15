@@ -2068,19 +2068,19 @@ Skin.glyphs = {
 	Left = {paths = {{10.5,3, 5.5,8, 10.5,13}}},
 }
 
--- Фото-иконки папок: прямая ссылка на PNG, качается так же как фон окна (HttpGet -> writefile -> getcustomasset).
+-- PNG-иконки папок (Lucide): прямая ссылка на PNG, качается так же как фон окна (HttpGet -> writefile -> getcustomasset).
 -- Пустая строка или окружение без writefile/getcustomasset -> остаётся векторный глиф выше.
 Skin.iconTextures = {
-	Main = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/main.png",
-	Targets = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/targets.png",
-	Aim = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/aim.png",
-	FOV = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/fov.png",
-	Hitbox = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/hitbox.png",
-	Color = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/color.png",
-	Players = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/players.png",
-	Servers = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/servers.png",
-	Visual = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/visual.png",
-	Appearance = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/appearance.png",
+	Main = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/main.png",
+	Targets = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/targets.png",
+	Aim = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/aim.png",
+	FOV = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/fov.png",
+	Hitbox = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/hitbox.png",
+	Color = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/color.png",
+	Players = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/players.png",
+	Servers = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/servers.png",
+	Visual = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/visual.png",
+	Appearance = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/icons/lucide/appearance.png",
 }
 
 -- Очередь скачивания фото-иконок: одна ссылка за раз, чтобы не долбить HttpGet параллельно.
