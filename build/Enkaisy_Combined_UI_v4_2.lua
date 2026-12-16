@@ -3503,7 +3503,27 @@ local function frame()
 	local doRank = now - GLB._lastRank > 0.25
 	local doLbl = now - GLB._lastLbl > 0.1
 	local list = doRank and {} or nil
-	if doRank then GLB._lastRank = now end
+	if doRank then
+		GLB._lastRank = now
+		-- Самовосстановление ростера: если персонаж игрока ненадолго выпал из Workspace
+		-- (стриминг, телепорт, репарент в транспорте — в т.ч. Jailbreak), unhl удалял
+		-- запись, а CharacterAdded повторно не срабатывал — игрок навсегда оставался
+		-- без подсветки. Раз в 0.25 с возвращаем в esp каждого игрока, чей текущий
+		-- персонаж уже снова в Workspace и проходит allowed(); чужие (старые) персонажи снимаем.
+		for _, p in Players:GetPlayers() do
+			if p ~= LP then
+				local c = p.Character
+				if c and c.Parent and c:IsDescendantOf(Workspace) and allowed(p, c) and not esp[c] then
+					dohl(c, p)
+				end
+				local stale
+				for ch, o in esp do
+					if o.plr == p and ch ~= c then stale = stale or {}; stale[#stale + 1] = ch end
+				end
+				if stale then for _, ch in ipairs(stale) do unhl(ch) end end
+			end
+		end
+	end
 	if doLbl then GLB._lastLbl = now end
 	local hideNative = CFG.On and CFG.Names and CFG.HideNative
 	local pc, nc = 0, 0
