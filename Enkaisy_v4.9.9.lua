@@ -466,7 +466,7 @@ local CFG = {
 	Hl = true, Names = false, HP = false, Pct = false,
 	TeamCheck = false, HideDead = true, Rainbow = false, Disp = false,
 	Chams = false, -- все игроки подсвечены сквозь стены всегда, как Chams в Infinity Yield
-	Fill = 0.32, Outline = 0.92, OutlineWidth = 1.5, NameSize = 16, NameLen = 14,
+	Fill = 0.32, Outline = 0.92, OutlineWidth = 1.5, NameSize = 16, NameLen = 14, NamePlate = 100, NameBox = true,
 	Dist = false, HPColor = false, Limit = true, LimitN = 30, MaxDist = DIST_MAX,
 	-- Далёкая цель занимает на экране пару пикселей, и Highlight физически не виден.
 	-- Маркер — рамка вокруг силуэта в экранных координатах: видна на любой дистанции.
@@ -1088,8 +1088,10 @@ TC.sync()
 if not table.find({"Off", "Only", "Hide"}, CFG.NpcFilter) then CFG.NpcFilter = "Off" end
 CFG.MaxDist = math.clamp(CFG.MaxDist, 50, DIST_MAX)
 CFG.LimitN = math.clamp(math.floor(CFG.LimitN), 1, 31)
-CFG.NameSize = math.clamp(CFG.NameSize, 10, 30)
+CFG.NameSize = math.clamp(CFG.NameSize, 6, 30)
 CFG.NameLen = math.clamp(CFG.NameLen, 3, 20)
+CFG.NamePlate = math.clamp(math.floor(tonumber(CFG.NamePlate) or 100), 40, 100)
+CFG.NameBox = CFG.NameBox ~= false
 CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
 CFG.OutlineWidth = math.clamp(tonumber(CFG.OutlineWidth) or 1.5, 0.5, 4)
@@ -3630,21 +3632,32 @@ local function frame()
 					-- размер надписи зависит от расстояния: ближе — крупнее
 					local k = CFG.DistScale and math.clamp(1.15 - dist / 300, 0.5, 1.15) or 1
 					local sz = math.floor(CFG.NameSize * k + 0.5)
-					local nameColor = pcol(o.plr, "Name") or TC.get(o.plr, "Name") or hsv(col.Name)
-					setp(o.nl, "Text", txt)
-					setp(o.nl, "TextSize", sz)
-					setp(o.nl, "TextColor3", nameColor)
-					setp(o.nlAccent, "BackgroundColor3", nameColor)
-					if o.nlStroke then
-						setp(o.nlStroke, "Color", nameColor)
-						setp(o.nlStroke, "Thickness", CFG.OutlineWidth)
-					end
-					-- Tight, content-aware nameplate width avoids a floating 200px slab for short names.
-					local chars = #txt
-					pcall(function() chars = utf8.len(txt) or chars end)
-					local measured = o.nl.TextBounds.X or 0
-					local width = math.clamp(math.ceil(math.max(measured + 22, chars * sz * 0.58 + 26)), 62, 220)
-					setp(o.nb, "Size", O(width, sz + 10))
+				local nameColor = pcol(o.plr, "Name") or TC.get(o.plr, "Name") or hsv(col.Name)
+				local boxOn = CFG.NameBox ~= false
+				setp(o.nl, "Text", txt)
+				setp(o.nl, "TextSize", sz)
+				setp(o.nl, "TextColor3", nameColor)
+				setp(o.nl, "BackgroundTransparency", boxOn and 0.28 or 1)
+				setp(o.nlAccent, "BackgroundColor3", nameColor)
+				setp(o.nlAccent, "Visible", boxOn)
+				if o.nlStroke then
+					setp(o.nlStroke, "Color", nameColor)
+					setp(o.nlStroke, "Thickness", CFG.OutlineWidth)
+					setp(o.nlStroke, "Enabled", boxOn)
+				end
+				-- Tight, content-aware nameplate width avoids a floating 200px slab for short names.
+				local chars = #txt
+				pcall(function() chars = utf8.len(txt) or chars end)
+				local measured = o.nl.TextBounds.X or 0
+				local width = math.clamp(math.ceil(math.max(measured + 22, chars * sz * 0.58 + 26)), 62, 220)
+				local height = sz + 10
+				-- Nameplate size, % (40–100): tighter box around the text; floors keep the label unclipped.
+				local ps = math.clamp((CFG.NamePlate or 100) / 100, 0.4, 1)
+				if ps < 1 then
+					width = math.max(math.ceil(width * ps), math.ceil(measured) + 18)
+					height = math.max(sz + 3, math.floor(height * ps + 0.5))
+				end
+				setp(o.nb, "Size", O(width, height))
 				end
 				local hpOn = pv(o.plr, "HP", CFG.HP)
 				local showHB = hasHp and (hpOn or CFG.Pct) and vis
@@ -3893,8 +3906,10 @@ helpUI.info = {
  ["Fill strength"] = {"Настраивает силу заливки подсветки.", "Adjusts highlight fill strength."},
  ["Outline opacity"] = {"Настраивает непрозрачность контура.", "Adjusts outline opacity."},
  ["Outline width"] = {"Толщина контуров 2D ESP: дальняя рамка, имя, скелет и трассеры. Roblox Highlight не предоставляет настройку ширины собственного контура.", "Controls 2D ESP contour width: far marker, nameplate, skeleton and tracers. Roblox Highlight does not expose native outline thickness."},
- ["Name size"] = {"Изменяет размер имени.", "Changes the name text size."},
- ["Name length"] = {"Ограничивает длину имени.", "Limits the length of names."},
+	["Name size"] = {"Изменяет размер имени.", "Changes the name text size."},
+	["Nameplate size, %"] = {"Размер плашки (фона) за никнеймом в процентах от базового: меньше — фон плотнее прилегает к тексту, текст и рамка никогда не обрезаются.", "Nameplate size behind the nickname as a percentage of the base: smaller — the box hugs the text tighter; the text and border never clip."},
+	["Nameplate box"] = {"Плашка (фон и рамка) за никнеймом: выкл — остаётся только текст. Размер плашки задаётся слайдером Nameplate size.", "Nameplate box (background and border) behind the nickname: off — text only. Its size is set by the Nameplate size slider."},
+	["Name length"] = {"Ограничивает длину имени.", "Limits the length of names."},
  ["Max distance"] = {"Ограничивает расстояние до цели.", "Limits target distance."},
  ["Limit count"] = {"Ограничивает количество целей.", "Limits the number of targets."},
  ["Show Tracers"] = {"Показывает линии к целям.", "Shows lines to targets."},
@@ -9212,7 +9227,7 @@ local function startMain()
 	end
 	sectionLabel(pm, "ОТОБРАЖЕНИЕ", 4)
 	makeChips(chipGrid(pm, 5), {
-		{"Highlight", "Hl"}, {"Names", "Names"}, {"HP bar", "HP"}, {"HP %", "Pct"},
+		{"Highlight", "Hl"}, {"Names", "Names"}, {"Nameplate box", "NameBox"}, {"HP bar", "HP"}, {"HP %", "Pct"},
 		{"Team check", "TeamCheck", updAll}, {"Hide dead", "HideDead"},
 			{"Rainbow", "Rainbow", refreshHL}, {"Display name", "Disp"},
 			{"Chams", "Chams"},
@@ -9241,7 +9256,8 @@ local function startMain()
 	slider("Fill strength", "Fill", 0, 1, true)
 	slider("Outline opacity", "Outline", 0, 1, true)
 	slider("Outline width", "OutlineWidth", 0.5, 4, true, function(v) return string.format("%.1f px", v) end)
-	slider("Name size", "NameSize", 10, 30)
+	slider("Name size", "NameSize", 6, 30)
+	slider("Nameplate size, %", "NamePlate", 40, 100, false, function(v) return v .. "%" end)
 	slider("Name length", "NameLen", 3, 20)
 	slider("ESP max distance", "MaxDist", 50, DIST_MAX, false, function(v) return v >= DIST_MAX and "∞" or v .. "m" end)
 	slider("Limit count", "LimitN", 1, 31)
