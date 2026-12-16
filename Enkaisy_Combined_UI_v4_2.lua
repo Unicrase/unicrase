@@ -472,6 +472,7 @@ local CFG = {
 	-- Маркер — рамка вокруг силуэта в экранных координатах: видна на любой дистанции.
 	Marker = true, MarkerFrom = 120,
 	FriendMode = "Off", NpcFilter = "Off", NpcText = "", ModelNames = "", HideNative = true,
+	ModelState = {}, -- поимённые вкл/выкл моделей для WH и аима: "On" / "Off"
 	TeamExclusions = {}, -- [Team.Name] = {Aim=true, WH=true}
 	AllModels = true, CustomPlayers = true,
 	TeamColors = true, DistScale = true, Anim = true, ShowStats = true,
@@ -1202,6 +1203,19 @@ do
 			if type(k) == "string" and type(v) == "number" and v == v and v >= 0 and v < 1e6 then clean[k] = v end
 		end
 		UICFG.Scroll = clean
+	end
+end
+-- ModelState: только строковые ключи и явные "On"/"Off".
+do
+	local ms = CFG.ModelState
+	if type(ms) ~= "table" then
+		CFG.ModelState = {}
+	else
+		local clean = {}
+		for k, v in pairs(ms) do
+			if type(k) == "string" and #k <= 120 and (v == "On" or v == "Off") then clean[k] = v end
+		end
+		CFG.ModelState = clean
 	end
 end
 if UICFG.Theme ~= "Custom" and not THEMES[UICFG.Theme] then UICFG.Theme = "Silver" end
@@ -3156,9 +3170,27 @@ function RIG.kind(m)
     return "CustomRig"
 end
 
+-- Поимённые override'ы моделей (CFG.ModelState): "Off" — не показывать в WH и не брать
+-- целью в аиме; "On" — всегда включать (в обход Mode=Players и фильтра NPC по имени);
+-- пусто — поведение скрипта как есть. Ключ — имя модели (не путь).
+local function modelState(name)
+	local st = CFG.ModelState
+	if type(st) ~= "table" or type(name) ~= "string" then return nil end
+	if st[name] == "On" then return "On" end
+	if st[name] == "Off" then return "Off" end
+	return nil
+end
+function GLB.anyModelForcedOn()
+	local st = CFG.ModelState
+	if type(st) ~= "table" then return false end
+	for _, v in pairs(st) do if v == "On" then return true end end
+	return false
+end
 local function allowed(plr, char)
 	if not CFG.On then return false end
     if char and not RIG.matches(char) then return false end
+	local mst = char and modelState(char.Name) or nil
+	if mst == "Off" then return false end
 	if plr then
 		if plr == LP or GLB.teamExcluded(plr, "WH") or not pv(plr, "TargetWH", CFG.Mode ~= "NPC") then return false end
 		if marks[plr.UserId] == "Hide" then return false end
@@ -3166,8 +3198,8 @@ local function allowed(plr, char)
 		if CFG.FriendMode == "Hide" and friendCache[plr.UserId] then return false end
 		return true
 	end
-	if CFG.Mode == "Players" then return false end
-	if CFG.NpcFilter ~= "Off" and #NpcWords > 0 and char then
+	if CFG.Mode == "Players" and mst ~= "On" then return false end
+	if CFG.NpcFilter ~= "Off" and #NpcWords > 0 and char and mst ~= "On" then
 		local m = GLB.matchNpc(char.Name)
 		if (CFG.NpcFilter == "Only" and not m) or (CFG.NpcFilter == "Hide" and m) then return false end
 	end
@@ -6211,6 +6243,47 @@ local function buildAim(page, api)
 	on(modelBox.FocusLost, paintModelPick)
 	note("Кнопка перебирает найденные модели. Или введи имена/полный путь через запятую; пусто — все. Включи NPC отдельно в папках Targets и ESP.", 40)
 
+	-- Включение/выключение конкретных моделей: список обнаруженных имён, перестраивается
+	-- при каждом открытии папки Targets (GLB.onFolderShow). Авто — поведение скрипта как есть;
+	-- Вкл — модель всегда в WH и в целях аима (в обход Mode и фильтра NPC); Выкл — скрыть
+	-- и не брать целью. Ключ — имя модели, поэтому одинаковые имена меняются вместе.
+	local modelRows, modelCardBase = {}, nextOrder()
+	local function rebuildModelRows()
+		for _, card in modelRows do
+			if card then card:Destroy() end
+		end
+		modelRows = {}
+		local names = {}
+		for m in npcs do
+			if type(m.Name) == "string" and m.Name ~= "" then names[m.Name] = true end
+		end
+		local sorted = {}
+		for name in names do sorted[#sorted + 1] = name end
+		table.sort(sorted)
+		for i, name in ipairs(sorted) do
+			local title = "Model: " .. name
+			helpUI.info[title] = {
+				"Модель «" .. name .. "»: Авто — как видит скрипт; Вкл — всегда в WH и целях аима (в обход Mode и фильтра NPC); Выкл — полностью скрыть.",
+				"Model '" .. name .. "': Auto — script default; On — always in WH and aim (bypasses Mode and NPC filter); Off — fully hidden.",
+			}
+			local card = cycleCard(tgt, title, modelCardBase + i,
+				function()
+					local st = CFG.ModelState[name]
+					return st == "On" and "Вкл" or st == "Off" and "Выкл" or "Авто"
+				end,
+				function()
+					local st = CFG.ModelState[name]
+					CFG.ModelState[name] = st == nil and "On" or st == "On" and "Off" or nil
+					currentTarget, lockedModel = nil, nil
+					updAll()
+				end,
+				function() return CFG.ModelState[name] ~= "Off" end)
+			modelRows[#modelRows + 1] = card
+		end
+	end
+	GLB.onFolderShow = GLB.onFolderShow or {}
+	GLB.onFolderShow.Targets = rebuildModelRows
+
 	-- ---------- Hitbox: попадания, размеры, вид и приоритет частей тела ----------
 	tgt, ord = api.hitboxPage or scroll, 0
 	section("HITBOX")
@@ -6643,28 +6716,30 @@ local function buildAim(page, api)
 		local teamFeature = feature == "TargetWH" and "WH" or "Aim"
 		for _, plr in Players:GetPlayers() do
 			if plr ~= LP and pv(plr, feature, A.TargetPlayers) and not isTeammate(plr, teamFeature)
-				and not GLB.isIgnoredFriend(plr) and plr.Character and RIG.matches(plr.Character) then
+				and not GLB.isIgnoredFriend(plr) and plr.Character and modelState(plr.Character.Name) ~= "Off" and RIG.matches(plr.Character) then
 				seen[plr.Character] = true
 				fn(plr.Character)
 			end
 		end
 		for m in npcs do
-			if m.Parent and not seen[m] and m ~= LP.Character and RIG.characterLike(m) and RIG.matches(m) then
+			local mst = modelState(m.Name)
+			if mst ~= "Off" and m.Parent and not seen[m] and m ~= LP.Character and RIG.characterLike(m) and RIG.matches(m) then
 				local cp = RIG.playerOf(m)
 				if cp then
 					if cp ~= LP and pv(cp, feature, A.TargetPlayers) and not isTeammate(cp, teamFeature) and not GLB.isIgnoredFriend(cp) then
 						seen[m] = true
 						fn(m)
 					end
-				elseif A.TargetNPCs then
+				elseif A.TargetNPCs or mst == "On" then
 					seen[m] = true
 					fn(m)
 				end
 			end
 		end
-		if A.TargetNPCs or A.TargetPlayers or GLB.hasPlayerTargetOverride(feature) then
+		if A.TargetNPCs or A.TargetPlayers or GLB.hasPlayerTargetOverride(feature) or GLB.anyModelForcedOn() then
 			for m in tagged do
-				if m:IsA("Model") and m:IsDescendantOf(Workspace) and not seen[m] and m ~= LP.Character
+				local mst = modelState(m.Name)
+			if mst ~= "Off" and m:IsA("Model") and m:IsDescendantOf(Workspace) and not seen[m] and m ~= LP.Character
 					and RIG.characterLike(m) and RIG.matches(m) then
 					local cp = RIG.playerOf(m)
 					if cp then
@@ -6672,7 +6747,7 @@ local function buildAim(page, api)
 							seen[m] = true
 							fn(m)
 						end
-					elseif A.TargetNPCs then
+					elseif A.TargetNPCs or mst == "On" then
 						seen[m] = true
 						fn(m)
 					end
@@ -6719,6 +6794,7 @@ local function buildAim(page, api)
 
 	local function getTargetPart(model, feature)
 		if not model or not model:IsA("Model") or model == LP.Character then return nil end
+		if modelState(model.Name) == "Off" then return nil end
 		if not RIG.matches(model) then return nil end
 		local player = RIG.playerOf(model)
 		-- Модель игрока распознаётся по самому Player — как в WH: characterLike
@@ -8958,6 +9034,10 @@ local function startMain()
 		local changed = curTab ~= n
 		curTab, UICFG.Tab = n, n
 		pTitle.Text = ptabs[n].label.Text
+		if GLB.onFolderShow then
+			local fn = GLB.onFolderShow[n]
+			if fn then pcall(fn) end
+		end
 		if changed and CFG.Anim then
 			pTitle.Position = U(RAIL, Skin.RailBase + 50, 0, HDR + 9)
 			pTitle.TextTransparency = 0.45
