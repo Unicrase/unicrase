@@ -705,7 +705,7 @@ local UICFG = {
 	-- Контуры: толщина и прозрачность обводок кнопок/карточек и меню.
 	BtnStroke = 1, BtnStrokeAlpha = 95, MenuStroke = 1, MenuStrokeAlpha = 89, FieldStroke = 1,
 	-- окно: размер (логические px до UIScale), центр в долях экрана (-1 = по умолчанию: справа по центру), вкладка
-	PanelW = 672, PanelH = 448, PanelCX = -1, PanelCY = -1, Tab = "Main",
+	PanelW = 672, PanelH = 448, PanelCX = -1, PanelCY = -1, Tab = "Main", Scroll = {},
 	BgImage = "", BgImgAlpha = 0.25, BgImgFit = "Crop", CardAlpha = 0.5, -- фон окна: ссылка / ID картинки, прозрачность, режим
 	-- Разнообразие вида (4.7.27). Все значения — только на чтение в момент отрисовки и
 	-- живут в UICFG, чтобы попадать в сейв и не требовать новых глобальных таблиц.
@@ -832,6 +832,7 @@ local saveSoon -- объявляется ниже: пишет через saveNow
 local function saveStatus() return savedPath, canFile end
 local function serialize() return HttpService:JSONEncode({CFG = CFG, col = col, pset = pset, AIM = AIMCFG, UI = UICFG}) end
 local function saveNow()
+	if GLB.uicfgSnapshot then pcall(GLB.uicfgSnapshot) end
 	if not canFile then GLB.SaveError = "нет writefile/readfile (обычный клиент Roblox)" return end
 	local ok, s = pcall(serialize)
 	if not ok then GLB.SaveError = "сериализация: " .. tostring(s) return end
@@ -1189,6 +1190,19 @@ UICFG.PanelW = math.clamp(math.floor(UICFG.PanelW), WIN_MIN_W, WIN_MAX_W)
 UICFG.PanelH = math.clamp(math.floor(UICFG.PanelH), WIN_MIN_H, WIN_MAX_H)
 if not (UICFG.PanelCX >= 0 and UICFG.PanelCX <= 1 and UICFG.PanelCY >= 0 and UICFG.PanelCY <= 1) then
 	UICFG.PanelCX, UICFG.PanelCY = -1, -1
+end
+-- Память скролла папок (UICFG.Scroll): только строки-папки и неотрицательные числа.
+do
+	local sc = UICFG.Scroll
+	if type(sc) ~= "table" then
+		UICFG.Scroll = {}
+	else
+		local clean = {}
+		for k, v in pairs(sc) do
+			if type(k) == "string" and type(v) == "number" and v == v and v >= 0 and v < 1e6 then clean[k] = v end
+		end
+		UICFG.Scroll = clean
+	end
 end
 if UICFG.Theme ~= "Custom" and not THEMES[UICFG.Theme] then UICFG.Theme = "Silver" end
 -- Миграция штатного оформления до v4.9.9: сейвил Custom с нетронутой палитрой Dark,
@@ -10242,7 +10256,9 @@ local function startMain()
 	paintNav()
 
 	-- ===== События =====
-	movable(openBtn, openBtn, function() show("Visual"); setOpen(true) end, function() clampGui(openBtn) end)
+	-- Открытие возвращает последнюю папку: curTab (и UICFG.Tab в сейве) помнят выбранную
+	-- вкладку, страницы не пересоздаются — папка и скролл переживают сворачивание.
+	movable(openBtn, openBtn, function() show(curTab); setOpen(true) end, function() clampGui(openBtn) end)
 	movable(titleBar, panel, nil, commitPanel, function() return not chrome.maximized end)
 	on(chrome.min.Activated, function() setOpen(false); saveNow() end)
 	on(LP:GetPropertyChangedSignal("Team"), function()
@@ -10270,6 +10286,23 @@ local function startMain()
 	if aim and aim.paintInstant then aim.paintInstant() end
 	refreshPicker()
 	show(UICFG.Tab)
+	-- Память скролла: позиция текущей папки пишется при каждом saveNow, восстанавливается
+	-- один раз после сборки — на первом кадре AutomaticCanvasSize ещё не посчитан,
+	-- поэтому отложено; до установки позиция страницы равна нулю и не затирается.
+	GLB.uicfgSnapshot = function()
+		local pg = pages[curTab]
+		if pg and pg:IsA("ScrollingFrame") then
+			UICFG.Scroll = UICFG.Scroll or {}
+			UICFG.Scroll[curTab] = math.floor(pg.CanvasPosition.Y + 0.5)
+		end
+	end
+	task.delay(0.05, function()
+		local y = UICFG.Scroll and UICFG.Scroll[curTab]
+		local pg = pages[curTab]
+		if pg and type(y) == "number" and y > 0 and pg:IsA("ScrollingFrame") and pg.CanvasPosition.Y == 0 then
+			pg.CanvasPosition = V2(0, y)
+		end
+	end)
 	applyLook()
 	if UICFG.BgImage ~= "" then applyBg(UICFG.BgImage, true) end
 	for _, p in Players:GetPlayers() do track(p) end
