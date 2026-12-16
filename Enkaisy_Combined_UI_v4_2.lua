@@ -6719,15 +6719,24 @@ local function buildAim(page, api)
 
 	local function getTargetPart(model, feature)
 		if not model or not model:IsA("Model") or model == LP.Character then return nil end
-		if not RIG.matches(model) or not RIG.characterLike(model) or not RIG.alive(model) then return nil end
-        local player = RIG.playerOf(model)
-	if player then
-		if player == LP or isTeammate(player, feature or "Aim") or GLB.isIgnoredFriend(player) then return nil end
-	elseif not A.TargetNPCs then
-            return nil
-        end
+		if not RIG.matches(model) then return nil end
+		local player = RIG.playerOf(model)
+		-- Модель игрока распознаётся по самому Player — как в WH: characterLike
+		-- (для игроков требует root) не должен отсекать нестандартные риги, которые
+		-- WH подсвечивает, а аим на них раньше не захватывался.
+		if not player and not RIG.characterLike(model) then return nil end
+		if not RIG.alive(model) then return nil end
+		if player then
+			if player == LP or isTeammate(player, feature or "Aim") or GLB.isIgnoredFriend(player) then return nil end
+		elseif not A.TargetNPCs then
+			return nil
+		end
 		-- v4.0 Body Part Priority: основная часть, затем запасные по очереди
-		return NX.resolve(model)
+		local part = NX.resolve(model)
+		if part then return part end
+		-- WH подсвечивает модель целиком: аиму хватает любой её BasePart, даже если
+		-- ни стандартные имена частей, ни root не распознаны (кастомные риги).
+		return model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 	end
 
 	local function getLead()
