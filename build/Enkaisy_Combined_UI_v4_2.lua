@@ -6145,6 +6145,10 @@ local function buildAim(page, api)
 	on(testBtn.Activated, function() if runSelfTest then runSelfTest() end end)
 
 	-- ---------- Targets: по кому целиться, проверки и фильтр моделей ----------
+	-- KEYBINDS — БЫСТРЫЙ ДОСТУСП + функции/горячие клавиши: живут в папке Aim (keywords: keybinds бинды кнопки),
+	-- раньше рендерились на tgt последней страницы (FOV) и попадали не в ту папку.
+	pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)
+
 	tgt, ord = api.targetsPage or scroll, 0
 	section("WHO TO TARGET")
 	chips({
@@ -7768,7 +7772,7 @@ local function buildAim(page, api)
 		NX.aimPrev = camera.CFrame.LookVector
 	end)
 
-	-- Overlay and quick-access controls are initialized after the Aim render binding.
+	-- Overlay controls are initialized after the Aim render binding (KB UI cards are built on the Aim page above).
 	do
 		local ok, err = pcall(function()
 			IRTERCore:Init({
@@ -7779,7 +7783,6 @@ local function buildAim(page, api)
 		end)
 		if not ok then warn("[Enkaisy] IRTERCore init error: " .. tostring(err)) end
 	end
-	pcall(function() KB.buildUI(tgt, nextOrder, refreshers) end)
 	do
 		local ok, err = pcall(function() KB.init(og) end)
 		if not ok then warn("[Enkaisy] Keybinds init error: " .. tostring(err)) end
@@ -9211,9 +9214,10 @@ local function startMain()
 	makeChips(chipGrid(pm, 5), {
 		{"Highlight", "Hl"}, {"Names", "Names"}, {"HP bar", "HP"}, {"HP %", "Pct"},
 		{"Team check", "TeamCheck", updAll}, {"Hide dead", "HideDead"},
-		{"Rainbow", "Rainbow", refreshHL}, {"Display name", "Disp"},
-		{"Chams", "Chams"},
-	})
+			{"Rainbow", "Rainbow", refreshHL}, {"Display name", "Disp"},
+			{"Chams", "Chams"},
+			{"Show Tracers", "Tracers", function() KB.refresh() end}, {"Show Skeleton", "Skeleton", function() KB.refresh() end},
+		})
 
 	-- размеры и прозрачность подсветки: раньше жили в отдельной папке, теперь рядом с самим ESP
 	sectionLabel(pm, "РАЗМЕР И ПРОЗРАЧНОСТЬ", 6)
@@ -9315,8 +9319,6 @@ local function startMain()
 		tog("Enable Enemy Color", "TcEnemy", "Игроки из других команд")
 		tog("Enable NPC Color", "TcNPC", "Нейтральные NPC")
 		tog("Apply colors to all elements", "TcAll", "Всё цветом Team: заливка, бокс, имя, скелет, трасса")
-		tog("Show Tracers", "Tracers", "Линии к целям (цвет Tracer)")
-		tog("Show Skeleton", "Skeleton", "Скелет целей (цвет Skeleton)")
 
 		local function cyc(text, getv, nextv)
 			local _, p = cycleCard(pc, text, nx(), getv, function() nextv() apply() end)
