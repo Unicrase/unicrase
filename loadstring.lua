@@ -467,6 +467,7 @@ local CFG = {
 	TeamCheck = false, HideDead = true, Rainbow = false, Disp = false,
 	Chams = false, -- все игроки подсвечены сквозь стены всегда, как Chams в Infinity Yield
 	Fill = 0.32, Outline = 0.92, OutlineWidth = 1.5, NameSize = 16, NameLen = 14, NamePlate = 100, NameBox = true,
+	DistSize = 10, DistPlate = 100, DistBox = true,
 	Dist = false, HPColor = false, Limit = true, LimitN = 30, MaxDist = DIST_MAX,
 	-- Далёкая цель занимает на экране пару пикселей, и Highlight физически не виден.
 	-- Маркер — рамка вокруг силуэта в экранных координатах: видна на любой дистанции.
@@ -1092,6 +1093,9 @@ CFG.NameSize = math.clamp(CFG.NameSize, 6, 30)
 CFG.NameLen = math.clamp(CFG.NameLen, 3, 20)
 CFG.NamePlate = math.clamp(math.floor(tonumber(CFG.NamePlate) or 100), 40, 100)
 CFG.NameBox = CFG.NameBox ~= false
+CFG.DistSize = math.clamp(math.floor(tonumber(CFG.DistSize) or 10), 6, 30)
+CFG.DistPlate = math.clamp(math.floor(tonumber(CFG.DistPlate) or 100), 40, 100)
+CFG.DistBox = CFG.DistBox ~= false
 CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
 CFG.OutlineWidth = math.clamp(tonumber(CFG.OutlineWidth) or 1.5, 0.5, 4)
@@ -3339,6 +3343,15 @@ local function dohl(char, plr)
 			BackgroundColor3 = C.Acc, BorderSizePixel = 0, Active = false,
 		}, o.nl)
 		round(o.nlAccent, 2)
+		o.dl = new("TextLabel", {
+			Name = "Distanceplate", Size = S(1, 1), BackgroundColor3 = C.Win, BackgroundTransparency = 0.28,
+			FontFace = GB, TextStrokeColor3 = C.B, TextStrokeTransparency = 0.78,
+			TextColor3 = C.W, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
+			Visible = false,
+		}, o.nb)
+		round(o.dl, 7)
+		o.dlStroke = stroke(o.dl, C.Line, 0.46, CFG.OutlineWidth or 1.5)
+		new("UIPadding", {PaddingLeft = UDim.new(0, 11), PaddingRight = UDim.new(0, 7)}, o.dl)
 		o.hb = new("BillboardGui", {
 			Adornee = root, Size = S(2.4, 5.2), StudsOffset = Vector3.new(2.9, 0, 0),
 			AlwaysOnTop = true, Enabled = false,
@@ -3621,43 +3634,87 @@ local function frame()
 				local showName = (showN or showD) and vis
 				setp(o.nb, "Enabled", showName)
 				if showName and doLbl then
-					local txt = ""
-					if showN then
-						local n = o.plr and (CFG.Disp and o.plr.DisplayName or o.plr.Name) or char.Name
-						txt = n:sub(1, CFG.NameLen)
-					end
-					if showD then
-						txt = txt .. (txt ~= "" and " " or "") .. "[" .. math.floor(dist + 0.5) .. "m]"
-					end
 					-- размер надписи зависит от расстояния: ближе — крупнее
 					local k = CFG.DistScale and math.clamp(1.15 - dist / 300, 0.5, 1.15) or 1
-					local sz = math.floor(CFG.NameSize * k + 0.5)
-				local nameColor = pcol(o.plr, "Name") or TC.get(o.plr, "Name") or hsv(col.Name)
-				local boxOn = CFG.NameBox ~= false
-				setp(o.nl, "Text", txt)
-				setp(o.nl, "TextSize", sz)
-				setp(o.nl, "TextColor3", nameColor)
-				setp(o.nl, "BackgroundTransparency", boxOn and 0.28 or 1)
-				setp(o.nlAccent, "BackgroundColor3", nameColor)
-				setp(o.nlAccent, "Visible", boxOn)
-				if o.nlStroke then
-					setp(o.nlStroke, "Color", nameColor)
-					setp(o.nlStroke, "Thickness", CFG.OutlineWidth)
-					setp(o.nlStroke, "Enabled", boxOn)
-				end
-				-- Tight, content-aware nameplate width avoids a floating 200px slab for short names.
-				local chars = #txt
-				pcall(function() chars = utf8.len(txt) or chars end)
-				local measured = o.nl.TextBounds.X or 0
-				local width = math.clamp(math.ceil(math.max(measured + 22, chars * sz * 0.58 + 26)), 62, 220)
-				local height = sz + 10
-				-- Nameplate size, % (40–100): tighter box around the text; floors keep the label unclipped.
-				local ps = math.clamp((CFG.NamePlate or 100) / 100, 0.4, 1)
-				if ps < 1 then
-					width = math.max(math.ceil(width * ps), math.ceil(measured) + 18)
-					height = math.max(sz + 3, math.floor(height * ps + 0.5))
-				end
-				setp(o.nb, "Size", O(width, height))
+					local nameColor = pcol(o.plr, "Name") or TC.get(o.plr, "Name") or hsv(col.Name)
+					local totalW, totalH = 0, 0
+					-- никнейм: своя плашка (NameBox / Nameplate size / Name size)
+					if showN then
+						local txt = ""
+						local n = o.plr and (CFG.Disp and o.plr.DisplayName or o.plr.Name) or char.Name
+						txt = n:sub(1, CFG.NameLen)
+						local sz = math.floor(CFG.NameSize * k + 0.5)
+						local boxOn = CFG.NameBox ~= false
+						setp(o.nl, "Visible", true)
+						setp(o.nl, "Text", txt)
+						setp(o.nl, "TextSize", sz)
+						setp(o.nl, "TextColor3", nameColor)
+						setp(o.nl, "BackgroundTransparency", boxOn and 0.28 or 1)
+						setp(o.nlAccent, "BackgroundColor3", nameColor)
+						setp(o.nlAccent, "Visible", boxOn)
+						if o.nlStroke then
+							setp(o.nlStroke, "Color", nameColor)
+							setp(o.nlStroke, "Thickness", CFG.OutlineWidth)
+							setp(o.nlStroke, "Enabled", boxOn)
+						end
+						-- Tight, content-aware nameplate width avoids a floating 200px slab for short names.
+						local chars = #txt
+						pcall(function() chars = utf8.len(txt) or chars end)
+						local measured = o.nl.TextBounds.X or 0
+						local width = math.clamp(math.ceil(math.max(measured + 22, chars * sz * 0.58 + 26)), 62, 220)
+						local height = sz + 10
+						-- Nameplate size, % (40–100): tighter box around the text; floors keep the label unclipped.
+						local ps = math.clamp((CFG.NamePlate or 100) / 100, 0.4, 1)
+						if ps < 1 then
+							width = math.max(math.ceil(width * ps), math.ceil(measured) + 18)
+							height = math.max(sz + 3, math.floor(height * ps + 0.5))
+						end
+						totalW, totalH = width, height
+					else
+						setp(o.nl, "Visible", false)
+					end
+					-- дистанция [123m]: отдельная строка под никнеймом со своей плашкой (Distance plate / Distance plate size / Distance size)
+					local distH = 0
+					if showD then
+						local txtD = "[" .. math.floor(dist + 0.5) .. "m]"
+						local dsz = math.floor(CFG.DistSize * k + 0.5)
+						local dOn = CFG.DistBox ~= false
+						local dchars = #txtD
+						pcall(function() dchars = utf8.len(txtD) or dchars end)
+						setp(o.dl, "Visible", true)
+						setp(o.dl, "Text", txtD)
+						setp(o.dl, "TextSize", dsz)
+						setp(o.dl, "TextColor3", nameColor)
+						setp(o.dl, "BackgroundTransparency", dOn and 0.28 or 1)
+						if o.dlStroke then
+							setp(o.dlStroke, "Color", nameColor)
+							setp(o.dlStroke, "Thickness", CFG.OutlineWidth)
+							setp(o.dlStroke, "Enabled", dOn)
+						end
+						local dmeas = o.dl.TextBounds.X or 0
+						local dwidth = math.clamp(math.ceil(math.max(dmeas + 22, dchars * dsz * 0.58 + 26)), 62, 220)
+						distH = dsz + 10
+						-- Distance plate size, % (40–100): та же логика, что у Nameplate size.
+						local dps = math.clamp((CFG.DistPlate or 100) / 100, 0.4, 1)
+						if dps < 1 then
+							dwidth = math.max(math.ceil(dwidth * dps), math.ceil(dmeas) + 18)
+							distH = math.max(dsz + 3, math.floor(distH * dps + 0.5))
+						end
+						totalW = math.max(totalW, dwidth)
+					else
+						setp(o.dl, "Visible", false)
+					end
+					-- геометрия: никнейм сверху, дистанция снизу, обе строки — во всю ширину общего billboard
+					local hName = showN and totalH or 0
+					if showN then
+						setp(o.nl, "Size", O(totalW, totalH))
+						setp(o.nl, "Position", O(0, 0))
+					end
+					if showD then
+						setp(o.dl, "Size", O(totalW, distH))
+						setp(o.dl, "Position", O(0, hName))
+					end
+					setp(o.nb, "Size", O(totalW, totalH + distH))
 				end
 				local hpOn = pv(o.plr, "HP", CFG.HP)
 				local showHB = hasHp and (hpOn or CFG.Pct) and vis
@@ -3889,7 +3946,10 @@ helpUI.info = {
  ["Hide dead"] = {"Скрывает погибшие цели.", "Hides dead targets."},
  ["Rainbow"] = {"Меняет цвет подсветки по радуге.", "Cycles highlight colors through the rainbow."},
  ["Display name"] = {"Показывает отображаемое имя игрока.", "Shows the player's display name."},
- ["Distance"] = {"Показывает расстояние до цели.", "Shows the distance to the target."},
+	["Distance"] = {"Показывает расстояние до цели.", "Shows the distance to the target."},
+	["Distance size"] = {"Размер текста дистанции [123m] — отдельно от размера имени.", "Distance text size ([123m]) — independent of the name size."},
+	["Distance plate size, %"] = {"Размер плашки под дистанцией в процентах от базового; текст не обрезается.", "Distance plate size as a percentage of the base; the text never clips."},
+	["Distance plate"] = {"Плашка под [123m]: выкл — только текст без фона и рамки. Само расстояние включается чипом Distance.", "Plate behind [123m]: off — text only, no background or border. The distance itself is toggled by the Distance chip."},
  ["HP color"] = {"Меняет цвет по уровню здоровья.", "Changes color based on health."},
  ["Far marker"] = {"Рисует рамку вокруг далёкой цели: подсветка вдали почти не видна, а маркер виден всегда.", "Draws a frame around distant targets: highlights fade at range, the marker stays visible."},
  ["Marker from"] = {"Дистанция, с которой появляется маркер далёкой цели (в метрах). Ближе цель подсвечивается обычным Highlight.", "Distance at which the far marker appears (in meters). Closer targets use the regular Highlight."},
@@ -9258,6 +9318,8 @@ local function startMain()
 	slider("Outline width", "OutlineWidth", 0.5, 4, true, function(v) return string.format("%.1f px", v) end)
 	slider("Name size", "NameSize", 6, 30)
 	slider("Nameplate size, %", "NamePlate", 40, 100, false, function(v) return v .. "%" end)
+	slider("Distance size", "DistSize", 6, 30)
+	slider("Distance plate size, %", "DistPlate", 40, 100, false, function(v) return v .. "%" end)
 	slider("Name length", "NameLen", 3, 20)
 	slider("ESP max distance", "MaxDist", 50, DIST_MAX, false, function(v) return v >= DIST_MAX and "∞" or v .. "m" end)
 	slider("Limit count", "LimitN", 1, 31)
@@ -9270,7 +9332,7 @@ local function startMain()
 		"Рамка вокруг далёкой цели: подсветка вдали почти не видна, маркер виден всегда")
 	table.insert(repaints, function() paintMarker(false) end)
 	makeChips(chipGrid(pm, sOrd + 3), {
-		{"Distance", "Dist"}, {"HP color", "HPColor", refreshHL}, {"Limit nearest", "Limit"}, {"Hide native", "HideNative"},
+		{"Distance", "Dist"}, {"Distance plate", "DistBox"}, {"HP color", "HPColor", refreshHL}, {"Limit nearest", "Limit"}, {"Hide native", "HideNative"},
 	})
 	local _, paintFriend = cycleCard(pm, "Friends", sOrd + 4, function() return CFG.FriendMode end, function()
 		local order = {"Off", "Color", "Hide"}
