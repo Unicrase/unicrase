@@ -557,6 +557,7 @@ Rpx = true,
 	MPEdges = true, MPHead = true, MPTorso = true, MPArms = false, MPLegs = false,
 StepPx = 10, CircleThick = 1.5,
 FovAlpha = 0.35, FovFill = true, FovFillAlpha = 0.94, FovCol = {h = 0, s = 0, v = 0.94}, FovTarget = true,
+FovHitRing = true, FovHitCol = {h = 0.33, s = 0.75, v = 0.9}, HideGameCross = true,
 -- v4.7.37 IRTERCore: режим отображения круга (TopOverlay / InGameUI / InWorld3D) и параметры слоёв/3D
 FovRenderMode = "TopOverlay", FovUiOrder = 0, FovWorldAnchor = "Character", FovWorldDist = 12, FovWorldScale = 1,
 -- v4.0 Dynamic FOV: радиусы в пикселях (как FovR), дистанции в студах; DynSmooth: 0 = мгновенно, выше = плавнее
@@ -1120,6 +1121,9 @@ local function cleanHSV(t, d)
 	return {h = math.clamp(t.h, 0, 1), s = math.clamp(t.s, 0, 1), v = math.clamp(t.v, 0, 1)}
 end
 AIMCFG.FovCol = cleanHSV(AIMCFG.FovCol, DEF.AIM.FovCol)
+AIMCFG.FovHitCol = cleanHSV(AIMCFG.FovHitCol, DEF.AIM.FovHitCol)
+AIMCFG.FovHitRing = AIMCFG.FovHitRing ~= false
+AIMCFG.HideGameCross = AIMCFG.HideGameCross ~= false
 for _, k in HBV.COLKEYS do AIMCFG[k] = cleanHSV(AIMCFG[k], DEF.AIM[k]) end
 AIMCFG.HbvAlpha = math.clamp(AIMCFG.HbvAlpha, 0, 0.95)
 AIMCFG.HbvFillAlpha = math.clamp(AIMCFG.HbvFillAlpha, 0, 1)
@@ -4053,7 +4057,9 @@ helpUI.info = {
  ["FOV Transparency"] = {"Прозрачность контура круга FOV.", "Transparency of the FOV circle outline."},
  ["FOV Thickness"] = {"Толщина контура круга FOV.", "Thickness of the FOV circle outline."},
  ["Fill Transparency"] = {"Прозрачность заливки круга FOV.", "Transparency of the FOV circle fill."},
- ["Circle render mode"] = {"Режим отображения круга (IRTERCore): TopOverlay — поверх всех меню и интерфейсов (макс. DisplayOrder), InGameUI — внутри игрового интерфейса с настраиваемым DisplayOrder, InWorld3D — в 3D-мире Workspace (перекрывается стенами и объектами).", "Circle display mode (IRTERCore): TopOverlay renders above all UI (max DisplayOrder), InGameUI renders inside game UI with configurable DisplayOrder, InWorld3D renders in Workspace 3D space occluded by walls and objects."},
+	["Circle render mode"] = {"Режим отображения круга (IRTERCore): TopOverlay — поверх всех меню и интерфейсов (макс. DisplayOrder), InGameUI — внутри игрового интерфейса с настраиваемым DisplayOrder, InWorld3D — в 3D-мире Workspace (перекрывается стенами и объектами).", "Circle display mode (IRTERCore): TopOverlay renders above all UI (max DisplayOrder), InGameUI renders inside game UI with configurable DisplayOrder, InWorld3D renders in Workspace 3D space occluded by walls and objects."},
+	["Target ring"] = {"Круг-индикатор чуть ниже FOV-круга: появляется, когда цель поймана внутри круга. Цвет — секция FOV COLOR (TARGET RING COLOR), выключение — тот же переключатель.", "Ring indicator just below the FOV circle: appears when a target is caught inside the circle. Color — the FOV COLOR section (TARGET RING COLOR); the same toggle turns it off."},
+	["Hide game crosshair"] = {"Гасит штатный прицел игры (circle/plus), если его рисует сама игра. Не включай вместе с Aim center = Crosshair — там позиция прицела берётся от этого объекта.", "Hides the game's own crosshair (circle/plus) when the game draws it. Do not combine with Aim center = Crosshair — that mode takes the crosshair position from this object."},
  ["In-Game UI DisplayOrder"] = {"Порядок слоя DisplayOrder в режиме InGameUI (-100…200): отрицательные значения прячут круг под игровыми кнопками, положительные поднимают над ними.", "DisplayOrder layer for InGameUI mode (-100 to 200): negative values place the circle behind game buttons, positive values place it above them."},
  ["3D world anchor"] = {"Привязка 3D-круга в режиме InWorld3D: Character — к позиции персонажа, Camera — перед камерой по линии прицела, WorldPoint — к закреплённой точке в мире.", "3D circle anchor in InWorld3D mode: Character attaches to the player character, Camera follows the aim ray in front of the camera, WorldPoint pins to a world position."},
  ["3D circle distance (studs)"] = {"Дистанция до 3D-круга перед камерой в студах (режим InWorld3D + Camera).", "Distance of the 3D circle in front of the camera in studs (InWorld3D + Camera anchor)."},
@@ -5582,6 +5588,13 @@ local function buildAim(page, api)
 	}, og)
 	new("UICorner", {CornerRadius = UDim.new(0.5, 0)}, fov)
 	local fovStroke = stroke(fov, C.W, 0.35, 1.5)
+	-- Target ring: индикатор «цель в круге» — второй круг чуть ниже основного (см. drawOverlay)
+	local hitRing = new("Frame", {
+		Name = "HitRing", AnchorPoint = V2(0.5, 0.5), Size = O(44, 44), BackgroundTransparency = 1,
+		Visible = false, Active = false, ZIndex = 6,
+	}, og)
+	new("UICorner", {CornerRadius = UDim.new(0.5, 0)}, hitRing)
+	local hitStroke = stroke(hitRing, C.On, 0.15, 2)
 	-- маркер ТОЧКИ НАВЕДЕНИЯ (зелёный крест): виден в редакторе и когда круг отвязан от области
 	local aimMark = new("Frame", {
 		Name = "AimPoint", AnchorPoint = V2(0.5, 0.5), Size = O(16, 16), BackgroundTransparency = 1,
@@ -6216,6 +6229,7 @@ local function buildAim(page, api)
 
 	section("AIM POINT")
 	cycle("Aim center", "AimMode", {"Auto", "Center", "Touch", "Custom", "Crosshair"})
+	chips({{"Hide game crosshair", "HideGameCross", nil, "Гасит штатный прицел игры (circle/plus), если его рисует сама игра. Не включай с Aim center = Crosshair — там позиция прицела берётся от этого объекта."}})
 	local editBtn = button(scroll, "Edit aim point", {Size = U(1, 0, 0, 40), LayoutOrder = nextOrder()})
 	on(editBtn.Activated, function() editTarget = "Aim"; paintEdit(); setEditing(true) end)
 	note("Точка наведения — куда поворачивается камера. Круг FOV настраивается в папке FOV.", 28)
@@ -6576,6 +6590,13 @@ local function buildAim(page, api)
 		slider("FOV Transparency", "FovAlpha", 0, 1, 0.05, 2)
 		slider("FOV Thickness", "CircleThick", 0.5, 6, 0.5, 1)
 		slider("Fill Transparency", "FovFillAlpha", 0, 1, 0.02, 2)
+		do
+			local _, paint = toggleCard(tgt, "Target ring", nextOrder(),
+				function() return A.FovHitRing end,
+				function(v) A.FovHitRing = v end,
+				"Круг-индикатор чуть ниже FOV, пока цель поймана внутри круга. Цвет — в секции FOV COLOR ниже.")
+			table.insert(refreshers, paint)
+		end
 
 		-- цвет круга: рядом с размером и прозрачностью, потому что это тоже внешний вид
 		section("FOV COLOR")
@@ -6592,6 +6613,11 @@ local function buildAim(page, api)
 		fovPicker, fovRefresh = makePicker(tgt, nextOrder(), function() return A.FovCol end, function() end, nil)
 		fovRefresh()
 		table.insert(refreshers, function() fovRefresh() end)
+
+		section("TARGET RING COLOR")
+		local _, hitRefresh = makePicker(tgt, nextOrder(), function() return A.FovHitCol end, function() end, nil)
+		hitRefresh()
+		table.insert(refreshers, function() hitRefresh() end)
 
 		section("POSITION (VISUAL ONLY)")
 		chips({{"Circle = aim area", "CircleFollow", function(v)
@@ -6729,6 +6755,9 @@ local function buildAim(page, api)
 		return true
 	end
 
+	-- Штатный прицел игры (Hide game crosshair): последний найденный объект и время поиска
+	local xhHide, xhHideT
+
 	-- ВИЗУАЛ: только читает SP, ничего в логике не меняет
 	local function drawOverlay(now)
 		local v = SP.vp
@@ -6744,9 +6773,34 @@ local function buildAim(page, api)
 				setp(fov, "Position", S(SP.circle.X / v.X, SP.circle.Y / v.Y))
 			end
 		end
-		local showMark = editing or (A.Enabled and A.ShowFOV and not A.CircleFollow) or now < testUntil
+		-- Крест точки наведения — только в редакторе (Edit aim point) и во время самопроверки:
+		-- в обычной игре он не показывается (просьба «убрать прицел»).
+		local showMark = editing or now < testUntil
 		aimMark.Visible = showMark
 		if showMark then aimMark.Position = S(SP.aim.X / v.X, SP.aim.Y / v.Y) end
+		-- Target ring: круг чуть ниже FOV, пока цель поймана внутри круга (цвет — FovHitCol).
+		local hitShow = false
+		if A.FovHitRing and showCircle and currentTarget then
+			local sp, spVis = camera:WorldToViewportPoint(currentTarget.Position)
+			if spVis then hitShow = (V2(sp.X, sp.Y) - SP.circle).Magnitude <= SP.fov end
+		end
+		setp(hitRing, "Visible", hitShow)
+		if hitShow then
+			setp(hitRing, "Position", S(SP.circle.X / v.X, (SP.circle.Y + SP.fov + 30) / v.Y))
+			setp(hitStroke, "Color", hsv(A.FovHitCol))
+		end
+		-- Штатный прицел игры: раз в 0.5 с ищем объект и гасим, пока включён Hide game crosshair.
+		if A.HideGameCross then
+			if not xhHide or now - (xhHideT or 0) > 0.5 then
+				xhHideT = now
+				local xh = findCrosshair()
+				if xh then xhHide = xh end
+			end
+			if xhHide and xhHide.Parent then xhHide.Visible = false end
+		elseif xhHide then
+			xhHide.Visible = true
+			xhHide = nil
+		end
 	end
 
 	-- Проверка на устройстве: кнопка Check coordinates (вкладка Aim)
