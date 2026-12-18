@@ -4665,15 +4665,12 @@ function KB.rebuildRows()
 			if b.Parent then tween(stObj, fast, {Transparency = 0.18}) end
 		end))
 		table.insert(KB.rowConns, b.MouseLeave:Connect(function()
-			if b.Parent then tween(stObj, fast, {Transparency = 0.45}) end
+			-- прозрачность при уходе курсора зависит от состояния: белый outline включённой функции не тускнеет
+			if b.Parent then tween(stObj, fast, {Transparency = item.get() == true and 0.15 or 0.45}) end
 		end))
-		local bar = new("Frame", { -- индикатор строки: акцент = ON, линия = OFF (вместо radio-точки)
-			Size = O(4, 18), Position = O(5, 6), BackgroundColor3 = C.Line,
-			Active = false, ZIndex = 13,
-		}, b)
-		round(bar, 2)
+		-- вместо линии-индикатора слева: у включённой функции белый тонкий outline строки (красит KB.refresh)
 		local lbl = new("TextLabel", {
-			Size = U(1, -93, 1, 0), Position = O(15, 0), BackgroundTransparency = 1,
+			Size = U(1, -88, 1, 0), Position = O(10, 0), BackgroundTransparency = 1,
 			Text = item.label, TextColor3 = C.Mut, FontFace = GM, TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			TextXAlignment = XL, Active = false, ZIndex = 13,
@@ -4692,7 +4689,7 @@ function KB.rebuildRows()
 		}, b)
 		rr(keyBadge, 6)
 		local keySt = stroke(keyBadge, C.Line, 0.35, 1)
-		KB.rows[item.id] = {btn = b, bar = bar, lbl = lbl, state = st, key = keyBadge, keySt = keySt, stroke = stObj}
+		KB.rows[item.id] = {btn = b, lbl = lbl, state = st, key = keyBadge, keySt = keySt, stroke = stObj}
 		if KB.editing then
 			KB.bindTap(b, KB.rowConns, function()
 				GLB.TWEEN.pulse(b, 0.95, GLB.TWEEN.pop)
@@ -4779,15 +4776,14 @@ function KB.refresh()
 				local animRow = r._prevEdit ~= nil and r._prevEdit ~= added
 				r._prevEdit, r._prevOn = added, nil
 				put(r.btn, {BackgroundColor3 = added and C.Sel or C.Card}, animRow)
-				put(r.bar, {BackgroundColor3 = added and C.Acc or C.Line, BackgroundTransparency = 0}, animRow)
 				put(r.lbl, {TextColor3 = added and C.W or C.Mut}, animRow)
 				setp(r.state, "Size", U(0, 76, 0, 16))
 				setp(r.state, "Position", U(1, -6, 0.5, 0))
-				setp(r.lbl, "Size", U(1, -99, 1, 0))
+				setp(r.lbl, "Size", U(1, -94, 1, 0))
 				setp(r.state, "Text", added and "✓ Убрать" or "+ Добавить")
 				put(r.state, {TextColor3 = added and C.On or C.Mut, BackgroundTransparency = 1}, animRow)
 				setp(r.key, "Visible", false)
-				if r.stroke then put(r.stroke, {Color = added and C.Acc or C.Line}, animRow) end
+				if r.stroke then put(r.stroke, {Color = added and C.Acc or C.Line, Transparency = added and 0.2 or 0.45}, animRow) end
 			else
 				local onNow = item.get() == true
 				local animRow = r._prevOn ~= nil and r._prevOn ~= onNow
@@ -4795,12 +4791,11 @@ function KB.refresh()
 				local kname = KB.getKey(item.id)
 				local stateTxt = item.badge and item.badge() or (onNow and "ON" or "OFF")
 				put(r.btn, {BackgroundColor3 = onNow and C.Sel or C.Card}, animRow)
-				put(r.bar, {BackgroundColor3 = onNow and C.Acc or C.Line, BackgroundTransparency = 0}, animRow)
 				put(r.lbl, {TextColor3 = onNow and C.W or C.Mut}, animRow)
 				-- правый кластер от правого края: без бейджа ключа ON/OFF прижимается вправо
 				setp(r.state, "Size", O(32, 16))
 				setp(r.state, "Position", U(1, kname ~= "" and -44 or -6, 0.5, 0))
-				setp(r.lbl, "Size", U(1, kname ~= "" and -93 or -55, 1, 0))
+				setp(r.lbl, "Size", U(1, kname ~= "" and -88 or -50, 1, 0))
 				setp(r.state, "Text", stateTxt)
 				put(r.state, {TextColor3 = onNow and C.On or C.Mut,
 					BackgroundColor3 = onNow and C.On or C.Mut,
@@ -4811,7 +4806,7 @@ function KB.refresh()
 				setp(r.key, "BackgroundTransparency", kname ~= "" and 0.1 or 1)
 				if r.keySt then put(r.keySt, {Transparency = kname ~= "" and 0.55 or 1}, animRow) end
 				setp(r.key, "Visible", kname ~= "")
-				if r.stroke then put(r.stroke, {Color = onNow and C.On or C.Line}, animRow) end
+				if r.stroke then put(r.stroke, {Color = onNow and C.W or C.Line, Transparency = onNow and 0.15 or 0.45}, animRow) end
 			end
 		end
 	end
