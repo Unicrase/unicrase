@@ -4639,7 +4639,7 @@ function KB.rebuildRows()
 
 	if #list == 0 then
 		local emptyBtn = new("TextButton", {
-			Size = U(1, 0, 0, 28), BackgroundColor3 = C.Card, Text = "Пусто — нажми + добавить",
+			Size = U(1, 0, 0, 30), BackgroundColor3 = C.Card, Text = "Пусто — нажми + добавить",
 			TextColor3 = C.Mut, FontFace = GM, TextSize = 11, AutoButtonColor = false,
 			Active = true, ZIndex = 12, LayoutOrder = 1,
 		}, body)
@@ -4656,7 +4656,7 @@ function KB.rebuildRows()
 
 	for idx, item in ipairs(list) do
 		local b = new("TextButton", {
-			Size = U(1, 0, 0, 28), BackgroundColor3 = C.Card, Text = "",
+			Size = U(1, 0, 0, 30), BackgroundColor3 = C.Card, Text = "",
 			AutoButtonColor = false, Active = true, ZIndex = 12, LayoutOrder = idx,
 		}, body)
 		rr(b, 10)
@@ -4668,26 +4668,26 @@ function KB.rebuildRows()
 			if b.Parent then tween(stObj, fast, {Transparency = 0.45}) end
 		end))
 		local bar = new("Frame", { -- индикатор строки: акцент = ON, линия = OFF (вместо radio-точки)
-			Size = O(4, 16), Position = O(5, 6), BackgroundColor3 = C.Line,
+			Size = O(4, 18), Position = O(5, 6), BackgroundColor3 = C.Line,
 			Active = false, ZIndex = 13,
 		}, b)
 		round(bar, 2)
 		local lbl = new("TextLabel", {
-			Size = U(0.40, -18, 1, 0), Position = O(15, 0), BackgroundTransparency = 1,
+			Size = U(1, -93, 1, 0), Position = O(15, 0), BackgroundTransparency = 1,
 			Text = item.label, TextColor3 = C.Mut, FontFace = GM, TextSize = 12,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			TextXAlignment = XL, Active = false, ZIndex = 13,
 		}, b)
 		local st = new("TextLabel", {
-			Size = O(36, 16), Position = U(1, -50, 0.5, 0), AnchorPoint = V2(1, 0.5),
+			Size = O(32, 16), Position = U(1, -44, 0.5, 0), AnchorPoint = V2(1, 0.5),
 			BackgroundTransparency = 1, Text = "OFF", TextColor3 = C.Mut, FontFace = GB, TextSize = 10,
 			TextXAlignment = Enum.TextXAlignment.Center, Active = false, ZIndex = 13,
 		}, b)
 		round(st, 8)
 		local keyBadge = new("TextLabel", {
-			Size = U(0, 38, 0, 20), Position = U(1, -8, 0.5, 0), AnchorPoint = V2(1, 0.5),
+			Size = U(0, 34, 0, 18), Position = U(1, -6, 0.5, 0), AnchorPoint = V2(1, 0.5),
 			BackgroundColor3 = C.Input, BackgroundTransparency = 0.15, Text = "—",
-			TextColor3 = C.AccTx, FontFace = GB, TextSize = 9, TextTruncate = Enum.TextTruncate.AtEnd,
+			TextColor3 = C.AccTx, FontFace = GB, TextSize = 10, TextTruncate = Enum.TextTruncate.AtEnd,
 			TextXAlignment = Enum.TextXAlignment.Center, Active = false, ZIndex = 13,
 		}, b)
 		rr(keyBadge, 6)
@@ -4725,10 +4725,11 @@ function KB.refresh()
 	local collapsed = UICFG.KbCollapsed == true
 	local w = math.clamp(math.floor((tonumber(UICFG.KbW) or 176) + 0.5), 130, 340)
 	local nRows = math.max(1, KB.rowCount or 1)
-	local contentH = nRows * 32 - 4 + 10
+	local contentH = nRows * 34 - 4 + 10
 	local customH = tonumber(UICFG.KbH) or 0
 	local bodyH = customH >= 60 and math.clamp(math.floor(customH + 0.5), 60, 460) or math.min(240, contentH)
-	local totalH = collapsed and 30 or (36 + bodyH + 6)
+	-- 24px нижняя полоса: хват изменения размера живёт вне списка и не наезжает на строки
+	local totalH = collapsed and 30 or (32 + bodyH + 24)
 	local targetSz = O(w, totalH)
 	if KB.resizing or not CFG.Anim then
 		setp(box, "Size", targetSz)
@@ -4780,8 +4781,9 @@ function KB.refresh()
 				put(r.btn, {BackgroundColor3 = added and C.Sel or C.Card}, animRow)
 				put(r.bar, {BackgroundColor3 = added and C.Acc or C.Line, BackgroundTransparency = 0}, animRow)
 				put(r.lbl, {TextColor3 = added and C.W or C.Mut}, animRow)
-				setp(r.state, "Size", U(0.56, -10, 1, 0))
-				setp(r.state, "Position", U(1, -10, 0.5, 0))
+				setp(r.state, "Size", U(0, 76, 0, 16))
+				setp(r.state, "Position", U(1, -6, 0.5, 0))
+				setp(r.lbl, "Size", U(1, -99, 1, 0))
 				setp(r.state, "Text", added and "✓ Убрать" or "+ Добавить")
 				put(r.state, {TextColor3 = added and C.On or C.Mut, BackgroundTransparency = 1}, animRow)
 				setp(r.key, "Visible", false)
@@ -4795,8 +4797,10 @@ function KB.refresh()
 				put(r.btn, {BackgroundColor3 = onNow and C.Sel or C.Card}, animRow)
 				put(r.bar, {BackgroundColor3 = onNow and C.Acc or C.Line, BackgroundTransparency = 0}, animRow)
 				put(r.lbl, {TextColor3 = onNow and C.W or C.Mut}, animRow)
-				setp(r.state, "Size", O(36, 16))
-				setp(r.state, "Position", U(1, -50, 0.5, 0))
+				-- правый кластер от правого края: без бейджа ключа ON/OFF прижимается вправо
+				setp(r.state, "Size", O(32, 16))
+				setp(r.state, "Position", U(1, kname ~= "" and -44 or -6, 0.5, 0))
+				setp(r.lbl, "Size", U(1, kname ~= "" and -93 or -55, 1, 0))
 				setp(r.state, "Text", stateTxt)
 				put(r.state, {TextColor3 = onNow and C.On or C.Mut,
 					BackgroundColor3 = onNow and C.On or C.Mut,
@@ -4806,7 +4810,7 @@ function KB.refresh()
 				setp(r.key, "BackgroundColor3", kname ~= "" and C.Hi or C.Input)
 				setp(r.key, "BackgroundTransparency", kname ~= "" and 0.1 or 1)
 				if r.keySt then put(r.keySt, {Transparency = kname ~= "" and 0.55 or 1}, animRow) end
-				setp(r.key, "Visible", true)
+				setp(r.key, "Visible", kname ~= "")
 				if r.stroke then put(r.stroke, {Color = onNow and C.On or C.Line}, animRow) end
 			end
 		end
@@ -4845,16 +4849,16 @@ function KB.init(og)
 	}, hdr)
 	round(KB.hdrDot, 3)
 	KB.hdrLbl = new("TextLabel", {
-		Size = U(1, -74, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
+		Size = U(1, -84, 1, 0), Position = O(22, 0), BackgroundTransparency = 1,
 		Text = "KEYBINDS", TextColor3 = C.W, FontFace = GB, TextSize = 12,
-		TextXAlignment = XL, Active = false, ZIndex = 12,
+		TextXAlignment = XL, TextTruncate = Enum.TextTruncate.AtEnd, Active = false, ZIndex = 12,
 	}, hdr)
 	new("Frame", { -- тонкий разделитель под шапкой
 		Size = U(1, -20, 0, 1), Position = U(0, 10, 1, -1), BackgroundColor3 = C.Line,
 		BackgroundTransparency = 0.55, Active = false, ZIndex = 12,
 	}, hdr)
 	local editBtn = new("TextButton", {
-		Size = O(24, 24), Position = U(1, -52, 0, 3), BackgroundColor3 = C.Input, BackgroundTransparency = 0.25,
+		Size = O(24, 24), Position = U(1, -56, 0, 3), BackgroundColor3 = C.Input, BackgroundTransparency = 0.25,
 		Text = "+", TextColor3 = C.Mut, FontFace = GB, TextSize = 14,
 		AutoButtonColor = false, Active = true, ZIndex = 12,
 	}, hdr)
@@ -4871,7 +4875,7 @@ function KB.init(og)
 	end)
 
 	local minBtn = new("TextButton", {
-		Size = O(24, 24), Position = U(1, -26, 0, 3), BackgroundColor3 = C.Input, BackgroundTransparency = 0.25,
+		Size = O(24, 24), Position = U(1, -30, 0, 3), BackgroundColor3 = C.Input, BackgroundTransparency = 0.25,
 		Text = "−", TextColor3 = C.Mut, FontFace = GB, TextSize = 14,
 		AutoButtonColor = false, Active = true, ZIndex = 12,
 	}, hdr)
