@@ -1,8 +1,8 @@
 -- Enkaisy v4.9.9 — fail-closed bootstrap for the reviewed release payload.
 -- The location may move, but only the exact SHA-256-pinned payload is executed.
 local URL = "https://raw.githubusercontent.com/Unicrase/unicrase/arena/174c04ed-unicrase/loadstring.lua"
-local EXPECTED_SHA256 = "2af58c74ce8fc5978102dad53d2fb5e7b6b9ad8521ac08d08ac1c121f85748e2"
-local EXPECTED_LENGTH = 530242 -- generated from the synchronized payload
+local EXPECTED_SHA256 = "78950fc6fee71032ea6fe61515c51c7ae5a3cc88964a3f7aad4cdfabff680bff"
+local EXPECTED_LENGTH = 531326 -- generated from the synchronized payload
 
 local function sha256(message)
 	if type(bit32) ~= "table" then return nil end

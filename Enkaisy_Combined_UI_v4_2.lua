@@ -477,7 +477,7 @@ local CFG = {
 	TeamExclusions = {}, -- [Team.Name] = {Aim=true, WH=true}
 	AllModels = true, CustomPlayers = true,
 	TeamColors = true, DistScale = true, Anim = true, ShowStats = true,
-	EspHz = 60,
+	EspHz = 60, EspAuto = true,
 	-- v4.1 Team Colors: включатели сторон, "всё цветом Team", трассы / скелет, имена пресетов
 	TcFriend = false, TcEnemy = false, TcNPC = false, TcAll = false, Tracers = false, Skeleton = false,
 	TcFP = "Blue", TcEP = "Red", TcPair = "Blue / Red",
@@ -819,6 +819,7 @@ local pset = {}  -- настройки внешнего вида и индиви
 local PKEYS = {"Name", "Hl", "Fill", "Outline", "HP", "Dist", "TargetAim", "TargetWH"}
 local PCOLS = {"Fill", "Outline", "Name"}
 local fps, lastT, lastStat = 60, os.clock(), 0
+local lastEspAuto, espAutoNext = 0, 3 -- автообновление ESP: следующий полный пересчёт через 2–4 с
 local alive = true
 
 -- ===== Сохранение настроек =====
@@ -1096,6 +1097,7 @@ CFG.NameBox = CFG.NameBox ~= false
 CFG.DistSize = math.clamp(math.floor(tonumber(CFG.DistSize) or 10), 6, 30)
 CFG.DistPlate = math.clamp(math.floor(tonumber(CFG.DistPlate) or 100), 40, 100)
 CFG.DistBox = CFG.DistBox ~= false
+CFG.EspAuto = CFG.EspAuto ~= false
 CFG.Fill = math.clamp(CFG.Fill, 0, 1)
 CFG.Outline = math.clamp(CFG.Outline, 0, 1)
 CFG.OutlineWidth = math.clamp(tonumber(CFG.OutlineWidth) or 1.5, 0.5, 4)
@@ -3544,6 +3546,13 @@ local function frame()
 	-- а не полная частота кадров (раньше при hz = 60 условие не срабатывало никогда)
 	if hz > 0 and now - lastWork < 1 / hz - 0.004 then return end
 	lastWork = now
+	-- Автообновление ESP (каждые 2–4 с): полный пересчёт подсветок, имён и HP —
+	-- страховка от «залипших» элементов при пропущенных событиях (респавн, телепорт, смена команды).
+	if CFG.EspAuto and now - lastEspAuto >= espAutoNext then
+		lastEspAuto = now
+		espAutoNext = 2 + math.random() * 2
+		pcall(updAll)
+	end
 	local cam = Workspace.CurrentCamera
 	local camPos = cam and cam.CFrame.Position
 	local rb = CFG.Rainbow and Color3.fromHSV(now * 0.25 % 1, math.max(col.Fill.s, 0.6), math.max(col.Fill.v, 0.8))
@@ -3858,19 +3867,19 @@ local function sectionLabel(parent, text, order)
 	local title = new("TextLabel", {
 		Name = "HeadingText", Size = U(1, -20, 0, 16), Position = O(12, 0), AutomaticSize = Enum.AutomaticSize.Y,
 		BackgroundTransparency = 1, Text = string.upper(text),
-		TextColor3 = C.Mut, FontFace = GB, TextSize = labelSize(10), TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
+		TextColor3 = C.W, FontFace = GB, TextSize = labelSize(11), TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Bottom,
 		TextWrapped = true, Active = false,
 	}, wrap)
-	GLB.labels[title] = 10
+	GLB.labels[title] = 11
 	local marker = new("Frame", {
-		Name = "HeadingAccent", Size = O(2, 9), AnchorPoint = V2(0, 1), Position = U(0, 2, 1, -3),
+		Name = "HeadingAccent", Size = O(3, 11), AnchorPoint = V2(0, 1), Position = U(0, 2, 1, -3),
 		BackgroundColor3 = C.Acc, BorderSizePixel = 0, Active = false,
 	}, wrap)
 	accent(marker, "BackgroundColor3")
 	rr(marker, 1)
 	new("Frame", {
 		Name = "HeadingRule", Size = U(1, -16, 0, 1), Position = U(0, 12, 1, -1),
-		BackgroundColor3 = C.Line, BackgroundTransparency = 0.22, BorderSizePixel = 0, Active = false,
+		BackgroundColor3 = C.Line, BackgroundTransparency = 0.12, BorderSizePixel = 0, Active = false,
 	}, wrap)
 	return wrap
 end
@@ -3974,7 +3983,8 @@ helpUI.info = {
  ["Limit count"] = {"Ограничивает количество целей.", "Limits the number of targets."},
  ["Show Tracers"] = {"Показывает линии к целям.", "Shows lines to targets."},
  ["Show Skeleton"] = {"Показывает скелет целей.", "Shows target skeletons."},
- ["ESP update rate"] = {"Изменяет частоту обновления ESP.", "Changes the ESP update rate."},
+	["ESP update rate"] = {"Изменяет частоту обновления ESP.", "Changes the ESP update rate."},
+	["Auto refresh ESP"] = {"Полное автообновление ESP каждые 2–4 секунды: пересчёт подсветок, имён и HP — страховка от зависших элементов.", "Full ESP auto-refresh every 2–4 seconds: recalculates highlights, names and HP — a safety net against stuck elements."},
  ["Image fit"] = {"Выбирает способ размещения фоновой картинки.", "Chooses how the background image fits."},
  ["Multipoint"] = {"Ищет видимую точку на краях хитбокса.", "Searches for a visible point around the hitbox edges."},
  ["Adv predict"] = {"Учитывает движение цели и падение пули; нужны атрибуты BulletSpeed и BulletGravity.", "Accounts for target motion and bullet drop; requires BulletSpeed and BulletGravity."},
@@ -9244,11 +9254,11 @@ local function startMain()
 	table.insert(repaints, function() paintToggle(false); KB.refresh() end)
 
 	sectionLabel(pm, "ЦЕЛИ ПОДСВЕТКИ", 2)
-	-- сегментированный переключатель: выбранный сегмент светлее и с тонким контуром
+	-- сегментированный переключатель: выбранный сегмент — светлая пилюля (как включённый switch), текст на нём тёмный
 	local segTrack = new("Frame", {Size = U(1, 0, 0, 40), BackgroundColor3 = C.Card, LayoutOrder = 3}, pm)
 	rr(segTrack, 11)
 	outline(segTrack)
-	local segInd = new("Frame", {Size = U(1 / 3, -6, 1, -6), Position = U(0, 3, 0, 3), BackgroundColor3 = C.Sel, Active = false}, segTrack)
+	local segInd = new("Frame", {Size = U(1 / 3, -6, 1, -6), Position = U(0, 3, 0, 3), BackgroundColor3 = C.W, Active = false}, segTrack)
 	rr(segInd, 9)
 	outline(segInd, OUT.Hover)
 	local segBtns = {}
@@ -9257,7 +9267,7 @@ local function startMain()
 		local pos = U((idx - 1) / 3, 3, 0, 3)
 		if anim then tween(segInd, GLB.TWEEN.pop, {Position = pos}) else segInd.Position = pos end
 		for i, b in segBtns do
-			if anim then tween(b, fast, {TextColor3 = i == idx and C.W or C.Mut}) else b.TextColor3 = i == idx and C.W or C.Mut end
+			if anim then tween(b, fast, {TextColor3 = i == idx and C.Win or C.Mut}) else b.TextColor3 = i == idx and C.Win or C.Mut end
 		end
 	end
 	table.insert(repaints, function() paintSeg(false) end)
@@ -9727,6 +9737,7 @@ local function startMain()
 		{"Size by dist", "DistScale"},
 		{"Animations", "Anim"},
 		{"FPS / ping", "ShowStats", function() statsCard.Visible = CFG.ShowStats end},
+		{"Auto refresh ESP", "EspAuto"},
 	}
 	makeChips(chipGrid(pv2, 1), perfChips)
 	-- частота обновления ESP (подписи, HP-бары, ранги): чем ниже, тем меньше нагрузка на слабых телефонах
