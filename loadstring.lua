@@ -4057,7 +4057,7 @@ helpUI.info = {
  ["FOV Thickness"] = {"Толщина контура круга FOV.", "Thickness of the FOV circle outline."},
  ["Fill Transparency"] = {"Прозрачность заливки круга FOV.", "Transparency of the FOV circle fill."},
 	["Circle render mode"] = {"Режим отображения круга (IRTERCore): TopOverlay — поверх всех меню и интерфейсов (макс. DisplayOrder), InGameUI — внутри игрового интерфейса с настраиваемым DisplayOrder, InWorld3D — в 3D-мире Workspace (перекрывается стенами и объектами).", "Circle display mode (IRTERCore): TopOverlay renders above all UI (max DisplayOrder), InGameUI renders inside game UI with configurable DisplayOrder, InWorld3D renders in Workspace 3D space occluded by walls and objects."},
-	["Target badge"] = {"Плашка TARGET чуть ниже FOV-круга: появляется, пока наводка держит цель (захват). Цвет — секция FOV COLOR (TARGET BADGE COLOR), выключение — тот же переключатель.", "TARGET badge just below the FOV circle: appears while the aim holds a target (catch). Color — the FOV COLOR section (TARGET BADGE COLOR); the same toggle turns it off."},
+ ["Target badge"] = {"Компактная плашка в стиле карточек меню: точка цвета захвата + надпись TARGET, чуть ниже FOV-круга, пока наводка держит цель. Цвет точки — секция FOV COLOR (TARGET BADGE COLOR), выключение — тот же переключатель.", "Compact menu-style badge: a capture-colored dot + TARGET label just below the FOV circle while the aim holds a target. Dot color — the FOV COLOR section (TARGET BADGE COLOR); the same toggle turns it off."},
 	["Hide game crosshair"] = {"Гасит штатный прицел игры (circle/plus), если его рисует сама игра. Не включай вместе с Aim center = Crosshair — там позиция прицела берётся от этого объекта.", "Hides the game's own crosshair (circle/plus) when the game draws it. Do not combine with Aim center = Crosshair — that mode takes the crosshair position from this object."},
  ["In-Game UI DisplayOrder"] = {"Порядок слоя DisplayOrder в режиме InGameUI (-100…200): отрицательные значения прячут круг под игровыми кнопками, положительные поднимают над ними.", "DisplayOrder layer for InGameUI mode (-100 to 200): negative values place the circle behind game buttons, positive values place it above them."},
  ["3D world anchor"] = {"Привязка 3D-круга в режиме InWorld3D: Character — к позиции персонажа, Camera — перед камерой по линии прицела, WorldPoint — к закреплённой точке в мире.", "3D circle anchor in InWorld3D mode: Character attaches to the player character, Camera follows the aim ray in front of the camera, WorldPoint pins to a world position."},
@@ -5587,16 +5587,22 @@ local function buildAim(page, api)
 	}, og)
 	new("UICorner", {CornerRadius = UDim.new(0.5, 0)}, fov)
 	local fovStroke = stroke(fov, C.W, 0.35, 1.5)
-	-- Target badge: плашка TARGET чуть ниже круга — показывает захват цели (цвет — FovHitCol, см. drawOverlay)
+	-- Target badge: компактная плашка в стиле карточек меню — точка цвета захвата + TARGET (см. drawOverlay)
 	local hitBadge = new("Frame", {
-		Name = "HitBadge", AnchorPoint = V2(0.5, 0.5), Size = O(78, 22), BackgroundColor3 = C.On,
+		Name = "HitBadge", AnchorPoint = V2(0.5, 0.5), Size = O(64, 18), BackgroundColor3 = C.Card,
 		Visible = false, Active = false, ZIndex = 6,
 	}, og)
-	rr(hitBadge, 11)
+	rr(hitBadge, Skin.Radius)
+	outline(hitBadge)
+	local hitDot = new("Frame", {
+		Name = "Dot", AnchorPoint = V2(0, 0.5), Position = U(0, 6, 0.5, 0), Size = O(6, 6),
+		BackgroundColor3 = C.On, BorderSizePixel = 0, Active = false,
+	}, hitBadge)
+	rr(hitDot, 3)
 	local hitBadgeText = new("TextLabel", {
-		Size = S(1, 1), BackgroundTransparency = 1, Text = "TARGET", FontFace = GB, TextSize = 11,
-		TextColor3 = C.Win, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
-		Active = false,
+		Size = U(1, -20, 1, 0), Position = U(0, 16, 0, 0), BackgroundTransparency = 1,
+		Text = "TARGET", FontFace = GM, TextSize = labelSize(10), TextColor3 = C.W,
+		TextXAlignment = XL, TextYAlignment = Enum.TextYAlignment.Center, Active = false,
 	}, hitBadge)
 	-- маркер ТОЧКИ НАВЕДЕНИЯ (зелёный крест): виден в редакторе и когда круг отвязан от области
 	local aimMark = new("Frame", {
@@ -6596,7 +6602,7 @@ local function buildAim(page, api)
 			local _, paint = toggleCard(tgt, "Target badge", nextOrder(),
 				function() return A.FovHitRing end,
 				function(v) A.FovHitRing = v end,
-				"Плашка TARGET чуть ниже FOV, пока наводка держит цель. Цвет — в секции FOV COLOR ниже.")
+				"Компактная плашка с точкой захвата и надписью TARGET чуть ниже FOV. Цвет точки — секция FOV COLOR ниже.")
 			table.insert(refreshers, paint)
 		end
 
@@ -6786,11 +6792,9 @@ local function buildAim(page, api)
 		local hitShow = A.FovHitRing and showCircle and currentTarget ~= nil
 		setp(hitBadge, "Visible", hitShow)
 		if hitShow then
-			setp(hitBadge, "Position", S(SP.circle.X / v.X, (SP.circle.Y + SP.fov + 24) / v.Y))
-			local bc = hsv(A.FovHitCol)
-			setp(hitBadge, "BackgroundColor3", bc)
-			-- контрастный текст: на светлой заливке тёмный, на тёмной — белый
-			setp(hitBadgeText, "TextColor3", select(3, bc:ToHSV()) > 0.55 and C.Win or C.W)
+			setp(hitBadge, "Position", S(SP.circle.X / v.X, (SP.circle.Y + SP.fov + 19) / v.Y))
+			-- цвет точки = цвет захвата; фон и текст статичны (стиль карточек меню)
+			setp(hitDot, "BackgroundColor3", hsv(A.FovHitCol))
 		end
 		-- Штатный прицел игры: раз в 0.5 с ищем объект и гасим, пока включён Hide game crosshair.
 		if A.HideGameCross then
