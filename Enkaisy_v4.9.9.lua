@@ -2275,8 +2275,8 @@ function Skin.header(parent)
 	mark.AnchorPoint, mark.Position = V2(0, 0.5), U(0, 12, 0.5, 0)
 	new("TextLabel", {Size = O(85, 19), Position = O(54, 9), BackgroundTransparency = 1,
 		Text = "Enkaisy", FontFace = GB, TextSize = 16, TextColor3 = C.W, TextXAlignment = XL}, bar)
-	new("TextLabel", {Size = O(85, 14), Position = O(54, 28), BackgroundTransparency = 1,
-		Text = "ESP + AIM", FontFace = GM, TextSize = 10, TextColor3 = C.Mut, TextXAlignment = XL}, bar)
+	new("TextLabel", {Size = O(150, 14), Position = O(54, 28), BackgroundTransparency = 1,
+		Text = "ESP + AIM · kb-outline", FontFace = GM, TextSize = 10, TextColor3 = C.Mut, TextXAlignment = XL}, bar)
 	return bar
 end
 
