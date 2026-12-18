@@ -556,8 +556,8 @@ Rpx = true,
 	Hitbox = false, HitboxSize = 1.5, HeadHitbox = false, HeadHitboxSize = 1.5, HitboxShow = false, -- расширение хитбоксов, студы
 	MPEdges = true, MPHead = true, MPTorso = true, MPArms = false, MPLegs = false,
 StepPx = 10, CircleThick = 1.5,
-FovAlpha = 0.35, FovFill = true, FovFillAlpha = 0.94, FovCol = {h = 0, s = 0, v = 0.94}, FovTarget = true,
-FovHitRing = true, FovHitCol = {h = 0.33, s = 0.75, v = 0.9}, HideGameCross = true,
+FovAlpha = 0.35, FovFill = true, FovFillAlpha = 0.94, FovCol = {h = 0, s = 0, v = 0.94},
+FovHitRing = true, FovHitCol = {h = 0, s = 0, v = 0.95}, HideGameCross = true, -- плашка TARGET (ключ исторически «Ring»)
 -- v4.7.37 IRTERCore: режим отображения круга (TopOverlay / InGameUI / InWorld3D) и параметры слоёв/3D
 FovRenderMode = "TopOverlay", FovUiOrder = 0, FovWorldAnchor = "Character", FovWorldDist = 12, FovWorldScale = 1,
 -- v4.0 Dynamic FOV: радиусы в пикселях (как FovR), дистанции в студах; DynSmooth: 0 = мгновенно, выше = плавнее
@@ -4031,7 +4031,6 @@ helpUI.info = {
  ["FOV circle"] = {"Показывает круг FOV при включённом Aim.", "Shows the FOV circle while Aim is enabled."},
  ["Fill"] = {"Включает заливку круга.", "Enables the circle fill."},
  ["Fill circle"] = {"Заливка внутри круга FOV.", "Fill inside the FOV circle."},
- ["Highlight on target"] = {"Меняет цвет круга при захвате цели.", "Changes the circle color when a target is acquired."},
  ["Dynamic FOV"] = {"Меняет радиус FOV в зависимости от расстояния до цели.", "Changes the FOV radius based on target distance."},
  ["Target animation"] = {"Показывает анимацию появления, захвата и потери цели.", "Shows animations when a target appears, is acquired or lost."},
  ["Animation style"] = {"Выбирает форму индикатора цели.", "Selects the target indicator shape."},
@@ -4058,7 +4057,7 @@ helpUI.info = {
  ["FOV Thickness"] = {"Толщина контура круга FOV.", "Thickness of the FOV circle outline."},
  ["Fill Transparency"] = {"Прозрачность заливки круга FOV.", "Transparency of the FOV circle fill."},
 	["Circle render mode"] = {"Режим отображения круга (IRTERCore): TopOverlay — поверх всех меню и интерфейсов (макс. DisplayOrder), InGameUI — внутри игрового интерфейса с настраиваемым DisplayOrder, InWorld3D — в 3D-мире Workspace (перекрывается стенами и объектами).", "Circle display mode (IRTERCore): TopOverlay renders above all UI (max DisplayOrder), InGameUI renders inside game UI with configurable DisplayOrder, InWorld3D renders in Workspace 3D space occluded by walls and objects."},
-	["Target ring"] = {"Круг-индикатор чуть ниже FOV-круга: появляется, когда цель поймана внутри круга. Цвет — секция FOV COLOR (TARGET RING COLOR), выключение — тот же переключатель.", "Ring indicator just below the FOV circle: appears when a target is caught inside the circle. Color — the FOV COLOR section (TARGET RING COLOR); the same toggle turns it off."},
+	["Target badge"] = {"Плашка TARGET чуть ниже FOV-круга: появляется, пока наводка держит цель (захват). Цвет — секция FOV COLOR (TARGET BADGE COLOR), выключение — тот же переключатель.", "TARGET badge just below the FOV circle: appears while the aim holds a target (catch). Color — the FOV COLOR section (TARGET BADGE COLOR); the same toggle turns it off."},
 	["Hide game crosshair"] = {"Гасит штатный прицел игры (circle/plus), если его рисует сама игра. Не включай вместе с Aim center = Crosshair — там позиция прицела берётся от этого объекта.", "Hides the game's own crosshair (circle/plus) when the game draws it. Do not combine with Aim center = Crosshair — that mode takes the crosshair position from this object."},
  ["In-Game UI DisplayOrder"] = {"Порядок слоя DisplayOrder в режиме InGameUI (-100…200): отрицательные значения прячут круг под игровыми кнопками, положительные поднимают над ними.", "DisplayOrder layer for InGameUI mode (-100 to 200): negative values place the circle behind game buttons, positive values place it above them."},
  ["3D world anchor"] = {"Привязка 3D-круга в режиме InWorld3D: Character — к позиции персонажа, Camera — перед камерой по линии прицела, WorldPoint — к закреплённой точке в мире.", "3D circle anchor in InWorld3D mode: Character attaches to the player character, Camera follows the aim ray in front of the camera, WorldPoint pins to a world position."},
@@ -5588,13 +5587,17 @@ local function buildAim(page, api)
 	}, og)
 	new("UICorner", {CornerRadius = UDim.new(0.5, 0)}, fov)
 	local fovStroke = stroke(fov, C.W, 0.35, 1.5)
-	-- Target ring: индикатор «цель в круге» — второй круг чуть ниже основного (см. drawOverlay)
-	local hitRing = new("Frame", {
-		Name = "HitRing", AnchorPoint = V2(0.5, 0.5), Size = O(44, 44), BackgroundTransparency = 1,
+	-- Target badge: плашка TARGET чуть ниже круга — показывает захват цели (цвет — FovHitCol, см. drawOverlay)
+	local hitBadge = new("Frame", {
+		Name = "HitBadge", AnchorPoint = V2(0.5, 0.5), Size = O(78, 22), BackgroundColor3 = C.On,
 		Visible = false, Active = false, ZIndex = 6,
 	}, og)
-	new("UICorner", {CornerRadius = UDim.new(0.5, 0)}, hitRing)
-	local hitStroke = stroke(hitRing, C.On, 0.15, 2)
+	rr(hitBadge, 11)
+	local hitBadgeText = new("TextLabel", {
+		Size = S(1, 1), BackgroundTransparency = 1, Text = "TARGET", FontFace = GB, TextSize = 11,
+		TextColor3 = C.Win, TextXAlignment = Enum.TextXAlignment.Center, TextYAlignment = Enum.TextYAlignment.Center,
+		Active = false,
+	}, hitBadge)
 	-- маркер ТОЧКИ НАВЕДЕНИЯ (зелёный крест): виден в редакторе и когда круг отвязан от области
 	local aimMark = new("Frame", {
 		Name = "AimPoint", AnchorPoint = V2(0.5, 0.5), Size = O(16, 16), BackgroundTransparency = 1,
@@ -6571,7 +6574,6 @@ local function buildAim(page, api)
 		chips({
 			{"FOV circle", "ShowFOV", nil, "Показывать круг, пока Aim включён"},
 			{"Fill circle", "FovFill", nil, "Заливка внутри круга"},
-			{"Highlight on target", "FovTarget", nil, "Круг зеленеет, когда цель захвачена"},
 		})
 		do
 			local okI, errI = pcall(function() IRTERCore.buildUI(tgt, nextOrder, refreshers) end)
@@ -6591,10 +6593,10 @@ local function buildAim(page, api)
 		slider("FOV Thickness", "CircleThick", 0.5, 6, 0.5, 1)
 		slider("Fill Transparency", "FovFillAlpha", 0, 1, 0.02, 2)
 		do
-			local _, paint = toggleCard(tgt, "Target ring", nextOrder(),
+			local _, paint = toggleCard(tgt, "Target badge", nextOrder(),
 				function() return A.FovHitRing end,
 				function(v) A.FovHitRing = v end,
-				"Круг-индикатор чуть ниже FOV, пока цель поймана внутри круга. Цвет — в секции FOV COLOR ниже.")
+				"Плашка TARGET чуть ниже FOV, пока наводка держит цель. Цвет — в секции FOV COLOR ниже.")
 			table.insert(refreshers, paint)
 		end
 
@@ -6614,7 +6616,7 @@ local function buildAim(page, api)
 		fovRefresh()
 		table.insert(refreshers, function() fovRefresh() end)
 
-		section("TARGET RING COLOR")
+		section("TARGET BADGE COLOR")
 		local _, hitRefresh = makePicker(tgt, nextOrder(), function() return A.FovHitCol end, function() end, nil)
 		hitRefresh()
 		table.insert(refreshers, function() hitRefresh() end)
@@ -6778,14 +6780,17 @@ local function buildAim(page, api)
 		local showMark = editing or now < testUntil
 		aimMark.Visible = showMark
 		if showMark then aimMark.Position = S(SP.aim.X / v.X, SP.aim.Y / v.Y) end
-		-- Target ring: круг чуть ниже FOV, пока наводка держит цель. Условие = сам захват:
+		-- Target badge: плашка TARGET чуть ниже FOV, пока наводка держит цель. Условие = сам захват:
 		-- evaluate засчитывает цель по ЛЮБОЙ части тела в круге, поэтому проверка по голове
-		-- (как было) запаздывала и включала кольцо только при точном прицеливании в голову.
+		-- (как было) запаздывала и показывала индикатор только при точном прицеливании в голову.
 		local hitShow = A.FovHitRing and showCircle and currentTarget ~= nil
-		setp(hitRing, "Visible", hitShow)
+		setp(hitBadge, "Visible", hitShow)
 		if hitShow then
-			setp(hitRing, "Position", S(SP.circle.X / v.X, (SP.circle.Y + SP.fov + 30) / v.Y))
-			setp(hitStroke, "Color", hsv(A.FovHitCol))
+			setp(hitBadge, "Position", S(SP.circle.X / v.X, (SP.circle.Y + SP.fov + 24) / v.Y))
+			local bc = hsv(A.FovHitCol)
+			setp(hitBadge, "BackgroundColor3", bc)
+			-- контрастный текст: на светлой заливке тёмный, на тёмной — белый
+			setp(hitBadgeText, "TextColor3", select(3, bc:ToHSV()) > 0.55 and C.Win or C.W)
 		end
 		-- Штатный прицел игры: раз в 0.5 с ищем объект и гасим, пока включён Hide game crosshair.
 		if A.HideGameCross then
@@ -7859,7 +7864,7 @@ local function buildAim(page, api)
 			local okA, eA = pcall(NX.animStep, now, dt, mdl, sx, sy)
 			if not okA and not NX.warnA then NX.warnA = true warn("[Enkaisy] target animation error: " .. tostring(eA)) end
 		end
-		local circleCol = (A.FovTarget and currentTarget) and C.On or hsv(A.FovCol)
+		local circleCol = hsv(A.FovCol)
 		if A.TargetAnim then -- плавная смена цвета круга
 			local kc = 1 - math.exp(-math.clamp(dt, 0, 0.1) * 10 * math.clamp(A.AnimSpeed, 0.25, 3))
 			NX.cc = (NX.cc or circleCol):Lerp(circleCol, kc)
