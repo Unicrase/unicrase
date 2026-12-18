@@ -6778,12 +6778,10 @@ local function buildAim(page, api)
 		local showMark = editing or now < testUntil
 		aimMark.Visible = showMark
 		if showMark then aimMark.Position = S(SP.aim.X / v.X, SP.aim.Y / v.Y) end
-		-- Target ring: круг чуть ниже FOV, пока цель поймана внутри круга (цвет — FovHitCol).
-		local hitShow = false
-		if A.FovHitRing and showCircle and currentTarget then
-			local sp, spVis = camera:WorldToViewportPoint(currentTarget.Position)
-			if spVis then hitShow = (V2(sp.X, sp.Y) - SP.circle).Magnitude <= SP.fov end
-		end
+		-- Target ring: круг чуть ниже FOV, пока наводка держит цель. Условие = сам захват:
+		-- evaluate засчитывает цель по ЛЮБОЙ части тела в круге, поэтому проверка по голове
+		-- (как было) запаздывала и включала кольцо только при точном прицеливании в голову.
+		local hitShow = A.FovHitRing and showCircle and currentTarget ~= nil
 		setp(hitRing, "Visible", hitShow)
 		if hitShow then
 			setp(hitRing, "Position", S(SP.circle.X / v.X, (SP.circle.Y + SP.fov + 30) / v.Y))
