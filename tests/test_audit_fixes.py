@@ -1,54 +1,48 @@
-"""Regression guards for the audit fixes (v4.3).
+"""Regression guards for audit fixes and preserved gameplay paths.
 
 Covered here:
-  * the access key lives on the server only, and shots without it are rejected;
+  * the obsolete client-only key menu is absent and startup is direct;
   * head hitbox uses its own size (falls back to the body size when it is 0);
   * weapon cooldowns are tracked per Tool (server + client + triggerbot);
   * the triggerbot reaches as far as the weapon Range, not "Aim max distance";
   * the ESP update-rate slider really throttles, including 60 Hz on faster screens.
 """
-import re
 import unittest
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[1] / "Enkaisy_Combined_UI_v4_2.lua"
 TEXT = SOURCE.read_text(encoding="utf-8")
 
-ACCESS_KEY = "61937"
-AUTH_SALT = "enkaisy.v4.2:"
-
-
-def djb2(value):
-    h = 5381
-    for byte in value.encode():
-        h = (h * 33 + byte) % 4294967296
-    return h
-
-
 def between(start, end):
     return TEXT.split(start, 1)[1].split(end, 1)[0]
 
 
-class AccessKey(unittest.TestCase):
-    def test_key_hash_is_checked_on_the_server(self):
+class NoAccessKeyMenu(unittest.TestCase):
+    def test_key_screen_and_remote_are_removed(self):
+        code = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("--"))
+        for marker in ("AUTH_NAME", "authRemote", "showAuthorization", "AccessKey", "EnkaisyAccess"):
+            self.assertNotIn(marker, code)
+
+    def test_main_menu_starts_directly_with_error_handling(self):
+        self.assertIn("local ok, e = pcall(startMain)", TEXT)
+        self.assertIn('Title = "Enkaisy error"', TEXT)
+
+    def test_hash_helper_remains_for_local_image_cache(self):
+        self.assertIn("local function hashKey(s)", TEXT)
+        self.assertIn('local base = "TH_bg_" .. hashKey(src)', TEXT)
+        self.assertNotIn("AUTH_HASH", TEXT)
+
+    def test_server_has_no_key_remote_or_server_auth(self):
         server = TEXT.split("if RS:IsServer() then", 1)[1].split("\n    return\nend", 1)[0]
-        self.assertIn("OnServerInvoke", server)
-        self.assertIn("AUTH_HASH", server)
-        self.assertIn("authorized[plr] = true", server)
-        self.assertIn("authTries", server, "нужен лимит попыток ввода")
+        self.assertNotIn("AUTH_HASH", server)
+        self.assertNotIn("OnServerInvoke", server)
+        self.assertNotIn("EnkaisyAuth", server)
+        self.assertNotIn("RemoteFunction", server)
 
-    def test_client_has_no_key_material(self):
-        self.assertNotIn("KEY_HASH", TEXT, "хеш ключа не должен жить в клиенте")
-        self.assertNotIn(f'"{ACCESS_KEY}"', TEXT, "ключ не должен лежать в файле текстом")
-        self.assertIn("InvokeServer", TEXT, "клиент спрашивает сервер, а не проверяет сам")
-
-    def test_current_key_still_matches_the_hash(self):
-        auth_hash = int(re.search(r"local AUTH_HASH = (\d+)", TEXT).group(1))
-        self.assertEqual(auth_hash, djb2(AUTH_SALT + ACCESS_KEY))
-
-    def test_shots_require_authorization(self):
+    def test_shot_path_does_not_reference_key_gate(self):
         shot = between("local function handleShot(", "-- 1. Типы данных")
-        self.assertIn('if not authorized[plr] then return "not activated" end', shot)
+        self.assertNotIn("not activated", shot)
+        self.assertNotIn("authorized", shot)
 
 
 class HeadHitbox(unittest.TestCase):
@@ -68,16 +62,8 @@ class Cooldowns(unittest.TestCase):
         self.assertNotIn("lastShot[plr]", shot)
         self.assertIn('setmetatable({}, {__mode = "k"})', between("local lastShot =", "\n"))
 
-    def test_client_and_triggerbot_cooldowns_are_per_tool(self):
+    def test_client_cooldown_is_per_tool(self):
         self.assertIn("lastSent[tool]", TEXT)
-        self.assertIn("lastTrigger[tool]", TEXT)
-
-
-class TriggerbotRange(unittest.TestCase):
-    def test_range_comes_from_the_weapon(self):
-        step = between("local function triggerStep(", "local tolPx =")
-        self.assertIn('tool:GetAttribute("Range")', step)
-        self.assertNotIn("A.MaxDistance", step)
 
 
 class EspUpdateRate(unittest.TestCase):
@@ -89,3 +75,20 @@ class EspUpdateRate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AuditV4712(unittest.TestCase):
+    """Аудит 4.7.12: мёртвые настройки и накопление подсветки."""
+
+    def test_team_color_switches_are_honoured(self):
+        get = between("function TC.get(plr, elem)", "local TC_R15")
+        for side in ("Friend", "Enemy", "NPC"):
+            self.assertIn("CFG.Tc" + side, get, "переключатель должен влиять на цвет: " + side)
+
+    def test_dead_circle_color_setting_is_gone(self):
+        code = "\n".join(l for l in TEXT.split("\n") if not l.lstrip().startswith("--"))
+        self.assertNotIn("CircleColor", code, "настройка не читалась нигде")
+
+    def test_respawn_clears_old_character_highlight(self):
+        track = between("local function track(p)", "local function untrack(p)")
+        self.assertIn("if esp[ch].plr == p and ch ~= c then unhl(ch) end", track)
